@@ -134,6 +134,21 @@ The server answers as it would have answered anyway, and adds the authenticated 
 
 A server signs with the key that was asked for, as long as it has that key and the key is valid, and otherwise does not sign at all. It does not sign with another key in its place.
 
+#### In NTPv5
+
+Signed responses are asked for in either version of NTP the NTS-KE handshake agreed on (section 3.2.4), with the same three extension fields under the same field types as in NTPv4: `0xFF00` for the request, `0xFF01` for the announcement and `0xFF02` for the signature. In NTPv5 they are framed as the extension fields of section 7 of the draft are, with the length of a field not counting its padding:
+- **Request** (`0xFF00`), 4 octets of data: the id of the key, then two octets of zero.
+- **Announcement** (`0xFF01`), 4 octets of data: the first octet is `0x80` where a second response follows and `0` where none does, the others are zero.
+- **Signature** (`0xFF02`): the id of the key, the length of the signature in two octets, and the signature.
+
+An NTPv5 response is exactly as long as its request (section 10 of the draft), and so is the second response. The client therefore reserves the room the signature needs in its request: after the request field and before the NTS authenticator it adds a Padding field as long as the signature field can become for the key it asks for, or for the longest of the keys the key exchange named when it asks for none in particular. For an ECDSA signature in DER that is 8 octets plus two integers of the length of the curve's order, each with one octet more for the sign, rounded up to a multiple of 4: 80 octets for P-256, 112 for P-384 and 152 for P-521.
+
+The server answers the request field in its place with the announcement, under the NTS authenticator, and puts the room after the authenticator of the first response as Padding. The second response is the first one up to the end of its NTS authenticator, then the signature field in place of that Padding, then Padding up to the length of the request. Everything the authenticator covers is therefore the same in both responses, and it is what the signature is over: the octets of the second response before the signature field. A Correction (section 7.7 of the draft), which devices on the way change, is in the first response only. The second response is no measurement.
+
+A server that has no valid key to sign with, or finds less room in the request than the signature needs, answers with the announcement that no second response follows, as long as the request field was. It keeps the room for its cookies rather than for a signature. The client concludes as for NTPv4 below.
+
+*(Reference implementation: Norn's server and client, `NTPv5SignedResponse` and `QueryNTPv5` with `SignedResponseMode.Scheduled`. A node of Open Charging Cloud asks a server for signed responses in the version it is asked in, and records the version of each signed response in the metrological log.)*
+
 #### Several Keys and Their Rotation
 
 A server may have several signing keys. Asked for no key in particular, it signs with the valid key whose *notBefore* is the latest; a key without *notBefore* counts as the oldest. Nothing is switched for a rotation: the successor of a key is given to the server with its *notBefore* still in the future and takes over at that time. Several servers that have been given the same keys change at the same time.
@@ -316,7 +331,7 @@ The *Instance* of the component is the client id (section 3.2). A client is one 
 | CertificateFingerprint | optional | ro    | string     | ""            | -                    | The SHA-256 fingerprint of the certificate the server showed at its last NTS-KE handshake. | last key exchange |
 | LastKeyExchange   | optional | ro         | dateTime   | -             | -                    | When the last NTS-KE handshake with this server succeeded. | last key exchange |
 | Cookies           | optional | ro         | integer    | 0             | -                    | The number of unused NTS cookies the client holds for this server. | `cookies` |
-| NegotiatedVersion | optional | ro         | string     | ""            | `v5`, `v4` or empty  | The version of NTP the client spoke with this server at its last exchange that got an answer. Empty before the first one. Can be monitored. | The version the last NTS-KE handshake agreed on. *Not implemented yet* in modes `NTP`, `NTPTLS` and `NTPSSH`, where it stays empty |
+| NegotiatedVersion | optional | ro         | string     | ""            | `v5`, `v4` or empty  | The version of NTP the client spoke with this server at its last exchange that got an answer. Empty before the first one. Can be monitored. | In modes `NTS` and `NTSSSH` the version the last NTS-KE handshake agreed on; in modes `NTP`, `NTPTLS` and `NTPSSH` the version of the server's last answer: `v4` while `v5, v4` waits for the echo, `v5` after it |
 
 In earlier versions of this paper, `MinInterval`, `MaxInterval`, `Preflight` and `ErrorLogging` were variables of each client. A quorum needs the clients of a group to be asked in the same round, so they are variables of the group now (section 3.2.3).
 
@@ -665,7 +680,7 @@ A *ChangeConfiguration.req* changes one key at a time, so changes cannot be bund
 - New servers in `ntp.<group>.servers` take the settings of the last server, but none of its pins.
 - As the node checks at one interval, `minInterval` and `maxInterval` each set it.
 - `mode` is a list per server, as section 7.1 of [NTS Key Establishment over SSH](../NTS-over-SSH/README.md) makes it, and takes the five values of `Mode`. One value is every server's. A list is written only for the servers it applies to in their mode, and `ntp.<group>.signedResponses` only for the servers with NTS. A new server in `ntp.<group>.servers` goes in the mode of the last.
-- `ntp.<group>.versions` is a list per server, with the versions of one server separated by spaces (`"v5 v4, v4"`). `ntp.<group>.negotiatedVersion` is read-only, and is empty for a server in a mode without NTS, as `NegotiatedVersion` is.
+- `ntp.<group>.versions` is a list per server, with the versions of one server separated by spaces (`"v5 v4, v4"`). `ntp.<group>.negotiatedVersion` is read-only, and reads `NegotiatedVersion` of each server. A list of `ntske.<group>.sshUserNames` that begins with an empty entry gives those servers the user of their mode: `ntske` in `NTSSSH`, `ntp` in `NTPSSH`.
 - `ntp.timeAdjustmentReportingThreshold` is `ClockCtrlr.TimeAdjustmentReportingThreshold`, the threshold of the legal group; an empty value reports no offset.
 - `ntske.<group>.aead` is a list like the others, except that an empty entry is a server that offers both algorithms, not the one before it.
 - Not implemented are `ntp.reboot.*`. `ntp.<group>.signedResponses` is the group's: `true` where every client of the group asks, and set on every one.
@@ -962,6 +977,8 @@ NTPv5 changes the packets of the NTS-protected NTP phase, not their protection: 
 - A charging station SHALL use a cookie only for the version agreed on in the handshake that issued it.
 - When `Versions` of a client changes, the charging station SHALL discard the cookies it holds for that server and make a new NTS-KE handshake before it asks the server again, whatever `MinRefresh` says. `Cookies` then drops to 0, `LastKeyExchange` is the time of the new handshake, and `NegotiatedVersion` shows the version agreed on after its first exchange that got an answer.
 - The same holds back from NTPv5 to NTPv4: a charging station whose `Versions` goes from `v5, v4` to `v4` makes a handshake of its own for NTPv4, and sends no cookie of NTPv5 in an NTPv4 request.
+
+Signed responses (section 2.3) are asked for in either version, so `SignedResponses` does not hold a client to NTPv4.
 
 A change of `Versions` is a change of the configuration like any other: for the legal group it is an entry in the secure metrological log (section 3), with `ntp.legal.versions` in OCPP v1.6 as with `Versions` in OCPP v2.x (section 3.3). The new handshake shows in the next round as `keyExchange` `New` (section 3.2.7).
 

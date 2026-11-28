@@ -308,7 +308,7 @@ The configuration keys of section 3.3 of the [Secure Time Synchronization](../Se
 |---------------|----------|---------------|------------|---------------|----------------|-------------|
 | ntp.legal.mode | required | rw         | CSL String | "NTS"         | "NTS, NTSSSH"  | Per server: `NTS` or `NTSSSH`, and the other modes of Secure Time Synchronization, `NTPSSH` of section 10 among them. One value is every server's, as before, and a charging station reads one value where every server has the same mode. See `NTPClientController.Mode`. |
 | ntske.legal.sshPorts | optional | rw   | CSL String | "22"          | "22, 2222"     | Per server. See `SSHPort`. |
-| ntske.legal.sshUserNames | optional | rw | CSL String | "ntske"      | "ntske, time"  | Per server. See `SSHUserName`. |
+| ntske.legal.sshUserNames | optional | rw | CSL String | "ntske"      | "ntske, time"  | Per server. See `SSHUserName`. The default is that of each server's mode: `ntske`, and `ntp` in mode `NTPSSH` (section 10.7). |
 | ntske.legal.sshConnection | optional | rw | CSL String | "Dedicated" | "Shared, Dedicated" | Per server, `Dedicated` or `Shared`. See `SSHConnection`. |
 | ntske.legal.sshHostKeyPins.*n* | optional | rw | CSL String | ""    | "SHA256:…"     | The host key pins of the *n*-th server, numbered as `ntske.legal.certificatePins.n`. See `SSHHostKeyPins`. |
 | ntske.legal.sshHostCAs.*n* | optional | rw | CSL String | ""        | "SHA256:…"     | The SSH CAs of the *n*-th server. See `SSHHostCAs`. |
