@@ -1,6 +1,6 @@
 # ISO 15118 over SSH
 
-**Version 0.1, Concept paper, draft for discussion**, 2026-11-28
+**Version 0.2, Concept paper, draft for discussion**, 2026-11-28
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · intended reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSH stack), [OpenChargingCloud/WWCP_ISO15118](https://github.com/OpenChargingCloud/WWCP_ISO15118) (EXI codec, session state machines, SECC and EVCC), [OpenChargingCloud/ISO15118ConformanceTests](https://github.com/OpenChargingCloud/ISO15118ConformanceTests) (tests)
 
 ISO 15118 protects the link between a vehicle and a charging station with TLS: optionally with TLS
@@ -32,11 +32,13 @@ proposes how an SECC offers ISO 15118 over SSH instead of TLS, unchanged above t
   authenticated time, and value-added services without routing the vehicle into the station's
   network.
 
-Whether there should be one subsystem or one per part of ISO 15118 is the first question of this
-paper; chapter 3 discusses it and proposes one.
+Whether there should be one subsystem or one per part of ISO 15118 was the first question of this
+paper; chapter 3 discusses it, and one subsystem was decided.
 
-*Status*: a concept for discussion. Nothing in it is implemented yet. The questions in chapter 13
-are open. The subsystem name and the SDP value are private proposals; ISO 15118 itself requires TLS
+*Status*: a concept for discussion. The binding is not implemented yet; how the SECCs in the field
+answer the proposed SDP value was measured on 2026-11-28 (section 4.1). Two questions were decided
+that day (chapter 13): one subsystem, and pairing by QR code for private stations; the others are
+open. The subsystem name and the SDP value are private proposals; ISO 15118 itself requires TLS
 where this paper uses SSH, and a session over SSH is therefore not a conformant ISO 15118 session
 (section 6.5).
 
@@ -130,7 +132,7 @@ reads or changes the messages.
 | Scenario | Station authenticated by | Vehicle authenticated by |
 |---|---|---|
 | **Depots and fleets**: buses, trucks, delivery vans and the operator's own chargers | the operator's SSH host CA | the operator's SSH user CA, or a key per vehicle |
-| **Home and workplace**: one wallbox, a few known cars | a host key pinned at pairing | a key pinned at pairing |
+| **Home and workplace**: one wallbox, a few known cars | a host key pinned from the station's QR code (section 6.6) | a key enrolled in the same pairing |
 | **V2G pilots** with a known set of vehicles and stations | pin or SSH CA | key per vehicle |
 | **Test benches, laboratories, conformance tests, simulators** | pin | key, or `none` |
 | **An SECC outside the station** (chapter 9) | the host key of the remote SECC | as above |
@@ -247,9 +249,9 @@ longer start with SupportedAppProtocol, and the list of names grows with every n
 | The transport rule of ISO 15118-20 (section 6.5) | applied in SupportedAppProtocol, as for TLS | applied in SupportedAppProtocol, as for TLS |
 | Behind OpenSSH (appendix B) | one helper that speaks all parts, or reads SupportedAppProtocol | one helper per part, each a plain relay |
 
-### 3.6 Proposal
+### 3.6 Decision
 
-**Option A**: one subsystem, `iso15118@open.charging.cloud`, for every part.
+**Option A**: one subsystem, `iso15118@open.charging.cloud`, for every part (decided 2026-11-28).
 
 - **The stack does not change.** The strongest argument for SSH on this link is that nothing above
   the transport has to know. Option B would reach into SupportedAppProtocol and into every state
@@ -263,9 +265,8 @@ longer start with SupportedAppProtocol, and the list of names grows with every n
   chooses it. An incompatible change of the binding itself, which is not foreseen, would get a new
   name.
 
-Option B remains question 1 of chapter 13. What would change the answer is a deployment in which
-separate programs serve separate parts behind OpenSSH, and no program can be put in front of them
-that reads SupportedAppProtocol.
+What would have spoken for option B is a deployment in which separate programs serve separate
+parts behind OpenSSH, and no program can be put in front of them that reads SupportedAppProtocol.
 
 ### 3.7 The subsystem
 
@@ -310,16 +311,36 @@ carrying its link-local address, its port, the security it offers and the transp
   or `0x10` is answered as today; an SECC never answers `0x20` to a vehicle that did not ask for it.
   (An SECC of the reference implementation answers every request with one configured value today,
   `SECC_SDPServerOptions.OfferedSecurity`; it would have to answer per request.)
-- **An SECC that does not know `0x20`** answers with `0x00` or `0x10`, ignores the request, or
-  answers something else; ISO 15118 does not say what an SECC does with an unknown value. An EVCC
-  therefore asks with `0x20` once and, where that request stays unanswered for the SDP timeout or is
-  answered with another value, continues as its configuration says (section 10.1): with TLS, or not
-  at all.
+- **An SECC that does not know `0x20`.** ISO 15118 does not say what an SECC does with an unknown
+  value, so it was measured on 2026-11-28 against every SECC of the interop matrix of
+  [ISO15118ConformanceTests](https://github.com/OpenChargingCloud/ISO15118ConformanceTests)
+  (its run note `docs/interop-runs/2026-11-28-sdp-unknown-security/`):
+
+  | SECC | Answer to `0x20` |
+  |---|---|
+  | EVerest 2026.10.0: `EvseV2G`, `Evse15118D20`, `IsoMux`; Josev | none; the request is logged as invalid and dropped |
+  | the reference implementation; eVDriveFlow | its configured value, `0x00` or `0x10` |
+  | tux-evse | **`0x20` echoed**, with the port of its plain-TCP V2G server |
+
+  None of them was harmed by it, and each answered the next valid request. Three rules for the EVCC
+  follow, one per behaviour:
+  - **Ask twice at once.** The EVCC sends its request for `0x20` and, right after it, the request it
+    would fall back to (`0x00`), and takes the `0x20` answer where one arrives. Waiting for a silent
+    SECC would spend the communication setup time, which EVerest bounds at 18 s from D-LINK ready
+    (`[V2G2-723]`). The order matters: `Evse15118D20` keeps to the first request it accepted, and
+    an unknown value is not accepted, so `0x20` first and `0x00` second works.
+  - **An answer with another value** leads to the fallback the EVCC's configuration names
+    (section 10.1): TLS, plain TCP where permitted, or nothing.
+  - **An answer of `0x20` is no proof of SSH.** The EVCC connects, sends its SSH identification
+    string and expects the server's `SSH-2.0-` within a short time
+    ([RFC 4253, section 4.2](https://datatracker.ietf.org/doc/html/rfc4253#section-4.2)). A V2GTP
+    server sends nothing before it has read a V2GTP header. No banner, or another one, means that
+    the SECC does not speak SSH: the EVCC closes and continues with the answer to its `0x00`
+    request. A vehicle that pinned the station (section 6.6) treats this as a refused host key
+    instead, and does not fall back (section 11.1).
 - **The value is a proposal.** `0x20` is not assigned by ISO. It is chosen so that it does not
   collide with the two values that are, and to be coordinated with whoever maintains ISO 15118
-  before anyone ships it (question 2). How the SECCs in the field react to it can be measured
-  without building anything else: an SDP request with `0x20` against each counterparty of the
-  interop matrix of [ISO15118ConformanceTests](https://github.com/OpenChargingCloud/ISO15118ConformanceTests).
+  before anyone ships it (question 2).
 
 ### 4.2 Port and address
 
@@ -445,10 +466,10 @@ trip.
 | **Opportunistic**: any host key, recorded but not verified | none | no | ISO 15118-2 and DIN SPEC 70121 with EIM, where the alternative is plain TCP (below) |
 
 - **Pins are a set**, in SHA-256, so that a station's key can change while both keys are pinned.
-- **Pairing for home and workplace**: the first session with a wallbox the vehicle does not know
-  shows the host key's fingerprint on the vehicle's display or app, and the wallbox shows its own on
-  a display, a label or its app. The user confirms that they match, and the vehicle pins the key.
-  This is trust on first use with a confirmation, as Bluetooth pairing does it, and never silent.
+- **Pairing by QR code** is how a private station gets its pin (section 6.6): the station shows its
+  host key's fingerprint as a QR code, and the vehicle learns it from that code before its first
+  session, not from the first session itself. For private charging this is the point of the whole
+  paper: the station is authenticated without any PKI, by one scan.
 - **The X.509 mechanism keeps the V2G PKI** and changes only the protocol that carries the chain.
   Few SSH implementations support RFC 6187 (PKIX-SSH does; OpenSSH and Hermod do not). It is the
   mechanism for public charging, and the reason why this paper does not exclude public charging, not
@@ -533,6 +554,37 @@ This paper proposes a profile, not a reading of the standard:
   `Iso20Transport.MayCarryIso20` answering `true` for an authenticated host key only (chapter 12).
 
 Whether a future edition of ISO 15118 should name SSH beside TLS 1.3 is question 3.
+
+### 6.6 Pairing by QR code
+
+A private PKI is the hardest part of TLS for a private station: a CA to run, a sub-CA per operator,
+certificates to renew, roots to install in the vehicle, and a clock to check them. A QR code
+replaces all of it for the station's side.
+
+- **What the code carries.** At least the SHA-256 fingerprint of the station's host key; where the
+  station has several EVSEs or several host keys, all of them. Optionally the station's EVSE ids,
+  a name for the user to recognise it by, and a one-time pairing code (below). The exact format is
+  question 11; a URI such as
+  `iso15118-ssh:?hostkey=SHA256:hOEj1ea61PSArpO3/qj2Drlp024D2eiJ7DJQNNLl%2BhU&evse=DE*GEF*E1234*1`
+  is a sketch, not a proposal yet.
+- **Where it is shown.** Printed on a label, if the host key never changes; on the station's display
+  or in its app, if the key can change or the code carries a one-time pairing code.
+- **Who scans it.** The vehicle's own camera where it has one usable for this, otherwise the user's
+  phone, whose app hands the pin to the vehicle over the OEM's channel or Bluetooth. Either way, the
+  pin reaches the vehicle before the first session, over a path an attacker on the charging cable
+  does not control.
+- **What the vehicle does with it.** It pins the fingerprint for that station (section 10.1,
+  `HostKeyPins`), and from then on asks for SSH in SDP and accepts no other host key there. There is
+  no trust on first use: the first session is already held to the pin.
+- **The vehicle's key in the same step.** A dynamic code can carry a one-time pairing code. In its
+  first session the vehicle signs in with its key and proves the pairing code, bound to the SSH
+  session as the bound methods of [SSH Authentication Extensions](../SSHAuthExtensions/README.md) bind
+  a one-time password, and the station enrols the key (section 6.2). One scan pairs both directions:
+  the vehicle knows the station, and the station knows the vehicle. How exactly the code is proven
+  is question 12.
+- **Changing the station's key.** The station shows a new code; the vehicle pins the new key beside
+  the old one until the old one is retired. A station whose key changed without a new scan is a
+  station the vehicle does not charge at over SSH.
 
 ---
 
@@ -706,7 +758,8 @@ same constraints as its TLS key log.
 
 ## 12. Implementation outline
 
-Nothing is built. What the reference implementations would need:
+Nothing of the binding is built; the SDP measurement of section 4.1 is. What the reference
+implementations would need:
 
 | Repository | What | Exists today |
 |---|---|---|
@@ -717,7 +770,8 @@ Nothing is built. What the reference implementations would need:
 | WWCP_ISO15118 Session, negotiation | `TransportSecurity.SshAuthenticated` and `SshOpportunistic`; `Iso20Transport.MayCarryIso20` for the first only (section 6.5) | `TransportSecurity` and `Iso20Transport` exist |
 | WWCP_ISO15118 Session, state machines | the resume binding of section 5.5 with the SSH key in place of the TLS certificate | the binding for TLS |
 | SECC and EVCC programs | `--transport ssh`, host keys, pins, vehicle keys | no |
-| ISO15118ConformanceTests | loopback end-to-end sessions over SSH for DIN SPEC 70121, ISO 15118-2 and ISO 15118-20; negative cases (foreign host key, opportunistic key with -20 or Plug & Charge, shell and forwarding by a vehicle login, a second `iso15118@` channel); the SDP `0x20` probe against every counterparty (section 4.1); OpenSSH as the transport in front of a counterparty (appendix B) | no |
+| ISO15118ConformanceTests | the SDP `0x20` probe against every counterparty (section 4.1) | **yes**, 2026-11-28 |
+| ISO15118ConformanceTests | loopback end-to-end sessions over SSH for DIN SPEC 70121, ISO 15118-2 and ISO 15118-20; negative cases (foreign host key, opportunistic key with -20 or Plug & Charge, shell and forwarding by a vehicle login, a second `iso15118@` channel, an SDP echo of `0x20` in front of a plain TCP server); OpenSSH as the transport in front of a counterparty (appendix B) | no |
 
 The state machines, the EXI codec and the session corpus need no change, which is the point of
 section 2.1: the existing loopback and corpus tests would run unchanged over the new transport.
@@ -726,12 +780,25 @@ section 2.1: the existing loopback and corpus tests would run unchanged over the
 
 ## 13. Questions for discussion
 
-1. **One subsystem or one per part?** Proposal: one, `iso15118@open.charging.cloud` (chapter 3). Per
-   part would be `din70121@`, `iso15118-2@`, `iso15118-20@`, each with SupportedAppProtocol
-   restricted to its namespaces.
+### 13.1 Decided
+
+Decided on 2026-11-28:
+
+- **D1. One subsystem**, `iso15118@open.charging.cloud`, for DIN SPEC 70121, ISO 15118-2 and
+  ISO 15118-20, with SupportedAppProtocol inside as over TLS. No per-part names (chapter 3).
+- **D2. Private stations are paired by QR code.** Authenticating the station without a PKI is where
+  this binding gains most, and the vehicle learns the station's host key from a QR code the station
+  shows, before its first session, never by trust on first use (section 6.6).
+
+### 13.2 Open
+
+The numbers are those of version 0.1; question 1 became D1.
+
 2. **The SDP value.** Proposal: `0x20` for SSH, to be coordinated before shipping (section 4.1). The
-   alternative is no SDP change at all and a configured port, which excludes every vehicle that does
-   not know the station beforehand.
+   SECCs of the interop matrix tolerate it (measured 2026-11-28); one echoes it, which the banner
+   rule of section 4.1 covers. The alternative is no SDP change at all and a configured port, which
+   excludes every vehicle that does not know the station beforehand. Open: whether the value should
+   be `0x20`, and who assigns it.
 3. **ISO 15118-20 over SSH.** Proposal: a private profile that permits it with an authenticated host
    key and strict KEX, and says that such a session is not conformant (section 6.5). Open: whether
    "as strong as the -20 profile" means its exact curves (secp521r1, x448) or its strength, which
@@ -752,6 +819,13 @@ section 2.1: the existing loopback and corpus tests would run unchanged over the
 10. **Standardization.** A private specification for now. Once there is an implementation on both
     sides and field experience, a proposal to the ISO 15118 working group and to CharIN's testing
     events.
+11. **The QR code's format** (section 6.6): a URI of its own, an `ssh://` URI with a fingerprint
+    parameter, or a field of an existing station QR code such as the one of
+    [Secure Dynamic QR Codes](../SecureDynamicQRCodes/README.md); and what it carries besides the
+    fingerprint.
+12. **Enrolling the vehicle's key in the same pairing** (section 6.6): how the vehicle proves the
+    one-time pairing code, bound to the session; and whether a household needs it at all, or the
+    station simply enrols the first key that signs in within a few minutes of the code being shown.
 
 ---
 
