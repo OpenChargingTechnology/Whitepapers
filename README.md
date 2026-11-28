@@ -54,6 +54,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 - [DNS over SSH](DNS-over-SSH/README.md) (EU RED/CRA)
 - [NTS Key Establishment over SSH](NTS-over-SSH/README.md) (EU RED/CRA)
 - [OCPP over SSH](OCPP-over-SSH/README.md) (EU RED/CRA)
+- [ISO 15118 over SSH](ISO15118-over-SSH/README.md) (EU RED/CRA) *(Concept paper)*
 
 - [SFTP for Logfile Uploads and Firmware Downloads](SFTP-FileTransfers/README.md) (EU RED/CRA)
 - [SSH Authentication Extensions for OCPP](SSHAuthExtensions/README.md) (EU RED/CRA)
@@ -159,6 +160,7 @@ The goal is not merely to secure communication channels and implicitly trust wha
 ## 4.5 ISO 15118
 
 - [Chargy in the Vehicle: Meter Readings, Vehicle-Side Measurement and a Signed Charging Report over ISO 15118](ChargyInTheVehicle/README.md) (EU MID) *(Concept paper)*
+- [ISO 15118 over SSH: an SSH server in place of the SECC's TLS server](ISO15118-over-SSH/README.md) (EU RED/CRA) *(Concept paper)*
 
 *Upcoming:*
 
