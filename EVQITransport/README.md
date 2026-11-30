@@ -668,8 +668,9 @@ Proposed names (section 15):
 | `Sec-WebSocket-Protocol` | HELLO `subprotocols`; every channel the OCPP version of the control channel |
 | a channel endpoint of its own (section 4.6) | the same subsystem; the HELLO's `evqiChannel` tells a further channel from the control channel |
 
-**Identity and security.** The identity is the SSH login, or the node a HELLO `networkingNodeId`
-names where the login may act for it (that paper's section 4.1). In `IChannelSecurity` the peer is
+**Identity and security.** Who connects is the SSH login. It connects as its own node, or as the
+node a HELLO `networkingNodeId` names where the login may act for it (that paper's section 4.1).
+A second connection is judged by the pair of the two (section 12.3). In `IChannelSecurity` the peer is
 proven by its host key or SSH host certificate, not by an X.509 certificate, so `PeerCertificate`
 stays empty; which role an SSH login or user certificate carries is open (section 15).
 `ExportKeyingMaterial` is available on every SSH connection, through the
@@ -677,9 +678,12 @@ stays empty; which role an SSH login or user certificate carries is open (sectio
 (section 2.5).
 
 **Newest wins, again.** A server that keeps only the newest connection of an identity drops the
-control channel at the first further channel (section 4.5, point 6). Over SSH that is the
-`Register` of `WWCPSshServer` (section 12.1). Further channels are therefore opened only after the
-capability negotiation, and the server registers them per channel, as for the HTTP bindings.
+control channel at the first further channel (section 4.5, point 6). Over SSH that was the
+`Register` of `WWCPSshServer` (section 12.1). Since R7 (section 13.3) the message server instead
+probes the live connection and refuses the newcomer with `connection-exists`. That keeps the
+control channel, but it refuses the further channel just as surely. Further channels are therefore
+opened only after the capability negotiation, and the server registers them per channel, as for
+the HTTP bindings.
 
 **Liveness and reconnect.** One `keepalive@openssh.com` per connection covers all of its channels,
 as one HTTP/2 `PING` does. The message layer's PING per channel shows that the channel's peer is
@@ -1918,10 +1922,13 @@ real node id and not an alias.
 
 For a station behind a Local Controller, the LC is simply a peer of kind `LocalController`,
 usually the primary. A direct connection of the same station to the CSMS (U3) is a second peer
-with the `Service` role. The CSMS then sees the same identity twice, once via the LC and once
-directly. That is exactly the case of chapter 12: the CSMS must keep both, which works if the
-direct connection uses a path of its own (as section 4.6 proposes for extra channels) or if
-its duplicate policy is `Parallel` for that identity.
+with the `Service` role. The CSMS then sees the same station twice: once via the LC, under the
+LC's credentials, and once directly, under the station's own. That is case L3 of chapter 12, and
+the CSMS must keep both. Judged by the pair of login and networking node (section 12.3), the two
+connections are two identities, and every policy keeps both. Over SSH this holds since WWCP_Core
+`c334f837`. A server that judges by the networking node alone, as the WebSocket server still does
+(section 12.1), keeps both only if the direct connection uses a path of its own (as section 4.6
+proposes for extra channels) or if its duplicate policy is `Parallel`.
 
 ### 11.6 Several channels to several peers
 
@@ -2127,7 +2134,9 @@ was alive or not, and without any limit on how often that may happen. An attacke
 station's password can knock the station off its CSMS as often as it likes, at the cost of one
 handshake each time. The station reconnects within seconds and knocks the attacker off in turn,
 so neither stays connected for long. Two stations configured with the same identity do the same
-to each other in a loop. Section 12.1 has the details.
+to each other in a loop. Section 12.1 has the details. Over SSH, including the commissioning
+listener, R7 has since replaced this with the policies of section 12.3 (section 13.3). The
+WebSocket servers still behave as described.
 
 **In brief** (decided on 2026-11-10, questions 21 to 24 of chapter 15): a server that receives a
 second connection for an identity that is still connected first checks whether the old connection
@@ -2141,7 +2150,8 @@ Otherwise:
 
 ### 12.1 Today
 
-As of WWCP_Core `4920c0b`, WWCP_OCPP `a06dc241`, Hermod `f7b00ef2`.
+As of WWCP_Core `4920c0b`, WWCP_OCPP `a06dc241`, Hermod `f7b00ef2`. The SSH column below is the
+state before R7; section 13.3 has the state since.
 
 **Who is connecting.** The WebSocket server (`WWCPWebSocketServer`, under the OCPP 1.6 and 2.x
 nodes' `OCPPWebSocketServer`) takes the identity from the last path segment, else from the
@@ -2212,6 +2222,25 @@ L1 and L2 are why "oldest wins" is no answer either: a server that simply refuse
 a station out for as long as it takes to notice a dead connection.
 
 ### 12.3 Policies
+
+**Whose connection.** The identity a second connection is judged by is the pair of two things:
+- **Who authenticated** (the *login*): the TLS client certificate's CN, the HTTP Basic username,
+  the TOTP login or the SSH login. A connection without credentials has no login apart from the
+  node it names, so its login is that node.
+- **Which networking node it connects as:** the last path segment of the URL, or over SSH the
+  HELLO's `networkingNodeId`, else the login itself.
+
+The last path segment alone is the identity only where there are no credentials. Neither half
+alone will do:
+- The login alone makes an LC's second station a duplicate of its first, because the LC connects
+  all of them under its one login.
+- The networking node alone makes a station's direct connection a duplicate of the connection
+  its LC holds for it (L3 of section 12.2).
+
+A second connection of the same pair is the same credentials in the same role, which is what the
+policies below decide about. An identification may hold any character, so the pair is kept as
+a pair (WWCP_Core `WWCPSshServer.IdentityOf`: a JSON array of both, case-folded), not joined
+with a separator.
 
 The policy is a setting of the server, with overrides per identity or per login group:
 
@@ -2326,7 +2355,8 @@ password is worthless after its validity period and outside its TLS session.
 ## 13. Implementation status
 
 As of: Hermod `22768a4a1`; WWCP_OCPP `6d12a82`, WWCP_Core `a83151c`, WWCP_Node `97d764b`;
-Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`.
+Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`. R7 as of Hermod
+`8e80c066`, WWCP_Core `c334f837` and WWCP_OCPP `92062c10`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2368,12 +2398,27 @@ Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`.
 - **Signed messages** (own format) and signature-based user roles.
 - **Security profiles 1–3** in the CSMS application, with `LoginGroup`.
 - **WWCP_Node:** metrological log (`SignedLog`), web/SSH RBAC for persons.
+- **Duplicate connections over SSH (R7):** Hermod's `SshMessageServer` decides about a second
+  connection of an identity by `DuplicatePolicy`: `Probe` (the default), `Replace`,
+  `KeepExisting` or `Parallel` with `MaxPerIdentity`. The probe is a PING of the message layer
+  whose PONG is awaited, with `ProbeTimeout` 3 s. A live connection keeps the identity, and the
+  newcomer gets REFUSED `connection-exists` with a randomized `retryAfter`. A dead one is closed
+  with `4001` *Unresponsive*, a replaced one with `4000` *Superseded*, and `OnDuplicateConnection`
+  reports every decision (Hermod `8e80c066`). `WWCPSshServer` names the identity as the pair of
+  section 12.3 and no longer replaces anything itself (WWCP_Core `2168f595`, `c334f837`). The
+  stations' commissioning listener hands the pair on for its tools (WWCP_OCPP `92062c10`).
+  Tests:
+  - an LC's stations under its one login, and a station beside its LC, are served side by side
+    under the default policy;
+  - a second tool session of a live login is refused while the first answers (LocalController
+    `6b3e7f8`);
+  - interop with AsyncSSH (SSHConformanceTests).
 
 ### 13.4 WWCP_OCPP / WWCP_Core: gaps
 
 | No. | Gap |
 |---|---|
-| W-1 | Duplicate connections are handled per identity ("newest wins"), not per channel; `WWCPWebSocketServer.Supersedes` is the one place that decides which older connections a newer one replaces. Done in WWCP_Core `b6b3b4e8`: the identity is the last path segment, and the credentials (client certificate CN, else HTTP Basic username, else TOTP login) must name the same networking node or one allowed to connect as it (`AllowToActFor`, for a local controller per OCPP 2.1 Part 4 §6.2 and §6.5); otherwise 403 before the 101 where the server can check the credentials itself, and no registration where only the application can. A newer connection replaces the older ones in one step; a late close of an older connection does not take it down, and a connection that ends without a close frame is unregistered, in `AOverlayWebSocketServer` too since `5efb78cc`. Passwords and one-time passwords no longer appear in the debug log, and credentials in the query string are gone. Still open: a station certificate's CN is its serial number (OCPP 2.1 Part 2 A00.FR.511), so a serial number other than the identity needs `AllowToActFor`; no test covers the certificate path over TLS. What a server does with a second connection of a live identity, by policy: chapter 12. |
+| W-1 | Duplicate WebSocket connections are handled per networking node ("newest wins"), not per identity or channel; `WWCPWebSocketServer.Supersedes` is the one place that decides which older connections a newer one replaces. Done in WWCP_Core `b6b3b4e8`: a connection is registered under the networking node it connects as (the last path segment, else its credentials), and the credentials (client certificate CN, else HTTP Basic username, else TOTP login) must name that networking node or one allowed to connect as it (`AllowToActFor`, for a local controller per OCPP 2.1 Part 4 §6.2 and §6.5); otherwise 403 before the 101 where the server can check the credentials itself, and no registration where only the application can. A newer connection replaces the older ones in one step; a late close of an older connection does not take it down, and a connection that ends without a close frame is unregistered, in `AOverlayWebSocketServer` too since `5efb78cc`. Passwords and one-time passwords no longer appear in the debug log, and credentials in the query string are gone. Still open: a station certificate's CN is its serial number (OCPP 2.1 Part 2 A00.FR.511), so a serial number other than the identity needs `AllowToActFor`; no test covers the certificate path over TLS. What a server does with a second connection of a live identity, by policy: chapter 12. There the identity is the pair of login and networking node (section 12.3), as over SSH since R7 (section 13.3); the networking node alone is the identity only for a connection without credentials. |
 | W-2 | Routing: all connections register with the same priority, so the last connection wins; the high-availability networking with several prioritized connections described in the overlay README is not implemented. With two back ends of one OCPP version this sends the station's own messages, and possibly responses, to whichever connected last (section 11.1.3); one id per peer and an alias for the primary: section 11.5. |
 | W-3 | The OCPP 2.x reconnect back-off is not implemented (variables present, unread); `SetNetworkProfile` is a stub. |
 | W-4 | No limits per identity, no message rates, an unbounded table of outstanding requests. |
@@ -2513,12 +2558,12 @@ migration case U1.
 | WP | Content | Size | Acceptance |
 |---|---|---|---|
 | R1 | Replacements, refusals and probes logged in release builds, with counters per identity (section 12.7): WWCP_Core `WWCPWebSocketServer`, `WWCPSshServer` | S | a takeover appears in the node's log of a release build |
-| R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
+| R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`; the identity is the pair of the login from the credentials and the networking node of the path (section 12.3), not the path alone: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
 | R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP | S | two clients of one identity no longer alternate |
 | R4 | Continuity tokens (`OCPP-Connection-Token`, `OCPP-Previous-Connection`), kept on disk per endpoint; `TokenGrace`; `PreferPreviousHolder`: WWCP_Core server, Hermod client, ChargingStation | M | L2 replaces at once; T3 raises the high-severity alarm |
 | R5 | Takeover budget and cool-down | S | the fourth takeover in ten minutes is refused |
-| R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1 | S | a station behind an LC and its direct service connection coexist |
-| R7 | The same for SSH: PONGs of the message layer evaluated, probe, policies: WWCP_Core `WWCPSshServer`, Hermod `SshMessageServer` | S | the commissioning listener refuses a second tool session of a live login |
+| R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1. With the pair of R2, a station behind an LC and its direct connection are two identities and coexist under every policy; `Parallel` remains for the same pair twice, such as the channels of one channel session | S | a station behind an LC and its direct service connection coexist |
+| R7 | The same for SSH: PONGs of the message layer evaluated, probe, policies, the pair as identity: WWCP_Core `WWCPSshServer`, Hermod `SshMessageServer`. Done (section 13.3) | S | the commissioning listener refuses a second tool session of a live login |
 | R8 | Pending requests bound to their connection, failed at once when it closes or is replaced: WWCP_OCPP `OCPPAdapter` | S | a request over a replaced connection fails at once instead of after its timeout |
 
 Phase R is independent of phase P and can run in parallel. Found on the way and fixed apart from
