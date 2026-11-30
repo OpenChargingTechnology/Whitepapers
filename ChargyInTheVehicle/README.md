@@ -2,7 +2,7 @@
 
 **Status:** Concept paper, draft for discussion.
 
-**Version:** 0.13 (2026-11-28)
+**Version:** 0.14 (2026-11-30)
 
 **Point of contact:** Achim Friedland, GraphDefined GmbH
 
@@ -22,7 +22,7 @@ Three groups benefit:
 - **Metrology authorities.** A fleet of reporting vehicles acts as a travelling standard across all stations, and a vehicle with a calibrated reference meter is a test instrument that needs no test load.
 - **Operators**, who get a second, independent record for every disputed session.
 
-The core works without changing the standard, over ISO 15118-20. Three small extensions would turn it into a charging record signed by both sides. The revision of the Measuring Instruments Directive points the same way: it lets the measurement result be made accessible through a device of the end user.
+The core works without changing the standard, over ISO 15118-20. Three small extensions would turn it into a charging record signed by both sides. The revision of the Measuring Instruments Directive points the same way: it lets the measurement result be made accessible through a device of the end user. Behind the station, OCPP keeps the vehicle's receipt at the station by design, so the vehicle's view needs a path of its own to the operator (Section 11.4).
 
 The paper is based on the XSD schemas of the standard, on requirement identifiers, and on the source code of the stacks in our interoperability rig. Normative text is paraphrased, never quoted.
 
@@ -56,7 +56,7 @@ The requirement with teeth is on the outbound side: under `[V2G2-902]` the `Mete
 
 **A receipt request without a record.** Neither `[V2G2-790]` (DC) nor `[V2G2-408]` (AC) makes the receipt depend on the asking response carrying a `MeterInfo`. EVerest's `EvseV2G` in release 2026.10.0 sends one only after the meter has published again, so a vehicle can be asked for a receipt with nothing new to sign. Our vehicle then signs the last `MeterInfo` it received. Until 27 November 2026 it skipped the receipt instead, and EVerest answered the next `PowerDeliveryReq` with `FAILED_SequenceError` ([run notes](https://github.com/OpenChargingCloud/ISO15118ConformanceTests/blob/master/docs/interop-runs/2026-11-27-everest-2026.10.0-findings-live/notes.md)). The C# vehicle has answered it since then, the Kotlin and Swift vehicles since 28 November, and two recorded sessions hold all three to it, one with a signing meter and one without.
 
-The recording with a meter shows what this means behind the station. The station still books the withheld reading with its backend, so its OCPP record holds one signed reading the vehicle never saw and never signed a receipt over. In ISO 15118-2 the vehicle's receipts cover what the station chose to show it, not necessarily everything it bills.
+The recording with a meter shows what this means behind the station. The station still books the withheld reading with its backend, so its OCPP record holds one signed reading the vehicle never saw and never signed a receipt over. In ISO 15118-2 the vehicle's receipts cover what the station chose to show it, not necessarily everything it bills. OCPP has a switch against exactly this, which our station does not model yet (Section 11.4).
 
 ## 3. ISO 15118-20: the vehicle may ask, the receipt gets richer
 
@@ -539,7 +539,25 @@ The way there leads through the standard's working group, or first through an op
 
 The report is only useful if it reaches the operator. For the station's meter values the path exists: OCPP has `SignedMeterValue` (in [2.1](https://raw.githubusercontent.com/mobilityhouse/ocpp/master/ocpp/v21/schemas/MeterValuesRequest.json) up to 32,768 characters, signing method and key optional), and the [OCPI CDR](https://raw.githubusercontent.com/ocpi/ocpi/release-2.2.1-bugfixes/mod_cdrs.asciidoc) carries `signed_data` with values of nature Start, End and Intermediate.
 
-For the vehicle's receipt or report there is nothing. The JSON schemas of OCPP 1.6, 2.0.1 and 2.1 contain no field for `MeteringReceipt`, `MeteringConfirmation` or a signature of the vehicle. What remains is `DataTransfer` and `customData`. The prose part of the specification was not checked. So today the car's signature ends at the station at the latest, even if the station verifies it. Nor do the two records have to cover the same readings: in ISO 15118-2 a station can bill a reading it never showed the vehicle (Section 2).
+For the vehicle's receipt or report there is nothing. The JSON schemas of OCPP 1.6, 2.0.1 and 2.1 contain no field for `MeteringReceipt`, `MeteringConfirmation` or a signature of the vehicle. What remains is `DataTransfer` and `customData`.
+
+The prose part of the specification shows that this is a decision, not a gap. OCPP 2.1 Edition 1 and 2.0.1 Edition 3 say the same:
+
+| Where | What it says |
+| --- | --- |
+| Use case `J03`, *Charging Loop with metering information exchange* | The receipt comes in from the vehicle, and an ordinary `TransactionEventRequest` with the signed meter values goes out to the CSMS. For the rest it refers to ISO 15118-1, use case F1. |
+| `J03.FR.04` | The station *should not* pass the reading from the `MeteringReceiptReq` to the CSMS. It reports its transaction meter values by use case `J02`, as always. A note keeps the receipt as a gate: a station may make every fiscal meter value it sends wait for the vehicle's acknowledgement. |
+| `ISO15118Ctrlr.RequestMeteringReceipt` | An optional, writable boolean that turns that gate on: the station requests a receipt before it sends a fiscal meter value. |
+| Chapter M, introduction | The station verifies the receipt's signature itself, offline, with the contract chain from `PaymentDetailsReq` and an MO root installed by the operator. It keeps the chain only while the transaction runs, and deletes it afterwards. |
+| ISO 15118-20 | `MeteringConfirmationReq` appears nowhere in OCPP 2.1 Part 2. |
+
+Three consequences:
+
+- **The car's signature ends at the station.** It ends there at the latest even if the station verifies it, and now by design. Once the chain is deleted, the station cannot verify it again either. `[V2G2-904]` allows the station to skip verification because a secondary actor can verify later (Section 2), but OCPP gives that actor no path. A station that does not forward the receipt, like EVerest's `EvseV2G` (Section 4), follows OCPP.
+- **The receipt is a gate, not a record.** With `RequestMeteringReceipt` set, the CSMS knows that the vehicle acknowledged a value, but it cannot prove it.
+- **The gate closes the gap from Section 2.** In ISO 15118-2 a station can bill a reading it never showed the vehicle. With the gate on, that reading is never acknowledged and must not reach the CSMS. Our station's OCPP record does not model the switch yet. Nor does it carry the vehicle's receipt, only the meter's signatures.
+
+`J03.FR.04` concerns the reading in the receipt, not the receipt itself. A proprietary carrier therefore breaks no rule: `customData`, or `SignedMeterValue` with an `encodingMethod` of its own. It is only useful if the CSMS also receives the original EXI bytes of the signed fragment and the contract certificate, because a fragment re-encoded from JSON will not match the signature byte for byte. And no standard CSMS reads it. The vehicle's charging report (Section 9) therefore needs a path of its own, past the station or as an extension that the OCA would have to define.
 
 ### 11.5 The prototype: EVCLI
 
@@ -696,7 +714,7 @@ Sorted by usefulness, the obvious ones first.
 - What would a recognised test procedure for the verification-office car look like: load points, sealing, treatment of the connector contact, required accuracy of the reference meter?
 - How does an app in a real vehicle get voltage, current and auxiliary consumption? The open Android properties suffice for a coarse check, not for an uncertainty budget.
 - Which key signs the report, and how does the driver stay pseudonymous without thinning out the fleet network?
-- How does the report reach the operator when OCPP has no field for it: as an extension, or past the station's backend?
+- How does the report reach the operator, when OCPP not only has no field for it but deliberately keeps the vehicle's receipt at the station (Section 11.4): as an extension defined by the OCA, or past the station's backend?
 - How large is the auxiliary consumption really? There is no citable source, so it takes measurement series of our own.
 - Which octets does the signature of a `MeteringConfirmationReq` cover, and which curve do contract certificates carry in practice? The prototype had to choose both (Section 11.6). Only a second implementation can confirm the choice.
 - Who defines the `EVTerminationCode` for a metering deviation, and in which URN namespace: the ISO working group, IEC 61851-23, or a convention first (Section 8.6)? Our prototype uses `urn:openchargingcloud:EVTerminationCode:MeteringDeviation` until then. And does any station keep the code it receives, for instance in OCPP 2.1's `ConnectedEV.ChargingState`?
@@ -726,7 +744,9 @@ Sorted by usefulness, the obvious ones first.
 - [ ] Comparator with loss model and uncertainty band, first against the station's fault switches
 - [ ] Define the charging report as JSON-LD, sign it with the contract key, export it in the Chargy format
 - [ ] Simulate the fleet estimator on synthetic sessions, to find how many sessions and anchors it needs
-- [ ] Read EN 50470 and VDE-AR-E 2418-3-100 in full, the prose part of OCPP 2.1 and the OCMF rules on timestamp status; confirm the Official Journal number of the directive's revision
+- [x] Read the prose part of OCPP 2.1 (and 2.0.1) on the metering receipt: the station keeps it, and `RequestMeteringReceipt` makes it a gate (Section 11.4)
+- [ ] Model `RequestMeteringReceipt` in our station's OCPP record, and carry the vehicle's receipt there as a proprietary carrier, with the original EXI bytes and the contract certificate
+- [ ] Read EN 50470 and VDE-AR-E 2418-3-100 in full and the OCMF rules on timestamp status; confirm the Official Journal number of the directive's revision
 - [ ] Write the three extensions to the standard as a short proposal for the working group
 - [ ] Discuss sections 6.1 and 10 with PTB and a verification authority
 
@@ -753,3 +773,8 @@ Read on the web on 26 November 2026:
 - [Measuring Instruments Directive 2014/32/EU](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32014L0032), [Council document 6233/2026 on its revision](https://data.consilium.europa.eu/doc/document/ST-6233-2026-INIT/de/pdf), [REA document 6-A](https://oar.ptb.de/files/download/681c517e53218de84f08e6bd)
 - [Bender, Eichrecht documentation](https://www.bender.de/docs/charge-controller/Eichrecht/), [Isabellenhütte IVT-S](https://www.isabellenhuette.com/hubfs/Files/Data-sheets/IVT-S.pdf), [INL, charging efficiency of the Chevrolet Volt](https://inldigitallibrary.inl.gov/sites/sti/sti/5436981.pdf)
 - [Android VehiclePropertyIds](https://developer.android.com/reference/android/car/VehiclePropertyIds)
+
+Read on 30 November 2026:
+
+- OCPP 2.1 Edition 1, Part 2 (2025-01-23): use case `J03` with `J03.FR.04`, the introduction of Chapter M, and the variable `ISO15118Ctrlr.RequestMeteringReceipt`
+- OCPP 2.0.1 Edition 3, Part 2 (2024-05-06): the same three passages, with the same content
