@@ -147,7 +147,7 @@ The server answers the request field in its place with the announcement, under t
 
 A server that has no valid key to sign with, or finds less room in the request than the signature needs, answers with the announcement that no second response follows, as long as the request field was. It keeps the room for its cookies rather than for a signature. The client concludes as for NTPv4 below.
 
-*(Reference implementation: Norn's server and client, `NTPv5SignedResponse` and `QueryNTPv5` with `SignedResponseMode.Scheduled`. A node of Open Charging Cloud asks a server for signed responses in the version it is asked in, and records the version of each signed response in the metrological log.)*
+*(Reference implementation: Norn's server and client since [Norn 2beb757](https://github.com/Vanaheimr/Norn/commit/2beb757), `NTPv5SignedResponse` and `QueryNTPv5` with `SignedResponseMode.Scheduled`. A node of Open Charging Cloud asks a server for signed responses in the version it is asked in, and records the version of each signed response in the metrological log, since [WWCP_Node 32d7f0e](https://github.com/OpenChargingCloud/WWCP_Node/commit/32d7f0e).)*
 
 #### Several Keys and Their Rotation
 
