@@ -38,6 +38,7 @@ Together with proper certificate chain validation and hostname verification, the
 
 - [Resilient, high-available and pooled parallel Connections](AdvancedConnections/README.md)
 - [EVQI Transport: Multi-Channel Communication between Charging Stations and CSMS](EVQITransport/README.md) (EU RED/CRA, EU MID)
+- [CSMS Migration with EVQI Transport Extensions](CSMSMigration/README.md) *(Concept paper)*
 - [TLS Client/Server Configuration for OCPP v2.x](TLSConfiguration/README.md) (EU RED/CRA)
 
 - [Time-Based One-Time Passwords (TOTP) for M2M Authentication](TimeBasedOneTimePasswords/README.md) (EU RED/CRA)
