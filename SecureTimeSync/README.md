@@ -134,9 +134,28 @@ The server answers as it would have answered anyway, and adds the authenticated 
 
 A server signs with the key that was asked for, as long as it has that key and the key is valid, and otherwise does not sign at all. It does not sign with another key in its place.
 
+Signed responses are asked for in either version of NTP the NTS-KE handshake agreed on (section 3.2.4), with the same three extension fields under the same field types: `0xFF00` for the request, `0xFF01` for the announcement and `0xFF02` for the signature. The two versions frame them differently.
+
+#### In NTPv4
+
+In NTPv4 the three fields are extension fields of [RFC 7822](https://datatracker.ietf.org/doc/html/rfc7822), as the fields of NTS are, and like them the length of a field counts its padding:
+- **Request** (`0xFF00`), 16 octets of data: the id of the key, then 14 octets of zero.
+- **Announcement** (`0xFF01`), 16 octets of data: the first octet is `0x80` where a second response follows and `0` where none does, the others are zero.
+- **Signature** (`0xFF02`): the id of the key, the length of the signature in two octets, and the signature, padded with zeros to a multiple of 4. For an ECDSA signature in DER the field is at most 80 octets long for P-256, 112 for P-384 and 152 for P-521.
+
+The request and the announcement count only where the NTS authenticator covers them: the client puts the request field before the NTS Authenticator and Encrypted Extension Fields field, and the server puts the announcement there as well. A field after the authenticator could have been added by anybody on the way; a server does not answer such a request, and a client does not wait for a second response on such an announcement. Under NTS the authenticator always follows the two fields, so their 20 octets never make the last field of a packet, which RFC 7822 section 7.5.1.4 requires to be at least 28 octets long where no MAC follows it, as an NTPv4 reader otherwise takes it for a legacy MAC.
+
+An NTPv4 response need not be as long as its request, and so no room is reserved for the signature. The second response is the first one, octet for octet and its NTS authenticator included, with the signature field appended as its last field. The signature is over the whole first response: the octets of the second response before the signature field. Nothing may follow it. A client checks that a second response begins with the first one, and passes over a datagram that does not as somebody else's.
+
+The client measures with the first response, and the time it arrived is its T4. The second repeats the first response's timestamps but arrives later by the time the signature took, so it is no measurement.
+
+A server that does not sign, because it has no valid key or not the key asked for, sends no announcement at all. To the client that means *Not signed*, as does an announcement of `0`.
+
+*(Reference implementation: Norn's server and client, `NTSRequestSignedResponseExtension`, `NTSSignedResponseAnnouncementExtension` and `NTSSignedResponseExtension`, and `QueryTime` with `SignedResponseMode.Scheduled`. The client measures with the first response since [Norn 3d880e7](https://github.com/Vanaheimr/Norn/commit/3d880e7). The [NTS Conformance Tests](https://github.com/Vanaheimr/NTSConformanceTests) check both ends, in NTPv4 and in NTPv5.)*
+
 #### In NTPv5
 
-Signed responses are asked for in either version of NTP the NTS-KE handshake agreed on (section 3.2.4), with the same three extension fields under the same field types as in NTPv4: `0xFF00` for the request, `0xFF01` for the announcement and `0xFF02` for the signature. In NTPv5 they are framed as the extension fields of section 7 of the draft are, with the length of a field not counting its padding:
+In NTPv5 the three fields are framed as the extension fields of section 7 of the draft are, with the length of a field not counting its padding:
 - **Request** (`0xFF00`), 4 octets of data: the id of the key, then two octets of zero.
 - **Announcement** (`0xFF01`), 4 octets of data: the first octet is `0x80` where a second response follows and `0` where none does, the others are zero.
 - **Signature** (`0xFF02`): the id of the key, the length of the signature in two octets, and the signature.
