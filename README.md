@@ -162,6 +162,7 @@ The goal is not merely to secure communication channels and implicitly trust wha
 ## 4.5 ISO 15118
 
 - [Chargy in the Vehicle: Meter Readings, Vehicle-Side Measurement and a Signed Charging Report over ISO 15118](ChargyInTheVehicle/README.md) (EU MID) *(Concept paper)*
+  - [Vehicle Measurements, Signed Confirmations, and Clock Comparison in Charge Transparency Records (CTR)](ChargyInTheVehicle/CTR-EV-Extensions.md) (EU MID) *(Concept paper)*
 - [ISO 15118 over SSH: an SSH server in place of the SECC's TLS server](ISO15118-over-SSH/README.md) (EU RED/CRA) *(Concept paper)*
 
 *Upcoming:*

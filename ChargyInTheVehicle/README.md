@@ -2,7 +2,9 @@
 
 **Status:** Concept paper, draft for discussion.
 
-**Version:** 0.15 (2026-11-30)
+**Version:** 0.16 (2026-12-01)
+
+**Companion paper:** [Vehicle Measurements, Signed Confirmations, and Clock Comparison in Charge Transparency Records (CTR)](CTR-EV-Extensions.md)
 
 **Point of contact:** Achim Friedland, GraphDefined GmbH
 
@@ -22,7 +24,7 @@ Three groups benefit:
 - **Metrology authorities.** A fleet of reporting vehicles acts as a travelling standard across all stations, and a vehicle with a calibrated reference meter is a test instrument that needs no test load.
 - **Operators**, who get a second, independent record for every disputed session.
 
-The core works without changing the standard, over ISO 15118-20. Three small extensions would turn it into a charging record signed by both sides. The revision of the Measuring Instruments Directive points the same way: it lets the measurement result be made accessible through a device of the end user. Behind the station, OCPP keeps the vehicle's ISO 15118-2 receipt at the station by design and does not mention the ISO 15118-20 confirmation at all. The vehicle's view therefore needs a path of its own to the operator (Section 11.4).
+The core works without changing the standard, over ISO 15118-20. Four small extensions would turn it into a charging record signed by both sides, including timed signed meter readings for tariff changes and Smart Charging (Section 6.6) and an explicit signed accept/reject confirmation. The corresponding Charge Transparency Record (CTR) JSON data model is specified in the companion paper [CTR-EV-Extensions.md](CTR-EV-Extensions.md). The revision of the Measuring Instruments Directive points the same way: it lets the measurement result be made accessible through a device of the end user. Behind the station, OCPP keeps the vehicle's ISO 15118-2 receipt at the station by design and does not mention the ISO 15118-20 confirmation at all. The vehicle's view therefore needs a path of its own to the operator (Section 11.4).
 
 The paper is based on the XSD schemas of the standard, on requirement identifiers, and on the source code of the stacks in our interoperability rig. Normative text is paraphrased, never quoted.
 
@@ -190,6 +192,34 @@ Every step has a result of its own. A green tick on step 2 says nothing about st
 7. **Price correct?** Quantity times tariff gives the station's receipt.
 
 An unsigned value is a state of its own, and an honest one, not a fault. Almost every station in the field sends that, and the comparison in step 6 works regardless.
+
+### 6.6 Scheduled signed meter readings (tariff changes and Smart Charging)
+
+Under time-of-use tariffs, dynamic spot pricing (15-minute or hourly intervals), Smart Charging schedules, and grid-operator power curtailments (such as §14a EnWG), start and end readings alone are not enough. Legal metrology requires a signed meter reading at the exact instant a tariff or power regime changes, so that energy before and after the boundary can be separated cleanly (OCMF transaction code `T`). Today, neither ISO 15118-2 nor ISO 15118-20 has a command that lets one side tell the other to take a signed reading at a specific future timestamp. Without one, station and vehicle sample asynchronously on unrelated charge-loop iterations, and neither side can verify that energy was not shifted across a price or curtailment boundary.
+
+Chargy in the Vehicle therefore introduces a bidirectional command, **`ScheduleSignedMeterReading`**, which either the charging station sends to the vehicle or the vehicle sends to the charging station:
+
+- **Station → Vehicle:** before a scheduled tariff change, a grid-operator power constraint, a Smart Charging schedule inflection point, a planned charge/discharge reversal in V2G, or recurring 15-minute market-settlement boundaries (`PT15M`).
+- **Vehicle → Station:** ahead of a vehicle-side contract tariff boundary, a driver-scheduled pause, a V2G energy-market block change, or a live deviation audit where both sides must snapshot their registers at the same instant.
+
+| Field | Requirement | Purpose |
+| --- | --- | --- |
+| `requestId` | required | Unique identifier echoed in the acknowledgement and bound into the resulting signed reading |
+| `targetTimestamp` | required | RFC 3339 instant at which the peer shall capture and sign a meter reading |
+| `clockReference` | required | Clock domain (`utc`, `evse`, `ev`, or `meter`) plus optional reference to the session's initial clock comparison (Section 6.1), removing ambiguity when clocks differ |
+| `maxTimeDeviation` | required | Permitted sampling window (e.g. `±1000 ms`) to accommodate discrete meter sampling intervals |
+| `reason` / `triggerCode` | required | `TariffChange` (`T`), `SmartChargingBoundary` (`S`), `GridPowerConstraint` (`S`), `DirectionChange` (`D`), `MarketSettlementInterval` (`Q`), `DeviationAudit` (`A`), `SessionPause`, or `Custom` |
+| `recurrence` | optional | Calendar-aligned repetition (`interval`, e.g. `PT15M`, `alignToClockBoundary`, `until`, `maxCount`) so overnight or V2G sessions need one schedule instead of dozens of requests |
+| `triggerEventRef` | optional | Reference or hash of the signed tariff element or grid power constraint that motivated the capture |
+
+The receiving side answers immediately with an acknowledgement (`Scheduled`, `Accepted`, `Rejected`, `UnsupportedTime`, or `QueueFull`) and, once `targetTimestamp` arrives, captures and signs its register within `maxTimeDeviation`, referencing `requestId` in the signed record. If a scheduled capture cannot be taken in time (for instance because the meter's signing module is busy or communication dropped), the receiver records an explicit `SCHEDULED_READING_MISSED` log event rather than leaving an unexplained gap.
+
+Two safeguards belong with the command:
+
+- **Clock alignment first.** Because "22:00:00" means different physical instants if station and vehicle clocks disagree, `targetTimestamp` is interpreted against the clock offset already established in Section 6.1.
+- **Rate and queue limits.** Both sides enforce a minimum interval between scheduled captures and a cap on pending requests per session, preventing a misbehaving or hostile peer from exhausting a meter's HSM or non-volatile storage with signature requests.
+
+How scheduled reading requests and their fulfilled readings are represented in Chargy's CTR JSON format is detailed in [CTR-EV-Extensions.md, Section 9](CTR-EV-Extensions.md#9-scheduled--triggered-signed-meter-readings-scheduledreadingrequests).
 
 ## 7. Bidirectional charging: the driver becomes the seller
 
@@ -391,7 +421,7 @@ At the end the vehicle issues a report of its own and signs it. It is the counte
 
 ### 9.2 Format
 
-The report is a JSON-LD document. Our stack already generates JSON-LD from the schemas, and Chargy reads JSON. The signature covers a canonical form, so that it survives reformatting. The report should also be exportable in the Chargy transparency format, so that existing transparency software can open it.
+The report is a JSON-LD document. Our stack already generates JSON-LD from the schemas, and Chargy reads JSON. The signature covers a canonical form (RFC 8785 JCS), so that it survives reformatting. The report should also be exportable directly as an extended Chargy Charge Transparency Record (CTR), so that existing transparency software (`ChargyCore.TS`, `ChargyWebApp`) can open, verify and plot station and vehicle measurements side by side. The concrete CTR extension — covering EV measurement series (`evMeasurements`), signed accept/reject confirmations with optional `errorCode` and `I18NString` descriptions (`evConfirmations`), optional clock-offset time series (`clockComparisons`), and scheduled reading requests (`scheduledReadingRequests`) — is specified in [CTR-EV-Extensions.md](CTR-EV-Extensions.md).
 
 The sample series is attached as a hash tree. The driver can then disclose individual minutes to the operator without handing over the whole charging profile.
 
@@ -399,11 +429,11 @@ The sample series is attached as a hash tree. The driver can then disclose indiv
 
 | Key | For | Against |
 | --- | --- | --- |
-| Contract certificate | present in every Plug & Charge session; the station knows the chain | identifies the contract, not the vehicle; absent with EIM; changes with the provider |
-| OEM provisioning certificate | identifies the vehicle, issued by the manufacturer | meant for another purpose; makes every report traceable |
-| A dedicated measurement certificate under the OEM CA | says exactly the right thing: this vehicle, this measuring equipment, optionally with a calibration certificate | does not exist yet |
+| ISO 15118-2 contract certificate | present in every ISO 15118-2 Plug & Charge session; the station knows the chain | identifies the contract, not the vehicle; absent with EIM; changes with the provider |
+| ISO 15118-20 vehicle certificate (OEM provisioning / mTLS) | present in **both** Plug & Charge and EIM sessions over mTLS 1.3; identifies the vehicle under the OEM PKI; stronger curves (P-521 / Ed448) | key usage targets TLS client authentication / provisioning; long-lived certificate makes reports linkable across operators |
+| A dedicated measurement certificate under the OEM CA | says exactly the right thing: this vehicle, this measuring equipment, optionally with a calibration certificate; rotating pseudonyms | does not exist yet |
 
-Recommendation: a dedicated measurement certificate, with rotating pseudonyms for privacy and the key in the vehicle's security module. For the prototype the contract key is enough, because it is already there.
+Recommendation by protocol generation (detailed in [CTR-EV-Extensions.md, Section 7](CTR-EV-Extensions.md#7-signing-identities-iso-15118-2-vs-iso-15118-20-vs-dedicated-measurement-certificates)): in **ISO 15118-2**, sign with the contract certificate (the only vehicle-side signing identity available); in **ISO 15118-20**, prefer the **vehicle certificate** (optionally dual-signing with the contract certificate in Plug & Charge sessions, or delegating to a per-session ephemeral key for privacy). Long term, OEMs should issue dedicated, rotating measurement certificates held in the vehicle's security module.
 
 ### 9.4 Signed by both sides
 
@@ -484,7 +514,7 @@ The verification-office cars are the anchors that fix the fleet's free constant,
 
 ## 11. Implementation in ISO 15118
 
-The path has three stages. The first works today, the second is schema-valid without changing the standard, the third consists of three small extensions to the standard.
+The path has three stages. The first works today, the second is schema-valid without changing the standard, the third consists of four small extensions to the standard.
 
 ### 11.1 Stage 0: with what the standard already has
 
@@ -509,13 +539,16 @@ The limit is the 64 bytes. [OCMF](https://raw.githubusercontent.com/SAFE-eV/OCMF
 | Short URL for the rest | up to 80 characters | yes |
 | Signed meter record, calibration certificate | kilobytes | no |
 
-**The Internet service for everything large.** ISO 15118-20 knows an Internet value-added service through which the vehicle speaks HTTP over the charging link. Over it the station serves three paths:
+**The Internet service for everything large.** ISO 15118-20 knows an Internet value-added service through which the vehicle speaks HTTP over the charging link. Over it the station serves the Chargy paths:
 
-| Call | Returns |
+| Call | Purpose |
 | --- | --- |
-| `GET /.well-known/chargy/meter` | key, serial number, calibration certificate |
-| `GET /.well-known/chargy/sessions/{SessionID}/records` | the signed meter records of the running session |
-| `POST /.well-known/chargy/sessions/{SessionID}/report` | accepts the charging report, answers with the station's counter-signature |
+| `GET /.well-known/chargy/meter` | returns key, serial number, calibration certificate |
+| `GET /.well-known/chargy/sessions/{SessionID}/records` | returns the signed meter records of the running session |
+| `POST /.well-known/chargy/sessions/{SessionID}/clock-comparison` | performs a 4-timestamp clock comparison (`t1..t4`) and returns the station's counter-signature |
+| `POST /.well-known/chargy/sessions/{SessionID}/confirmations` | submits a digitally signed EV confirmation (`accepted` or `rejected`, with optional `errorCode` and `I18NString` description) and returns the station's counter-signature |
+| `POST /.well-known/chargy/sessions/{SessionID}/meter-reading-requests` | schedules a timed signed meter reading (`ScheduleSignedMeterReading`, EV → EVSE); `GET` or SSE on the same path delivers EVSE → EV requests (tariff changes, Smart Charging, 15-minute settlement) |
+| `POST /.well-known/chargy/sessions/{SessionID}/report` | accepts the charging report / CTR export, answers with the station's counter-signature |
 
 The paths are a proposal of this paper. The charge loop delivers the running number with its 64-byte signature, the HTTP channel the bytes that belong to it. They are matched by `MeterID` and register value.
 
@@ -523,11 +556,12 @@ The paths are a proposal of this paper. The charge loop delivers the running num
 
 ISO 15118-2 has the same seams in a smaller size: `ServiceDetail` with tighter parameters, and an Internet service. The recommendation remains to start with ISO 15118-20.
 
-### 11.3 Stage 2: three extensions to the standard
+### 11.3 Stage 2: four extensions to the standard
 
 1. **`MeterInfo` gets the whole record.** An optional element for signed meter data as bytes, with signing method, encoding and key. Its shape should match OCPP's `SignedMeterValue`, so that the station hands the same record unchanged to car and backend.
 2. **The vehicle reports its measurement.** An optional `EVMeterInfo` in the `ChargeLoopReq`: energy at the inlet and into the battery, per direction. Today only ISO 15118-20 AC states any power of the vehicle's own at all (`EVPresentActivePower`); DC states only the voltage.
-3. **The receipt covers both views.** `SignedMeteringData` takes `EVMeterInfo` and the hash of the charging report, and `MeteringConfirmationRes` carries the station's counter-signature. "Received" becomes "received X, measured Y myself, and both know it".
+3. **The receipt covers both views and carries a verdict.** `SignedMeteringData` takes `EVMeterInfo`, the hash of the charging report, and a structured confirmation verdict (`accepted` or `rejected`, with optional `errorCode` and localized `I18NString` description), and `MeteringConfirmationRes` carries the station's counter-signature. "Received" becomes "received X, measured Y myself, accepted/rejected for reason Z, and both know it".
+4. **Bidirectional scheduled signed meter readings (`ScheduleSignedMeterReading`).** A lightweight request/response pair (usable EVSE → EV and EV → EVSE) instructing the peer to capture and sign a meter reading at a specified `targetTimestamp` (with `clockReference`, `maxTimeDeviation`, `reason`/`triggerCode`, and optional `recurrence`) for tariff changes, Smart Charging / grid power constraints, V2G direction reversals, and market-settlement intervals (Section 6.6).
 
 Three clarifications belong with them:
 
@@ -572,7 +606,7 @@ The prototype is built in [EVCLI](https://github.com/OpenChargingCloud/EVCLI), o
 | Where | What |
 | --- | --- |
 | WWCP\_ISO15118 (stack) | `MeteringConfirmation` as a real flow on both sides (built); the clock comparison and the pairing of every reading with the vehicle's own count (built); the transparency VAS; `SigningMeter` emitting real OCMF records beside the simulator convention |
-| ChargingStationCLI (station) | the signing meter with switchable faults: scaling error, missing phase, register jump, wrong clock; the three HTTP paths over the Internet service |
+| ChargingStationCLI (station) | the signing meter with switchable faults: scaling error, missing phase, register jump, wrong clock; the Chargy HTTP paths over the Internet service |
 | EVCLI (vehicle) | clock comparison at session start (built); `EvMeter` as the vehicle's own measurement (built); comparator with loss model and uncertainty band; report signer; a *Transparency* view that shows the two counters, the band and the verification chain live (built as a section of the *Charging* page, with clocks, counters and the metering confirmations; band and chain still missing) |
 
 EVCLI already logs every request and every answer while it happens. The transparency page is a second view on the same event stream, not a second data path.
@@ -745,15 +779,17 @@ Sorted by usefulness, the obvious ones first.
 - [ ] The same against the band of Section 8.3 rather than a fixed limit, once the comparator exists
 - [ ] Report a vehicle's reason to the backend, e.g. as OCPP 2.1's `ConnectedEV.ChargingState`
 - [x] Show the confirmations on EVCLI's Charging page
-- [ ] Write down the transparency VAS and the three HTTP paths as a convention, and implement them
+- [ ] Write down the transparency VAS and the Chargy HTTP paths as a convention, and implement them (including `clock-comparison`, `confirmations`, and `meter-reading-requests`)
 - [ ] Extend `SigningMeter` to OCMF and let `ChargyCore.TS` verify against it
+- [ ] Implement the CTR EV extensions (`evMeasurements`, `evConfirmations`, `clockComparisons`, `scheduledReadingRequests`) from [CTR-EV-Extensions.md](CTR-EV-Extensions.md) in `ChargyCore.TS` and `ChargyWebApp`
+- [ ] Prototype `ScheduleSignedMeterReading` (Section 6.6) in `WWCP_ISO15118` and `EVCLI` for tariff-change and Smart Charging boundaries
 - [ ] Comparator with loss model and uncertainty band, first against the station's fault switches
-- [ ] Define the charging report as JSON-LD, sign it with the contract key, export it in the Chargy format
+- [ ] Define the charging report as JSON-LD, sign it with the contract key (-2) or vehicle key (-20), export it in the Chargy CTR format
 - [ ] Simulate the fleet estimator on synthetic sessions, to find how many sessions and anchors it needs
 - [x] Read the prose part of OCPP 2.1 (and 2.0.1) on the metering receipt: the station keeps it, and `RequestMeteringReceipt` makes it a gate (Section 11.4)
 - [ ] Model `RequestMeteringReceipt` in our station's OCPP record, and carry the vehicle's receipt there as a proprietary carrier, with the original EXI bytes and the contract certificate
 - [ ] Read EN 50470 and VDE-AR-E 2418-3-100 in full and the OCMF rules on timestamp status; confirm the Official Journal number of the directive's revision
-- [ ] Write the three extensions to the standard as a short proposal for the working group
+- [ ] Write the four extensions to the standard as a short proposal for the working group
 - [ ] Discuss sections 6.1 and 10 with PTB and a verification authority
 
 ## 14. Sources
