@@ -100,6 +100,7 @@ EV charging infrastructure inherently relies on multi-hop communication, where d
 Therefore, an additional layer of end-to-end digital signatures, encryption, and enforceable security policies is required to preserve data authenticity and confidentiality across communication boundaries, reduce the attack surface, and protect against compromised or malicious intermediaries, including internal attackers.
 
 - [Signed OCPP Messages and Signer Roles](SignedMessages/README.md) (EU RED/CRA)
+- [Roles and Rights of Connections: Signatures, Logins and Peers](ConnectionRolesAndRights/README.md) (EU RED/CRA)
 - [Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates/README.md)
 
 
