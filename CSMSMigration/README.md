@@ -272,20 +272,25 @@ Everything else leaves the connection as it is:
 - **A change of the role or the kind** changes what the peer may do and what it is sent, from
   the next message on.
 
-### 3.5 How a peer is reached is read-only once it is enabled
+### 3.5 How a connection that is up is reached is read-only
 
 *Decided by Achim, 2026-12-02.* The details of how a peer is reached - its URL, identity,
-password, host key pins, OCPP version and security profile, and the encoding (JSON or CBOR) or
-HTTP binding where a station has them - can be written while the peer is not enabled, and are
-read-only once it is: a station answers such a write with `Rejected` and `reasonCode`
-`ReadOnly`.
+password or TOTP secret, client certificate, host key pins, OCPP version and security profile,
+and the encoding (JSON or CBOR) or HTTP binding where a station has them - are read-only while
+its connection is up. A station answers such a write with `Rejected` and `reasonCode`
+`ReadOnly` over OCPP, and refuses it on its web page, in its HTTP API and on its command line
+with the same reason. A connection that is not up - not enabled yet, on demand and not
+connected, or not reachable at the moment - may be changed freely, over OCPP as well.
 
-A change of any of them would close the connection and open another, which section 3.4 rules
-out. And it is a change of the way to the back end, which deserves what a migration gives it: a
-test before it is used, and a way back. So every such change is a migration, even where the back
-end stays the same: a new peer with the new details is written, tested, enabled, takes over, and
-the old one is closed. The same holds for the only connection a station has - its primary - and
-for a new password, a new URL of the same CSMS, or a move from WebSockets to SSH.
+A change under a connection that is up would close it and open another, which section 3.4 rules
+out, and it would change the way to a back end without a test and without a way back. So a
+change of a connection that is up is a migration, even where the back end stays the same: a new
+peer with the new details is written, tested, enabled, takes over, and the old one is closed.
+That holds for the only connection a station has as well. An operator who would rather not
+migrate hangs the connection up first - explicitly - and changes it then.
+
+What is learned or confirmed rather than edited - a host key or key pin learned on first use, a
+signed pin set taken - changes how the next handshake is judged and closes nothing.
 
 ### 3.6 Connection ids
 
@@ -344,7 +349,7 @@ with `Url` does not, and a peer has one or the other.
 Who may write what:
 
 - the primary: every variable of every peer but its own `Enabled` and `Role`, and how a peer is
-  reached only while it is not enabled (section 3.5);
+  reached only while its connection is not up (section 3.5);
 - a successor: `ConnectionMode` of every other peer (section 3.3); its own instance's read-only
   variables may be read;
 - every other secondary: nothing, and only its own instance may be read.
@@ -807,7 +812,7 @@ If this paper is accepted, EVQI Transport changes as follows:
 | 11.3.3 (last paragraph) | "the configuration of other peers belong to the primary", **except the connection mode, which a successor may write**. |
 | 11.4.5 | "A successor cannot promote itself" becomes "A successor promotes itself by putting the primary on demand (CSMS Migration section 3.3)". |
 | 11.5.1, 11.4.5 | A switchover moves the alias of the primary in the routing table and closes no connection; a connection ends on an explicit command only (section 3.4). |
-| 11.7.1, 11.8 | How an enabled peer is reached is read-only; a change is a migration to a new peer (section 3.5). |
+| 11.7.1, 11.8, 14 (P7) | How a connection that is up is reached is read-only, on the page and over OCPP; a change is a migration to a new peer (section 3.5). P7 "a changed endpoint reconnected" applies to endpoints that are not up. |
 | 11.7.2 | `OCPPPeerController` gets `Url`, `Identity` (exists), `BasicAuthPassword`, `SecurityProfile`, `Enabled`, `ConnectionMode`, `Remove`, `ConnectionId`; a peer has `Url` or `Endpoints`. `OCPPPeersController.Peers` and `.Primary` are read-only. |
 | 11.7.3 | The 1.6 keys of section 4.2. |
 | 14, Phase P | A new work package P18: this paper. |
