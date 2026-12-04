@@ -11,7 +11,7 @@ This white paper proposes to run the [Network Time Security Key Establishment (N
 - **A mapping onto the OCPP v2.x Device Model** as an extension of the *NTP Client Controller* of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper.
 - **NTP itself over SSH** (section 10): the subsystem `ntp@open.charging.cloud` carries NTPv4 and NTPv5 messages, each behind a two-octet length, for stations whose only way to their time server is their SSH connection. It needs no key exchange and no cookies, and costs some accuracy.
 
-*Status*: this is a draft for discussion. The NTS-KE server and client of [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implement both options of key binding, on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod); section 8.1 says what is implemented so far, and section 10.9 what of NTP over SSH. The subsystem name, the record type and the device model variables are provisional. The record of section 5 is specified on its own in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), for the registration of its record type with IANA ([IANA-registration.md](IANA-registration.md)).
+*Status*: this is a draft for discussion. The NTS-KE server and client of [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implement both options of key binding, on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod); section 8.1 says what is implemented so far, and section 10.10 what of NTP over SSH. The subsystem name, the record type and the device model variables are provisional. The record of section 5 is specified on its own in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), for the registration of its record type with IANA ([IANA-registration.md](IANA-registration.md)).
 <!--  -->
 <!--  -->
 
@@ -545,7 +545,34 @@ The NTP Client Controller of section 3.2.4 of Secure Time Synchronization has th
 - **No amplification**: a response goes back on the authenticated channel it was asked on, never to an address the request names.
 - **Downgrade**: the mode is configured per server, not negotiated, and there is no fallback to UDP (section 10.7).
 
-### 10.9 Reference implementation
+### 10.9 OpenSSH and NTP software unchanged
+
+Neither end has to know this section. A relay between the channel and UDP lets an unmodified OpenSSH server serve the subsystem from the NTP server the host runs anyway, chrony or ntpd, as section 8.4 does for NTS-KE. In front of OpenSSH's `ssh -s` the same relay lets an NTP client that knows only UDP ask over SSH. Its reference is [`ntp-over-ssh-relay.py`](https://github.com/Vanaheimr/NTSConformanceTests/tree/master/interop/ntp-over-ssh-relay) of the NTS Conformance Tests, Python 3 without further packages.
+
+```text
+# /etc/ssh/sshd_config (sketch)
+Subsystem ntp@open.charging.cloud /usr/bin/python3 /usr/lib/ntp-over-ssh/ntp-over-ssh-relay.py server 127.0.0.1 123
+
+Match User ntp
+    AuthenticationMethods       publickey
+    ForceCommand                /usr/bin/python3 /usr/lib/ntp-over-ssh/ntp-over-ssh-relay.py server 127.0.0.1 123
+    MaxSessions                 2
+    PermitTTY                   no
+    AllowTcpForwarding          no
+    AllowStreamLocalForwarding  no
+    X11Forwarding               no
+    AllowAgentForwarding        no
+    PermitUserRC                no
+```
+
+- **The server role**: the relay reads lengths and messages from stdin as section 10.3 has it, and sends every message as one datagram to the NTP server, from a UDP socket of the channel's own. Every datagram that comes back to that socket it writes to stdout behind its length. It exits with 0 at the client's EOF, once the answers still due have come or two seconds have passed, and after the idle timeout of section 10.5, 1,200 seconds by default. It exits with 1 after a protocol error of section 10.5. OpenSSH passes the status on as `exit-status`.
+- **The account `ntp`**, `ForceCommand`, `authorized_keys` and the port are as in section 8.4. `MaxSessions` limits the channels of a connection, as section 10.8 asks.
+- **What the NTP server sees**: requests from the loopback address, from a source port per channel. A rate limit of the NTP server therefore counts every SSH client as one. It is turned off for the loopback address, and the SSH server limits by connection instead (`MaxStartups`, `PerSourcePenalties`, `MaxSessions`).
+- **Timestamps**: T2 and T3 are those the NTP server takes on UDP. The time the relay and the SSH server take to read and write the channel is part of the delay, in both directions about alike (section 10.6).
+- **The client role**: the relay listens on a UDP port of the loopback address and runs `ssh -T -s ntp@server ntp@open.charging.cloud` behind it, with the host key pinned in a `known_hosts` of its own. Every datagram that arrives at the port goes over the channel as one message. Every message that comes back is sent to where the last datagram came from, so a relay serves one NTP client. With `server 127.0.0.1 port 11123` in its configuration, chronyd then asks over SSH. The relay exits with the exit status of `ssh`.
+- **Not a second implementation** in the sense of section 10.2: the relay comes from the authors of this paper. What it shows is that the byte stream of section 10.3 passes an SSH implementation other than Hermod, and that it takes nothing but a relay to put NTP software in place of Norn at either end.
+
+### 10.10 Reference implementation
 
 *Implemented* in [Vanaheimr Norn](https://github.com/Vanaheimr/Norn), on the SSH stack of Hermod:
 
@@ -553,6 +580,7 @@ The NTP Client Controller of section 3.2.4 of Secure Time Synchronization has th
 - **Client**: `NTPOverSSHChannel` opens the subsystem on an SSH connection it is handed, its own or one shared with OCPP, and reads the channel all the time, so that a late answer is passed over rather than taken for the next one. NTPv4, NTPv5 and the offer of NTPv5 in NTPv4 (`v5, v4`) run on it through the same code as on UDP, with the same checks of each response. A channel that has ended fails the query at once, and nothing is sent over UDP instead.
 - **Charging station**: the nodes of Open Charging Cloud ask a time server in mode `NTPSSH` (section 10.7) where its entry in [WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) says `"mode": "NTPSSH"`. The client uses the `ssh` of that entry as in mode `NTSSSH`: its own connection, or with `SSHConnection` `Shared` the one the station keeps to that SSH peer. The user is `ntp` where none is named. One channel per server stays open from one round of its group to the next, and is opened anew where the server ended it. The Device Model bridge of [WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) takes `NTPSSH` for `Mode` and for `ntp.<group>.mode`, and refuses what section 10.7 says does not apply. Tests set the mode through SetVariables, and also through the keys of OCPP v1.6. The station's next check of the time is answered over SSH by an NTP server of Norn, in NTPv4, and with `v5, v4` in NTPv5 once the server has echoed the offer.
 - **Tests**: the [NTS Conformance Tests](https://github.com/Vanaheimr/NTSConformanceTests) frame and read the stream from the text of section 10.3, with their own NTPv4 and NTPv5 codecs. Against the server: both versions, also in one channel; a request written octet by octet, three in one write, one of 1,280 octets; lengths of 0, 1, 47 and 65,535 and a message cut off by the EOF, each ending the channel with exit status 1; the client's EOF with 0, after the answer; messages that are no requests passed over; the offer of NTPv5 echoed by a server that answers only NTS on UDP; the RATE kiss; a third channel on one connection; and T2 and T3 between T1 and T4. Against the client, a scripted SSH server: the framing of its requests, answers to other requests passed over, a late answer not taken for the next query, the change to NTPv5 on the echo, a refused subsystem, and a channel the server ended or broke with a length below 48.
+- **Interoperability** through OpenSSH 10.0 and the relay of section 10.9, in the interop lane of the NTS Conformance Tests. Norn's client goes through OpenSSH's sshd to chronyd 4.6.1 in NTPv4, with eight queries on one channel, and to chrony-ntp5 of draft-ietf-ntp-ntpv5-10 in NTPv5 and with the offer of NTPv5 in NTPv4. chronyd and chrony-ntp5 go through OpenSSH's `ssh` to Norn's server, which answers only NTS on UDP. The relay is held to sections 10.3 and 10.5 as Norn's server is: a request written octet by octet, exit status 0 after the client's EOF with the answer first, and 1 for a length of 47.
 
 
 ## 11. Alternatives without SSH
@@ -784,7 +812,6 @@ The [tests of Hermod](https://github.com/Vanaheimr/Hermod/blob/master/HermodTest
 - Specify the SSH exporter of section 4.3 as an Internet-Draft of its own in the SSHM working group, independent of NTS. It is useful beyond NTS, and as cryptography of its own it needs an outside review most.
 - Discovery: whether a client may learn from the DNS that a server offers NTS-KE over SSH, and on which port.
 - Relation to the upcoming [NTS-over-OCPP](../NTS-over-OCPP/README.md) white paper.
-- NTP over SSH behind an unmodified OpenSSH server (section 10): a helper program as in section 8.4 that relays each message of the channel as a datagram to the NTP server on the same host and its answers back, so that chrony or ntpd serve the subsystem unchanged. T2 and T3 are then those of the NTP server, and the relay's time is part of the delay.
 - How much accuracy NTP over SSH costs against NTP and NTS over UDP (section 10.6), measured on a station network with a shared connection that carries OCPP.
 - Whether any scenario justifies a contribution of the client to the nonce of option A or the secret of option B, which adds nothing against outsiders as long as the server learns both keys anyway (sections 4.3 and 4.4). A method that takes one would carry it in the data of its entry in the request (section 5).
 - How the policies per client of section 6.2 are configured: groups of SSH identities, the NTP servers and cookie master keys of each group, and the commands of section 8.2 for them.
