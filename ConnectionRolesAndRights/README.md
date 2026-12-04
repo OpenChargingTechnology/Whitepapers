@@ -1,6 +1,6 @@
 # Roles and Rights of Connections: Signatures, Logins and Peers
 
-**Version 0.1, Draft**, 2026-12-03
+**Version 0.2, Draft**, 2026-12-04
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (permissions, signature policy, signer roles), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (logins, peers, rights profiles), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) and [OpenChargingCloud/WWCP_OCPI](https://github.com/OpenChargingCloud/WWCP_OCPI) (catalogues, presets, gates)
 
 A node of the Open Charging Cloud - a charging station, a local controller, a CSMS, an EMSP, a
@@ -27,7 +27,8 @@ replace the three papers; it refers to them for the details and the reasons.
 
 State of the code described: WWCP_Core 751cdb08, WWCP_Node d916b69, WWCP_OCPP 3b3e7b47,
 ChargingStation 1befa79, WWCP_OCPI 5bcb09ca, EMSP 8a61aa1 (pinned in ChargingStationCLI
-268f67b and EMSPCLI 7fd484e).
+268f67b and EMSPCLI 7fd484e). Section 7.1 of version 0.2: WWCP_OCPP 9ad83a71, pinned in
+ChargingStationCLI e7e1abd with WWCP_OCPP cf708259.
 
 ---
 
@@ -65,9 +66,9 @@ ChargingStation 1befa79, WWCP_OCPI 5bcb09ca, EMSP 8a61aa1 (pinned in ChargingSta
   checks a profile at the gate of the protocol (login *or* peer, never both), and the signer role
   later, in the signature verification of each handler. The connection role of EVQI §6 has a hook
   (`RightsOfConnection`) that nothing outside the tests sets.
-- **Known gaps** (section 7): inbound SEND messages of OCPP are not held to rights; a back end
-  that connects *in* is held to its login's rights, not to its peer role; a refused outbound
-  message is not answered with `Filtered` as the concept says.
+- **Known gaps** (section 7): a back end that connects *in* is held to its login's rights, not
+  to its peer role; a refused outbound message is not answered with `Filtered` as the concept
+  says. Inbound SEND messages of OCPP are held to rights since version 0.2 (7.1).
 - **The papers contradict each other** in eight places (section 8). Three of them stop
   something the papers want: a successor cannot be given the rights CSMS Migration needs for a
   take-over, an energy manager can never set the external constraints under an enforced
@@ -254,9 +255,10 @@ message; the connection is not cut.
 
 The protocols call it from their gates:
 
-- **OCPP**: `LoginGate` for requests in, `SendGate` for messages out (`OCPPServingNode.Gates.cs`).
-  A refused request is answered with CALLERROR `SecurityError`; a refused message out is not
-  sent, and the sender gets `TransmissionFailed`.
+- **OCPP**: `LoginGate` for requests and SEND messages in, `SendGate` for messages out
+  (`OCPPServingNode.Gates.cs`). A refused request is answered with CALLERROR `SecurityError`; a
+  refused SEND message in is dropped and logged, as it has no answer; a refused message out is
+  not sent, and the sender gets `TransmissionFailed`.
 - **OCPI**: `OCPIMessaging.RequestGate` and `SendGate`. A refusal is an OCPI error frame
   `SecurityError`.
 
@@ -390,13 +392,21 @@ connection) and, where the policy says so, is signed.
 
 ## 7. Gaps in the implementation
 
-### 7.1 Inbound SEND messages are not held to rights
+### 7.1 Inbound SEND messages are held to rights (closed)
 
-In the OCPP adapters, only requests pass `RefusalOf` (the request gate and the login gate). JSON
-and binary SEND frames addressed to this node pass only `SenderRefused`, a check of the network
-path. A login or peer whose profile does not allow a SEND action can still send it. This holds
-for 2.1 and for the 1.6 overlay of WWCP_OCPP, which has SEND frames too. SEND frames forwarded
-through the node are checked by the forwarding filter.
+Until version 0.1 of this paper, only requests passed `RefusalOf` (the request gate and the
+login gate) in the OCPP adapters. JSON and binary SEND frames addressed to this node passed only
+`SenderRefused`, a check of the network path, so a login or peer whose profile did not allow a
+SEND action could still send it - in 2.1 and in the 1.6 overlay of WWCP_OCPP alike.
+
+Now a SEND frame for this node, JSON or binary, passes the login gate before its handler
+(`SendRefusalOf`), as question 3 recommended: in OCPP 2.1 since WWCP_OCPP 92c68e7e, in 1.6
+since 9ad83a71. The request gate stays a gate of requests. A refused SEND is dropped and logged;
+it has no answer. A gate that fails refuses, as it does for requests. With the 1.6 fix came a
+second one: a binary SEND of a charge point to a central system in the standard networking mode
+was addressed to `CSMS`, the name of 2.1, and passed on instead of reaching its handler.
+
+SEND frames forwarded through the node are still checked by the forwarding filter.
 
 ### 7.2 A back end that connects in is held to its login, not to its peer role
 
@@ -446,7 +456,7 @@ Smaller ones: the Observer may ask nothing (Node-Connections) or `Get*` (EVQI §
 
 ## 9. Questions
 
-Each with a recommendation; none decided yet.
+Each with a recommendation; only question 3 is decided.
 
 1. **One formula (C1).** Should all papers say *effective = (login ∩ group, or peer rights) ∩
    connection role ∩ signer role*, and say that a step without data (no connection role, policy
@@ -456,7 +466,7 @@ Each with a recommendation; none decided yet.
    endpoint of a peer be held to both, the intersection? *Recommended: yes*, so that a role never
    gives more than the login and a login never more than the role.
 3. **SEND messages (7.1).** Should inbound SEND frames pass the same gates as requests, and a
-   refused one be dropped and logged (a SEND has no answer)? *Recommended: yes.*
+   refused one be dropped and logged (a SEND has no answer)? *Decided and built: yes* (7.1).
 4. **The successor's take-over (C2).** Should `peer.successor` get `GetConnections`,
    `TestConnection`, `CloseConnection` and the `ConnectionMode` of other peers, and the
    primary-only rule make an exception for exactly these? *Recommended: yes*, as CSMS Migration
@@ -487,8 +497,8 @@ Each with a recommendation; none decided yet.
 Tests that pin the behaviour described:
 
 - WWCP_Node: `LoginRightsTests`, `PeerRightsTests`, `OpenQualifierTests`
-- WWCP_OCPP: `OCPPActionPermissionsTests`, `SendGateTests` (1.6, 2.1), `ConnectionRightsTests`,
-  `MessagePolicyTests`, `SignerRolesProvisioningTests`
+- WWCP_OCPP: `OCPPActionPermissionsTests`, `SendGateTests` (1.6, 2.1), `SendLoginGateTests`
+  (1.6, 2.1), `ConnectionRightsTests`, `MessagePolicyTests`, `SignerRolesProvisioningTests`
 - WWCP_Core: `SignerRoleTableTests`
 - ChargingStation: `RightsOfPeersTests`, `TwoBackEndsTests`, `SignerRolesTests`
 - EMSP: `OCPIServerTests.ACPO_IsHeldToItsRights_InWhatItAsks_AndWhatItIsTold`,
