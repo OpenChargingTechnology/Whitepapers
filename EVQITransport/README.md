@@ -2089,7 +2089,7 @@ change anything; testing needs `connections:run`. The roles `cpo` and `installer
 
 | Page | Shows | Can change |
 |---|---|---|
-| **Connections** | per connection: description, type (raw enum), OCPP version, transport (SSH / TLS / no TLS), whether it connects by itself, URL, what it proves itself with, the pinned SSH host key, when it was written, warnings (e.g. Basic Auth without TLS, a certificate that is gone); the live state (connected, lost, not reached, refused, not dialled, failed), since when, the next attempt, and the last sentence said about it; the station's SSH public key | add, change, remove a connection; "Test it" dials the fields on screen once (DNS, TCP, handshake, two seconds connected, close) and shows every step |
+| **Connections** | per connection: description, type (raw enum), OCPP version, transport (SSH / TLS / no TLS), whether it connects by itself, URL, what it proves itself with, the pinned SSH host key, when it was written, warnings (e.g. Basic Auth without TLS, a certificate that is gone); the live state (connected, lost, not reached, refused, not dialled, failed), since when, the next attempt, and the last sentence said about it; a warning where its far end said that another connection of the station's identity took its place or keeps it out (section 12.6); the station's SSH public key | add, change, remove a connection; "Test it" dials the fields on screen once (DNS, TCP, handshake, two seconds connected, close) and shows every step |
 | **Authentication** | credentials (HTTP Basic or HTTP TOTP), login, which connections use them | add, change (the secret is write-only), remove (refused while in use); TOTP: validity, length, hash, alphabet, TLS channel binding |
 | **Client keys** | client certificates with validity, issuer, fingerprint, warnings, the CSR | make a key and a CSR, import a certificate, remove |
 | **Nameplate** | the registration of the OCPP 1.6 and the OCPP 2.1 node: state and since when | (the nameplate itself; saving it hangs up, redials and registers again) |
@@ -2373,7 +2373,8 @@ Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`. R7 as of
 `8e80c066`, WWCP_Core `c334f837` and WWCP_OCPP `92062c10`. R2, R6 and R1 over WebSockets as of
 Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSockets as of Hermod
 `dd93b58b` and WWCP_OCPP `47ccf731`, over SSH as of Hermod `97fca938`, WWCP_Core `02b4090e` and
-WWCP_OCPP `9b862246`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
+WWCP_OCPP `9b862246`, the station's web page and the OCPP 1.6 charge point as of WWCP_Node
+`109e789` and WWCP_OCPP `28d7054e`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
 `Http3Tunnel` backpressure as of Hermod `fc7e0eb4`.
 
 ### 13.1 Hermod and Styx: available
@@ -2485,7 +2486,20 @@ WWCP_OCPP `9b862246`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
   - two stations of one identity at a CSMS tell of `DuplicateIdentity` and `ConnectionSuperseded`
     as over WebSockets.
 
-  Still open for R3: the warning on the station's own web page, and the OCPP 1.6 charge point.
+- **The station's web page and OCPP 1.6 (R3):** the Connections page warns beside a connection
+  whose far end said something of another connection of the station's identity: after a `4000` at
+  once, after the third refusal in a row (`DuplicateRefusalsToWarn`), over WebSockets and SSH. The
+  warning says when, and what it may be - another station connecting as this one, or somebody
+  else with its credentials - and that the back end sees the address of the other connection. It
+  stays once the connection is back, and goes with a restart or a change of the connection to
+  another place; a `4001` says nothing of the kind. The sentence beside the connection says every
+  refusal, where it said "not reached" before (WWCP_Node `109e789`). The OCPP 1.6 charge point
+  tells its central system as the OCPP 2.1 station tells its CSMS, `ConnectionSuperseded` and
+  `DuplicateIdentity`, over both transports (WWCP_OCPP `28d7054e`). Tests:
+  - a connection superseded under `Replace` is warned of at once; one refused under `Probe` at its
+    third `409` in a row and not before, and the warning stays once it is let in;
+  - two charge points of one identity at a central system, over WebSockets and over SSH, tell of
+    `DuplicateIdentity` and `ConnectionSuperseded` as the OCPP 2.1 stations do.
 
 ### 13.4 WWCP_OCPP / WWCP_Core: gaps
 
@@ -2632,7 +2646,7 @@ migration case U1.
 |---|---|---|---|
 | R1 | Replacements, refusals and probes logged in release builds, with counters per identity (section 12.7): WWCP_Core `WWCPWebSocketServer`, `WWCPSshServer`. Partly done for WebSockets: logged by Hermod and counted by `WWCPWebSocketServer` (section 13.3); open: the node's event log, alarms, SSH | S | a takeover appears in the node's log of a release build |
 | R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`; the identity is the pair of the login from the credentials and the networking node of the path (section 12.3), not the path alone: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong. Done (section 13.3); the alarm is R1's | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
-| R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP. Done over WebSockets and SSH for the OCPP 2.1 station (section 13.3); open: its web page, OCPP 1.6 | S | two clients of one identity no longer alternate |
+| R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP. Done over WebSockets and SSH, for the OCPP 2.1 station and the OCPP 1.6 charge point, with a warning on the station's web page (section 13.3) | S | two clients of one identity no longer alternate |
 | R4 | Continuity tokens (`OCPP-Connection-Token`, `OCPP-Previous-Connection`), kept on disk per endpoint; `TokenGrace`; `PreferPreviousHolder`: WWCP_Core server, Hermod client, ChargingStation | M | L2 replaces at once; T3 raises the high-severity alarm |
 | R5 | Takeover budget and cool-down | S | the fourth takeover in ten minutes is refused |
 | R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1. With the pair of R2, a station behind an LC and its direct connection are two identities and coexist under every policy; `Parallel` remains for the same pair twice, such as the channels of one channel session. Done over WebSockets and SSH (section 13.3); per channel with E1 | S | a station behind an LC and its direct service connection coexist |
