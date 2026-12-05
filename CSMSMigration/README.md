@@ -271,6 +271,16 @@ Everything else leaves the connection as it is:
   connection put on demand stays up until it is closed.
 - **A change of the role or the kind** changes what the peer may do and what it is sent, from
   the next message on.
+- **A change the station makes by itself** is taken at the next connect: the certificate a CSMS
+  signed for it (`CertificateSigned`, use cases A02 and A03), and a signed change of how it
+  believes its server that makes the connection key-pinned or no longer. The connection that is
+  up stays up with the certificate it showed and the server it checked; when it drops, or is
+  hung up, it is made with what is written down then. A new certificate that does not get
+  through within a while of being tried there is given up for the one before.
+
+The one exception is a server the station no longer believes: a signed `TrustOnFirstUse = None`
+that forgets the key pin learned on probation. A connection to that server is refused every
+request until it is hung up, so the station hangs it up and connects again, checked by its CA.
 
 ### 3.5 How a connection that is up is reached is read-only
 
@@ -290,7 +300,8 @@ That holds for the only connection a station has as well. An operator who would 
 migrate hangs the connection up first - explicitly - and changes it then.
 
 What is learned or confirmed rather than edited - a host key or key pin learned on first use, a
-signed pin set taken - changes how the next handshake is judged and closes nothing.
+signed pin set taken - changes how the next handshake is judged and closes nothing. So does what
+the station changes by itself, a new certificate of its own included (section 3.4).
 
 ### 3.6 Connection ids
 
