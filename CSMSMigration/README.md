@@ -866,8 +866,16 @@ end has answered its end. Each has a test
 of its own: WWCP_OCPP_Node_Tests `OCPPPeerDeviceModelTests`, and GatewayTests
 `GatewayForwardingTargetsTests`.
 
-Not yet in the reference implementation: the stages of test steps (section 5.1) - its steps
-carry level and text.
+The stages of section 5.1 are said by the connection test of a node itself (WWCP_Node:
+`WWCPNode.TestConnection`, its `TestStages`), for the page as well, and handed on by
+`DeviceModelBridge.Connections`: each step with its stage, and a test that did not get through
+with the stage of its first error as `failedAt` - a key not believed is why the handshake after
+it fails. A WebSocket over TLS is opened in one call, the TLS handshake and the upgrade together,
+so what is said of the server's certificate comes after the step that began the `Handshake`; a
+`401` or `403` is `ClientAuthentication`. Over SSH, what the sign-in failed with says the stage:
+the host key `ServerAuthentication`, the key of the station `ClientAuthentication`, the subsystem
+`Handshake`. Its tests: ChargingStationTests `ConnectionTestRequestTests`, and the end-to-end test,
+which checks the stages of the report as it arrives over OCPP.
 
 
 ## 10. Amendments to EVQI Transport
