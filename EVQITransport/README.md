@@ -1806,7 +1806,12 @@ root CA (section 11.3.4).
 - Secondaries whose outbound list contains transaction messages receive copies. Their answers are
   recorded for comparison (section 11.4.6) and otherwise ignored.
 - **OCPP 2.x:** the station assigns `transactionId`, so all peers see the same id. `seqNo` is
-  counted **per peer**, so that every peer sees a gap-free sequence of what it actually received.
+  counted **per peer**, when a message is queued for that peer, so that every peer sees a gap-free
+  sequence of what was meant for it. The one gap is an overflow of a secondary's queue
+  (section 11.4.1), and the `QueueOverflow` security event says how many messages it dropped. Each
+  peer's copy is signed for itself, as its payload is its own. A peer allowed copies during a
+  transaction gets copies only of the transactions that start afterwards, so its first message of
+  a transaction is always `Started`.
 - **OCPP 1.6:** the CSMS assigns `transactionId` in `StartTransaction.conf`. The station keeps a
   mapping per peer from its internal transaction to that peer's id and uses it in `MeterValues`
   and `StopTransaction` to that peer.
@@ -2570,7 +2575,7 @@ Every step comes with a test that is red on the code before it.
 | P8 | Failover between the endpoints of a peer, OCPP back-off (chapter 8) | S | the second endpoint is used after `NetworkProfileConnectionAttempts` failures of the first |
 | P9 | Rights profiles: inbound filter (`SecurityError`), outbound fan-out; the presets and `Custom` | M | table-driven tests per preset |
 | P10 | A successor's own client certificate and CSMS root CA, scoped to its endpoints (section 11.3.4) | S | the successor's root CA validates its own server and nothing else; it cannot remove or replace another root CA; the primary receives the security event |
-| P11 | Transaction owner; `seqNo` per peer (2.x); `transactionId` mapping per peer (1.6) | M | a transaction started before a switchover ends at its owner, with a gap-free sequence at every peer |
+| P11 | Transaction owner; `seqNo` per peer (2.x); `transactionId` mapping per peer (1.6) | M | a transaction started before a switchover ends at its owner, with a sequence at every peer that is gap-free but for reported overflows |
 | P12 | Switchover by the local operator, by the primary, by `PromoteAt`; `KeepPreviousFor`; security events; `PromoteAfterOffline`, off by default | M | switchover and rollback during running transactions |
 | P13 | Shadow comparison, `AuthorizeFallback` (off by default) | S | differences shown; every fallback acceptance in the log |
 | P14 | `SetNetworkProfile` stores endpoints in slots; `OCPPCommCtrlr.NetworkConfigurationPriority` and `NetworkProfileConnectionAttempts` are read and written for real instead of being fixed values | M | B09 and B10 against a test CSMS |
