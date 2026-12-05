@@ -2,7 +2,7 @@ White Paper
 
 # CSMS Migration with EVQI Transport Extensions
 
-*Draft 0.1, 2026-12-02. A concept for discussion.*
+*Draft 0.2, 2026-12-05. A concept for discussion.*
 
 A charging station that moves from one *Charging Station Management System (CSMS)* to another
 is today switched over in one step: OCPP 2.x use case B10 *Migrate to new CSMS* writes a new
@@ -50,7 +50,7 @@ where the whole migration runs as one end-to-end test.
 8. [Example: the whole migration on the wire](#8-example-the-whole-migration-on-the-wire)
 9. [Reference implementation and test](#9-reference-implementation-and-test)
 10. [Amendments to EVQI Transport](#10-amendments-to-evqi-transport)
-11. [Open questions](#11-open-questions)
+11. [Questions decided](#11-questions-decided)
 
 
 ## 1. Starting point
@@ -206,6 +206,10 @@ connection mode is a variable of its own, and it is coupled to the role in one d
   where none is written;
 - putting the **primary** on demand is a switchover (section 3.3).
 
+*Decided by Achim, 2026-12-05:* the coupling stays. A peer that is only connected on demand but
+gets the queue of an observer while it is connected would need rules for what it misses while it
+is not; no use case needs one yet.
+
 The reference implementation keeps this coupling as it is: a peer whose endpoints do not connect
 by themselves is a service, and the connection mode writes whether its endpoints connect by
 themselves (`autoConnect`).
@@ -236,12 +240,19 @@ Rules:
 - It only happens when the writer is a **successor** that is **enabled, connected and accepted**
   (its BootNotification was answered `Accepted`). A successor that is not yet registered gets
   `Rejected` with `reasonCode` `NotRegistered`.
+- It only happens where the successor **may take over**: `MayTakeOver` of its instance (section
+  4.1), `true` by default. *Decided by Achim, 2026-12-05:* an operator that wants a successor that
+  may only be promoted, as EVQI section 11.4.5 had it, writes `MayTakeOver = false`; such a
+  successor gets `Rejected` with `reasonCode` `TakeOverNotAllowed` for the switchover, and may
+  still put other secondaries on demand and close connections.
 - With two successors, the one that writes first takes over; the other one stays a successor of
   the new primary.
-- Running transactions stay with their owner (EVQI section 11.4.2). The previous primary, now on
-  demand, receives the rest of its transactions when it is connected; a station SHOULD connect to a
-  previous primary on demand by itself while it owns running transactions, and close the
-  connection when they have ended (question 2 of chapter 11).
+- Running transactions stay with their owner (EVQI section 11.4.2), and a takeover does not
+  transfer them (`TransferOpenTransactions` is not implied). *Decided by Achim, 2026-12-05:* the
+  station connects to a previous primary on demand **by itself** while it owns running
+  transactions, sends it the rest of them, and closes that connection when the last one has
+  ended and its messages are delivered. This is the one connection the station closes without a
+  command (section 3.4): it opened it by itself, for a purpose that is over.
 - **The way back** is the same operation in the other direction: the new primary, or a local
   operator, sets the old peer to `Persistent` (it becomes an `Observer`) and makes it the primary
   again, or a successor that puts it on demand.
@@ -337,6 +348,8 @@ with `Url` does not, and a peer has one or the other.
 | `Peers` | ro | string | comma separated peer ids, in the order they were created |
 | `Primary` | ro | string | the id of the primary. Read-only here: a switchover is a write of `ConnectionMode` (section 3.3) or of `Role` (EVQI section 11.4.5). |
 | `MaxPeers` | ro | integer | how many peers the station takes |
+| `CloseConnectionsPerMinute` | rw | integer | how many `CloseConnection` requests the station answers per sender and minute (section 7.3); 3 by default, 0 for none |
+| `TestConnectionsPerMinute` | rw | integer | how many `TestConnection` requests the station answers per sender and minute (section 7.3); 5 by default, 0 for none |
 
 `OCPPPeerController` (instance = peer id, `string[36]`, `[A-Za-z0-9._-]`):
 
@@ -352,6 +365,7 @@ with `Url` does not, and a peer has one or the other.
 | `Kind` | rw | OptionList | `CSMS`, `LocalController`, `Gateway`, `EnergyManager`, `Service` (a label) |
 | `Enabled` | rw | boolean | section 3.1 |
 | `ConnectionMode` | rw | OptionList | `Persistent`, `OnDemand` (section 3.2) |
+| `MayTakeOver` | rw | boolean | whether this peer, as a successor, may take over by putting the primary on demand (section 3.3); `true` by default |
 | `Remove` | wo | boolean | `true` removes the peer and its endpoint; refused for the primary |
 | `Connected` | ro | boolean | monitorable |
 | `ConnectionId` | ro | string | the id of its live connection (section 3.6); empty while there is none |
@@ -360,7 +374,8 @@ with `Url` does not, and a peer has one or the other.
 Who may write what:
 
 - the primary: every variable of every peer but its own `Enabled` and `Role`, and how a peer is
-  reached only while its connection is not up (section 3.5);
+  reached only while its connection is not up (section 3.5); `MayTakeOver` of a successor and the
+  rate limits of `OCPPPeersController` are the primary's alone;
 - a successor: `ConnectionMode` of every other peer (section 3.3); its own instance's read-only
   variables may be read;
 - every other secondary: nothing, and only its own instance may be read.
@@ -377,6 +392,8 @@ variable, under the peer id:
 |---|---|---|
 | `MultiHoming.Peers` | R | `OCPPPeersController.Peers` |
 | `MultiHoming.Primary` | R | `OCPPPeersController.Primary` |
+| `MultiHoming.CloseConnectionsPerMinute` | RW | `OCPPPeersController.CloseConnectionsPerMinute` |
+| `MultiHoming.TestConnectionsPerMinute` | RW | `OCPPPeersController.TestConnectionsPerMinute` |
 | `MultiHoming.<peer>.Url` | RW | `Url`; writing it for an unknown peer creates it |
 | `MultiHoming.<peer>.Identity` | RW | `Identity` |
 | `MultiHoming.<peer>.AuthorizationKey` | W | `BasicAuthPassword`, written as `AuthorizationKey` of the 1.6 Security Whitepaper is |
@@ -386,6 +403,7 @@ variable, under the peer id:
 | `MultiHoming.<peer>.Role` | RW | `Role` |
 | `MultiHoming.<peer>.Enabled` | RW | `Enabled` |
 | `MultiHoming.<peer>.ConnectionMode` | RW | `ConnectionMode` |
+| `MultiHoming.<peer>.MayTakeOver` | RW | `MayTakeOver` |
 | `MultiHoming.<peer>.Remove` | W | `Remove` |
 | `MultiHoming.<peer>.Connected` | R | `Connected` |
 | `MultiHoming.<peer>.ConnectionId` | R | `ConnectionId` |
@@ -441,6 +459,29 @@ migration is one of the clearest arguments for them:
 This paper does not depend on that extension: every step of chapter 2 is safe one write at a time.
 Where a station supports it, a CSMS SHOULD use it for steps 2 and 4 together, and SHOULD use a
 conditional update for the takeover of step 5.
+
+*Decided by Achim, 2026-12-05:* there is no `SetPeer` request that writes a peer in one go, even
+if atomic updates do not come. A new peer is disabled until `Enabled` is written (section 3.1),
+so the order of section 4.3 is safe as it is, and a message of its own beside the Device Model
+would be a second way to write the same variables.
+
+### 4.5 OCPP 2.x: `SetNetworkProfile` prepares a successor
+
+*Decided by Achim, 2026-12-05.* A CSMS that knows B09 *SetNetworkProfile* but not
+`OCPPPeerController` can still prepare a migration:
+
+- `SetNetworkProfile` with a `configurationSlot` that no peer uses creates a peer `slot-<n>`
+  (section 3.6) with the profile's `ocppCsmsUrl` as its `Url`, its `securityProfile` and
+  `ocppVersion`: role `Successor`, kind `CSMS`, `Persistent`, **not enabled** - as writing `Url`
+  for a new instance does (section 4.1). The answer is `Accepted`.
+- A slot that a peer uses changes that peer's endpoint, under the rule of section 3.5: `Rejected`
+  with `reasonCode` `ReadOnly` while its connection is up.
+- Nothing is activated by it. B10's way of activating a profile - `NetworkConfigurationPriority`
+  and a reset - is not followed: it would be the untested cut-over this paper replaces. The new
+  peer is enabled by `Enabled` (section 3.1), by the primary or a local operator, and tested
+  before (section 5.1).
+
+Who may send it is who may create a peer: the primary (section 4.1).
 
 
 ## 5. New messages
@@ -669,7 +710,7 @@ over the station**, with a delay the new operator chooses. Consequences:
 - The old operator keeps the way back only as long as the new one lets it: after the takeover the
   old peer is on demand and the new primary decides whether it is ever connected again. Operators
   that need more SHOULD agree on a **delayed** takeover instead (EVQI `PromoteAt`), or keep
-  section 11.4.5 as it was (open question 1).
+  section 11.4.5 as it was: `MayTakeOver = false` (section 3.3).
 - An attacker with the credentials of a successor has the station. Successors therefore SHOULD use
   security profile 3 or SSH public key authentication, and their credentials SHOULD be rotated
   after the migration or the peer removed.
@@ -685,9 +726,13 @@ implementation: one at a time, `Busy`).
 ### 7.3 Closing connections
 
 `CloseConnection` of a persistent connection is a reconnect, of an on-demand one a hang-up. Both can
-be used to disturb: a successor can close the primary's connection again and again. The station
-SHOULD therefore count closes per sender and refuse more than a few per minute (the reference
-implementation: none yet; see open question 4).
+be used to disturb: a successor can close the primary's connection again and again, and a sender
+of `TestConnection` can have the station connect out as often as it likes. *Decided by Achim,
+2026-12-05:* the station counts both per sender - per peer, or per login for a connection the
+other end makes - over the last minute, and answers one more than
+`OCPPPeersController.CloseConnectionsPerMinute` (3 by default) or `TestConnectionsPerMinute` (5 by
+default) with `Rejected` and `reasonCode` `RateLimited`, without acting on it. The limits are the
+primary's to write (section 4.1); 0 refuses every such request.
 
 ### 7.4 Rights are checked at the station
 
@@ -810,7 +855,9 @@ two connections, both registered, the old one primary; the `NotifyReport` at the
 the switchover; the old connection closed and not made again.
 
 Not yet in the reference implementation: the stages of test steps (section 5.1) - its steps
-carry level and text.
+carry level and text -, and the decisions of chapter 11: `MayTakeOver`, connecting to a previous
+primary while it owns transactions, the rate limits of section 7.3, and `SetNetworkProfile`
+preparing a successor (section 4.5).
 
 
 ## 10. Amendments to EVQI Transport
@@ -826,25 +873,24 @@ If this paper is accepted, EVQI Transport changes as follows:
 | 11.7.1, 11.8, 14 (P7) | How a connection that is up is reached is read-only, on the page and over OCPP; a change is a migration to a new peer (section 3.5). P7 "a changed endpoint reconnected" applies to endpoints that are not up. |
 | 11.7.2 | `OCPPPeerController` gets `Url`, `Identity` (exists), `BasicAuthPassword`, `SecurityProfile`, `Enabled`, `ConnectionMode`, `Remove`, `ConnectionId`; a peer has `Url` or `Endpoints`. `OCPPPeersController.Peers` and `.Primary` are read-only. |
 | 11.7.3 | The 1.6 keys of section 4.2. |
+| 11.7.2 | `OCPPPeerController.MayTakeOver`; `OCPPPeersController.CloseConnectionsPerMinute` and `TestConnectionsPerMinute` (sections 3.3, 7.3). |
+| 11.4.2 | A station connects to a previous primary on demand by itself while it owns running transactions, and closes that connection when they have ended (section 3.3). |
+| 11.7.2 (slots) | `SetNetworkProfile` with an unused slot creates a disabled successor `slot-<n>`, and activates nothing (section 4.5). |
 | 14, Phase P | A new work package P18: this paper. |
 
 
-## 11. Open questions
+## 11. Questions decided
 
-1. **The takeover without consent** (section 3.3, decided 2026-12-02). Should an operator be able
-   to switch it off per successor (`MayTakeOver`, default `true`), so that a station can be
-   configured with a successor that may only be promoted, as EVQI section 11.4.5 had it?
-2. **A previous primary that still owns transactions** is on demand after a takeover. Should the
-   station connect to it by itself until those transactions end (recommended), or should
-   `TransferOpenTransactions` be implied by a takeover?
-3. **`OnDemand` and the `Service` role.** Should the connection mode be independent of the role,
-   so that an on-demand peer can also be an `Observer` that gets the queue when it is connected?
-   Today the two are coupled (section 3.2).
-4. **Rate limits** for `CloseConnection` and `TestConnection` per sender (section 7.3).
-5. **Network profile slots.** Should `SetNetworkProfile` with a slot that no peer uses create a
-   disabled successor, so that a CSMS that only knows B09 can prepare a migration?
-6. **One message for the whole peer.** If atomic Device Model updates (section 4.4) do not come,
-   should there be a `SetPeer` request that writes a peer in one go?
+The questions this draft left open were decided by Achim on 2026-12-05:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | May an operator switch off the takeover without consent per successor? | Yes: `MayTakeOver`, `true` by default (sections 3.3, 4.1). |
+| 2 | A previous primary that still owns transactions after a takeover | The station connects to it by itself until they have ended; a takeover does not imply `TransferOpenTransactions` (section 3.3). |
+| 3 | `OnDemand` independent of the `Service` role? | No: the two stay coupled (section 3.2). |
+| 4 | Rate limits for `CloseConnection` and `TestConnection` | Yes, per sender and minute, written by the primary: `CloseConnectionsPerMinute` (3) and `TestConnectionsPerMinute` (5); `RateLimited` beyond (sections 4.1, 7.3). |
+| 5 | `SetNetworkProfile` with an unused slot | Creates a disabled successor `slot-<n>` and activates nothing (section 4.5). |
+| 6 | A `SetPeer` request if atomic Device Model updates do not come | No: the order of section 4.3 is safe as it is (section 4.4). |
 
 
 ## License
