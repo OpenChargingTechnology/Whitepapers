@@ -1244,9 +1244,10 @@ Consequences:
   success. BootNotification is sent only when something changed.
 - **OCPP 1.6J** has no back-off rule.
 - **Hermod:** `WebSocketClientReconnectPolicy` (by default 1 s initial, 30 s maximum, ×2, ±20 %
-  jitter, unlimited attempts). `Retry-After` is honoured up to 5 min. 408, 429 and 5xx count as
-  temporary; a clean close, a protocol violation or any other HTTP status is final. Close code
-  1013 ("Try Again Later") is not treated specially.
+  jitter, unlimited attempts). `Retry-After` is honoured up to 5 min. 408, 409, 429 and 5xx count
+  as temporary; a clean close, a protocol violation or any other HTTP status is final. A close
+  with `4000` (*Superseded*) keeps the client away for `SupersededBackOff`, 5 min by default
+  (section 12.6). Close code 1013 ("Try Again Later") is not treated specially.
 - **WWCP_OCPP:** the `OCPPCommCtrlr` variables exist but are not read anywhere; Hermod's default
   policy runs instead. The random part differs: OCPP adds `[0, RandomRange]`, Hermod multiplies by
   ±20 %. OCPP conformance needs an additive mode in the policy.
@@ -2367,7 +2368,8 @@ password is worthless after its validity period and outside its TLS session.
 As of: Hermod `22768a4a1`; WWCP_OCPP `6d12a82`, WWCP_Core `a83151c`, WWCP_Node `97d764b`;
 Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`. R7 as of Hermod
 `8e80c066`, WWCP_Core `c334f837` and WWCP_OCPP `92062c10`. R2, R6 and R1 over WebSockets as of
-Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`.
+Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSockets as of Hermod
+`dd93b58b` and WWCP_OCPP `47ccf731`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2446,6 +2448,25 @@ Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`.
   Still open for R1: the decisions do not reach the node's event log (WWCP_Node), no threshold
   raises an alarm, and over SSH `SshMessageServer` only reports each decision to
   `OnDuplicateConnection`, which `WWCPSshServer` neither logs nor counts.
+- **The client's reaction over WebSockets (R3):** Hermod's `WebSocketClient`, with a reconnect
+  policy, tries a `409` again after its `Retry-After` instead of giving up, as it does a `503`.
+  After a close with `4000` it stays away for the policy's `SupersededBackOff`, 5 min by default,
+  with the jitter on top; a `4001` is a loss like any other. `DuplicateRefusalsInARow` counts the
+  `409`s since the last connection, and `OnDuplicateSignal` tells each signal and when the next
+  attempt comes (Hermod `dd93b58b`). The OCPP 2.1 charging station makes the security events of
+  section 12.6 of it: `ConnectionSuperseded` after a `4000`, and `DuplicateIdentity` once, after the
+  third `409` in a row (`DuplicateRefusalsToTell`). Both go through its offline queue and reach the
+  CSMS once it is connected again (WWCP_OCPP `47ccf731`). Tests:
+  - a client refused with `409` keeps trying at the `Retry-After`, never takes the live
+    connection's place, and gets in once that one is gone;
+  - two clients of one identity under `Replace` no longer alternate: one takeover in three
+    seconds;
+  - two stations of one identity at a CSMS: the one kept out tells of `DuplicateIdentity` once it
+    is let in, and only once; the one superseded tells of `ConnectionSuperseded` once it is back.
+
+  Still open for R3: the warning on the station's own web page, the OCPP 1.6 charge point, and
+  the same reaction over SSH, where `SshMessageClient` takes a REFUSED `retryAfter` already but
+  treats a CLOSE `4000` as any other loss.
 
 ### 13.4 WWCP_OCPP / WWCP_Core: gaps
 
@@ -2592,7 +2613,7 @@ migration case U1.
 |---|---|---|---|
 | R1 | Replacements, refusals and probes logged in release builds, with counters per identity (section 12.7): WWCP_Core `WWCPWebSocketServer`, `WWCPSshServer`. Partly done for WebSockets: logged by Hermod and counted by `WWCPWebSocketServer` (section 13.3); open: the node's event log, alarms, SSH | S | a takeover appears in the node's log of a release build |
 | R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`; the identity is the pair of the login from the credentials and the networking node of the path (section 12.3), not the path alone: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong. Done (section 13.3); the alarm is R1's | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
-| R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP | S | two clients of one identity no longer alternate |
+| R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP. Done over WebSockets for the OCPP 2.1 station (section 13.3); open: its web page, OCPP 1.6, SSH | S | two clients of one identity no longer alternate |
 | R4 | Continuity tokens (`OCPP-Connection-Token`, `OCPP-Previous-Connection`), kept on disk per endpoint; `TokenGrace`; `PreferPreviousHolder`: WWCP_Core server, Hermod client, ChargingStation | M | L2 replaces at once; T3 raises the high-severity alarm |
 | R5 | Takeover budget and cool-down | S | the fourth takeover in ten minutes is refused |
 | R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1. With the pair of R2, a station behind an LC and its direct connection are two identities and coexist under every policy; `Parallel` remains for the same pair twice, such as the channels of one channel session. Done over WebSockets and SSH (section 13.3); per channel with E1 | S | a station behind an LC and its direct service connection coexist |
