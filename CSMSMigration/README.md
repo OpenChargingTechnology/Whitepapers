@@ -873,16 +873,18 @@ The stages of section 5.1 are said by the connection test of a node itself (WWCP
 `DeviceModelBridge.Connections`: each step with its stage, and a test that did not get through
 with the stage of its first error as `failedAt` - a key not believed is why the handshake after
 it fails. A WebSocket over TLS is opened in one call, the TLS handshake and the upgrade together,
-so what is said of the server's certificate comes after the step that began the `Handshake`; a
-`401` or `403` is `ClientAuthentication`. Over SSH, what the sign-in failed with says the stage:
+and an SSH connection in one as well, the key exchange, the sign-in and the subsystem: the step that
+begins it is said in `Connection`, and what the call tells of the server and of the station is said
+before what it tells of the handshake, so that the stages come in the order they are gone through;
+a `401` or `403` is `ClientAuthentication`. Over SSH, what the sign-in failed with says the stage:
 the host key `ServerAuthentication`, the key of the station `ClientAuthentication`, the subsystem
 `Handshake`. Each stage passed is said by a `Notice`, once: the step that says it passed, or,
 where none does - the settings, a probe answered with an error, which is a `Warning` - one of its
 own. A stage the test ended at has none, and neither has a stage not gone through: over `ws://`
 there is no `ServerAuthentication`, and a station that proves itself with nothing has no
-`ClientAuthentication`. Its tests: ChargingStationTests `ConnectionTestRequestTests` and
-`ConnectingOverSSHTests`, and the end-to-end test, which checks the stages of the report as it
-arrives over OCPP.
+`ClientAuthentication`. Its tests: ChargingStationTests `ConnectionTestRequestTests`,
+`ConnectingOverSSHTests` and `StationCertificateTests` - over TLS with a certificate -, and the
+end-to-end test, which checks the stages of the report as it arrives over OCPP.
 
 
 ## 10. Amendments to EVQI Transport
