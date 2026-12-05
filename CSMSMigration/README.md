@@ -854,10 +854,20 @@ checks at each step: the new peer stored and not connected; the test report `ok`
 two connections, both registered, the old one primary; the `NotifyReport` at the new CSMS only;
 the switchover; the old connection closed and not made again.
 
+The decisions of chapter 11 are in it as well: `MayTakeOver` (`PeerEntry`, `ConnectionStore`,
+`OCPPPeerDeviceModel`), the rate limits of section 7.3 (`ConnectionStore`, kept in its file of
+peers, and `DeviceModelBridge.Connections`), `SetNetworkProfile` preparing a successor
+(`OCPPPeerDeviceModel`, handed the request by `DeviceModelBridge.Connections`), and connecting to
+a previous primary while charging sessions belong to it (WWCP_OCPP_Node:
+`OCPPServingNode.Failover`, which binds each session to the back end it began at). A part of such
+a session is sent to that back end whatever its role now allows - a primary taken over from is a
+`Service`, whose rights hold no `session:run` -, and the session stays bound to it until the back
+end has answered its end. Each has a test
+of its own: WWCP_OCPP_Node_Tests `OCPPPeerDeviceModelTests`, and GatewayTests
+`GatewayForwardingTargetsTests`.
+
 Not yet in the reference implementation: the stages of test steps (section 5.1) - its steps
-carry level and text -, and the decisions of chapter 11: `MayTakeOver`, connecting to a previous
-primary while it owns transactions, the rate limits of section 7.3, and `SetNetworkProfile`
-preparing a successor (section 4.5).
+carry level and text.
 
 
 ## 10. Amendments to EVQI Transport
