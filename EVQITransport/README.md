@@ -1371,11 +1371,12 @@ lies with the attacker.
 - **Hermod HTTP/2:**
   - `MAX_CONCURRENT_STREAMS` is fixed at 100 and not configurable on the server.
   - The server has no total or per-IP connection limit.
-  - Message-size and decompression limits for WebSockets over HTTP/2 and HTTP/3 are being added
-    (fix in progress).
+  - WebSockets over HTTP/2 and HTTP/3 bound each assembled message (64 MiB by default, close
+    code `1009`) and stop inflating a compressed message at that limit (Vanaheimr/Hermod#85).
 - **Hermod HTTP/3:**
   - `maxConnections` 1024.
-  - `Http3Tunnel` has no write backpressure and an unbounded receive queue.
+  - `Http3Tunnel` pushes back both ways: a tunnel that is not read shuts its window at 64 KiB,
+    and a write waits while 64 KiB wait to go out (Vanaheimr/Hermod#91).
 - **WWCP / CSMS:**
   - `MaxConnections` 250.
   - No limits per identity, no message rates, no cap on outstanding requests.
@@ -2369,7 +2370,8 @@ As of: Hermod `22768a4a1`; WWCP_OCPP `6d12a82`, WWCP_Core `a83151c`, WWCP_Node `
 Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`. R7 as of Hermod
 `8e80c066`, WWCP_Core `c334f837` and WWCP_OCPP `92062c10`. R2, R6 and R1 over WebSockets as of
 Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSockets as of Hermod
-`dd93b58b` and WWCP_OCPP `47ccf731`.
+`dd93b58b` and WWCP_OCPP `47ccf731`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
+`Http3Tunnel` backpressure as of Hermod `fc7e0eb4`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2388,12 +2390,12 @@ Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSock
 | No. | Gap |
 |---|---|
 | H-1 | **The HTTP/2 CONNECT handler does not see the client certificate**, and `RequireAuthentication` does not apply to CONNECT. Without both, roles cannot be checked over HTTP/2 WebSockets. |
-| H-2 | H2/H3 `WebSocketConnection`: message-size and decompression limits (fix in progress), no ping API, no subprotocol |
+| H-2 | H2/H3 `WebSocketConnection`: no ping API, no subprotocol (message-size and decompression limits since Vanaheimr/Hermod#85) |
 | H-3 | Three WebSocket framing implementations (H1, H2, H3); a transport-neutral framing is missing |
 | H-4 | HTTP/2 client: no subprotocol parameter; response headers of a refusal not available (no `Retry-After`); one client certificate without a selection callback; pool without tunnels and WebSockets; keepalive off by default (quiet channels die after 120 s at the server) |
 | H-5 | HTTP/2 server: no connection limit (total, per IP); `MAX_CONCURRENT_STREAMS` not configurable; a `priority` header in CONNECT responses does not change the server's own send order |
 | H-6 | Shared port for HTTP/1.1 and HTTP/2: the `HTTP11Fallback` receives no socket information, so `WebSocketUpgrade` answers 403 when `OnValidateTCPConnection` handlers exist |
-| H-7 | HTTP/3: Extended CONNECT and WebTransport only in the core, not in the Task facade; `Http3Client` IPv4 only; `SendExtendedConnect` sets no urgency; `WebTransportStream` without `SendUrgency`; `Http3Tunnel` without backpressure; keepalive off; WebTransport over HTTP/2 missing; stack not production-hardened |
+| H-7 | HTTP/3: Extended CONNECT and WebTransport only in the core, not in the Task facade; `Http3Client` IPv4 only; `SendExtendedConnect` sets no urgency; `WebTransportStream` without `SendUrgency`; keepalive off; WebTransport over HTTP/2 missing; stack not production-hardened |
 | H-8 | Reconnect: close code 1013 not treated specially; no additive (OCPP-conformant) jitter mode |
 | H-9 | DNS: no SRV failover and no fallback on an empty answer; HTTPS RR not used to choose the connection; SvcParams untyped (and wrongly encoded in the JSON path); no Happy Eyeballs, no serve-stale, no ECH |
 | H-10 | No audit log for TLS/WebSocket (only EventSources and the SSH audit); no TPM/PKCS#11 binding |
@@ -2520,10 +2522,10 @@ with IANA (tag 44252), COSE in Styx.
 
 | WP | Content | Size | Acceptance |
 |---|---|---|---|
-| A1 | WebSocket framing: re-align the H2/H3 copy (in progress), then one transport-neutral framing for H1/H2/H3 | M | one framing, Autobahn suite green against every binding |
-| A2 | Harden H2/H3 WebSockets: limits for assembled messages and decompressed data (in progress), ping API, subprotocol (H-2) | S | tests with a deflate bomb and an overlong fragment chain |
+| A1 | WebSocket framing: one transport-neutral framing for H1/H2/H3 (the H2/H3 copies are identical again but for the namespace, Vanaheimr/Hermod#82) | M | one framing, Autobahn suite green against every binding |
+| A2 | Harden H2/H3 WebSockets: ping API, subprotocol (H-2); limits for assembled messages and decompressed data are done (Vanaheimr/Hermod#85) | S | tests with a deflate bomb and an overlong fragment chain (done); ping and subprotocol in both roles |
 | A3 | HTTP/2 CONNECT: client certificate and authentication in the connect handler; priority override; `Retry-After` and headers in the client; configurable `MAX_CONCURRENT_STREAMS`; server connection limits; tunnel keepalive (H-1, H-4, H-5) | M | role check over an H2 WebSocket in a test; load test with a connection flood |
-| A4 | HTTP/3: Extended CONNECT/WebSocket in the Task facade, IPv6, urgency for CONNECT and WT streams, tunnel backpressure, keepalive (H-7) | M | channel tests over H3 with loss simulation |
+| A4 | HTTP/3: Extended CONNECT/WebSocket in the Task facade, IPv6, urgency for CONNECT and WT streams, keepalive (H-7; tunnel backpressure is done, Vanaheimr/Hermod#91) | M | channel tests over H3 with loss simulation |
 | A5 | Reconnect: close code 1013, additive OCPP jitter, helper for 503 + `Retry-After` when shedding load (H-8) | S | unit tests against the formula of OCPP §5.4 |
 | A6 | DNS discovery: typed SvcParams, HTTPS RR → SRV → A/AAAA, wire in `DNSSRVManager`, Happy Eyeballs, serve-stale (H-9) | M | DNSConformanceTests scenarios; validation against the origin name |
 | A7 | Shared TLS port H1/H2 with full context for the fallback (H-6) | S | `OnValidateTCPConnection` behind ALPN too |
