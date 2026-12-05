@@ -116,6 +116,7 @@ Rather than relying on hierarchical, top-down trust structures with multiple Roo
 The goal is not merely to secure communication channels and implicitly trust whatever data arrives through them, but to establish **end-to-end verifiable authenticity and integrity of the EV charging data itself**, independently of the communication channels and intermediaries involved.
 
 - [WWCP/POI Data Model](https://github.com/OpenChargingCloud/WWCP_POI)
+- [Charging Tickets: Charging on an EMSP's Word, Without Saying Who](ChargingTickets/README.md) (EU GDPR, OCPI)
 
 
 
