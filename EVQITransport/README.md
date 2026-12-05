@@ -2151,7 +2151,7 @@ Otherwise:
 ### 12.1 Today
 
 As of WWCP_Core `4920c0b`, WWCP_OCPP `a06dc241`, Hermod `f7b00ef2`. The SSH column below is the
-state before R7; section 13.3 has the state since.
+state before R7, the WebSocket column the state before R2; section 13.3 has the state since.
 
 **Who is connecting.** The WebSocket server (`WWCPWebSocketServer`, under the OCPP 1.6 and 2.x
 nodes' `OCPPWebSocketServer`) takes the identity from the last path segment, else from the
@@ -2317,8 +2317,11 @@ after every successful connect, which is exactly what keeps the loop going.
 
 - Every takeover, every refused newcomer and every probe result is an event in the node's log in
   release builds as well, with the identity, both remote addresses, the authentication method, the
-  TLS client key fingerprint and whether a token was presented. Today it is a debug-only line.
+  TLS client key fingerprint and whether a token was presented. Over WebSockets, Hermod logs
+  every decision with the identity, both remote addresses, the login, the policy and the
+  `Retry-After`; the key fingerprint and the token are still missing (R1, section 13.3).
 - Counters per identity; crossing a threshold (e.g. three refusals in an hour) is an operator alarm.
+  `WWCPWebSocketServer` counts its decisions per identity; the threshold and the alarm are open.
 - A station learns of a refusal through `409` and `4000`, and reports it to its peer at the next
   opportunity with `SecurityEventNotification`, as in section 12.6.
 
@@ -2338,9 +2341,11 @@ after every successful connect, which is exactly what keeps the loop going.
 }
 ```
 
-One section for the WebSocket and the SSH servers of a node. The decision itself stays in one
-place per server, as today (`Supersedes`), and becomes a function of the policy, the probe and the
-two connections instead of a constant.
+One section for the WebSocket and the SSH servers of a node. The decision itself is made in one
+place per server, as a function of the policy, the probe and the two connections: Hermod's
+`AWebSocketEndpoint` and `SshMessageServer`, with the identity named by WWCP_Core
+(`WWCPWebSocketServer.DuplicateIdentityOf`, `WWCPSshServer.IdentityOf`). The section itself is not
+read yet; the policy is a property of each server.
 
 ### 12.9 Credentials remain the first line
 
@@ -2356,7 +2361,8 @@ password is worthless after its validity period and outside its TLS session.
 
 As of: Hermod `22768a4a1`; WWCP_OCPP `6d12a82`, WWCP_Core `a83151c`, WWCP_Node `97d764b`;
 Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`. R7 as of Hermod
-`8e80c066`, WWCP_Core `c334f837` and WWCP_OCPP `92062c10`.
+`8e80c066`, WWCP_Core `c334f837` and WWCP_OCPP `92062c10`. R2, R6 and R1 over WebSockets as of
+Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2413,12 +2419,34 @@ Styx `master`. W-1 as of WWCP_Core `5efb78cc` and WWCP_OCPP `b13c9ffe`. R7 as of
   - a second tool session of a live login is refused while the first answers (LocalController
     `6b3e7f8`);
   - interop with AsyncSSH (SSHConformanceTests).
+- **Duplicate connections over WebSockets (R2, R6, R1):** Hermod's `AWebSocketEndpoint` decides
+  about a newcomer whose identity is still connected after it authenticated and before its `101`,
+  by the same `DuplicatePolicy` and `MaxPerIdentity` as over SSH. The probe is a WebSocket PING
+  with 16 random bytes; its PONG or any other frame within `ProbeTimeout` (3 s) counts, a PONG to
+  another PING does not. A live connection keeps the identity, and the newcomer gets `409` with a
+  `Retry-After` between 30 s and 60 s, randomized. A dead one is closed with `4001`
+  *Unresponsive*, a replaced one with `4000` *Superseded*. Every decision is logged in release
+  builds and reported by `OnDuplicateConnection` (Hermod `57fc7b45`, `b87e6e15`).
+  `WWCPWebSocketServer` names the identity as the pair of section 12.3 through
+  `DuplicateIdentityOf`, no longer closes an older connection with `1000` *"Newer connection
+  detected!"* (`Supersedes` is gone) and counts the decisions per identity
+  (`DuplicateConnectionsOf`; WWCP_Core `9b7d7200`). Tests, over raw WebSockets:
+  - a live station keeps its connection and the newcomer is refused with `409`; a silent one is
+    replaced and closed with `4001`; under `Replace` the older one is closed with `4000`;
+  - a station and an LC connecting for it, and an LC's several stations under its one login, are
+    served side by side under the default policy; an LC's second connection for the same station
+    is a duplicate, and so is another spelling of the station;
+  - `Parallel` up to `MaxPerIdentity`.
+
+  Still open for R1: the decisions do not reach the node's event log (WWCP_Node), no threshold
+  raises an alarm, and over SSH `SshMessageServer` only reports each decision to
+  `OnDuplicateConnection`, which `WWCPSshServer` neither logs nor counts.
 
 ### 13.4 WWCP_OCPP / WWCP_Core: gaps
 
 | No. | Gap |
 |---|---|
-| W-1 | Duplicate WebSocket connections are handled per networking node ("newest wins"), not per identity or channel; `WWCPWebSocketServer.Supersedes` is the one place that decides which older connections a newer one replaces. Done in WWCP_Core `b6b3b4e8`: a connection is registered under the networking node it connects as (the last path segment, else its credentials), and the credentials (client certificate CN, else HTTP Basic username, else TOTP login) must name that networking node or one allowed to connect as it (`AllowToActFor`, for a local controller per OCPP 2.1 Part 4 §6.2 and §6.5); otherwise 403 before the 101 where the server can check the credentials itself, and no registration where only the application can. A newer connection replaces the older ones in one step; a late close of an older connection does not take it down, and a connection that ends without a close frame is unregistered, in `AOverlayWebSocketServer` too since `5efb78cc`. Passwords and one-time passwords no longer appear in the debug log, and credentials in the query string are gone. Still open: a station certificate's CN is its serial number (OCPP 2.1 Part 2 A00.FR.511), so a serial number other than the identity needs `AllowToActFor`; no test covers the certificate path over TLS. What a server does with a second connection of a live identity, by policy: chapter 12. There the identity is the pair of login and networking node (section 12.3), as over SSH since R7 (section 13.3); the networking node alone is the identity only for a connection without credentials. |
+| W-1 | Duplicate WebSocket connections are handled per networking node ("newest wins"), not per identity or channel; `WWCPWebSocketServer.Supersedes` is the one place that decides which older connections a newer one replaces. Done in WWCP_Core `b6b3b4e8`: a connection is registered under the networking node it connects as (the last path segment, else its credentials), and the credentials (client certificate CN, else HTTP Basic username, else TOTP login) must name that networking node or one allowed to connect as it (`AllowToActFor`, for a local controller per OCPP 2.1 Part 4 §6.2 and §6.5); otherwise 403 before the 101 where the server can check the credentials itself, and no registration where only the application can. A newer connection replaces the older ones in one step; a late close of an older connection does not take it down, and a connection that ends without a close frame is unregistered, in `AOverlayWebSocketServer` too since `5efb78cc`. Passwords and one-time passwords no longer appear in the debug log, and credentials in the query string are gone. Still open: a station certificate's CN is its serial number (OCPP 2.1 Part 2 A00.FR.511), so a serial number other than the identity needs `AllowToActFor`; no test covers the certificate path over TLS. What a server does with a second connection of a live identity, by policy: chapter 12. There the identity is the pair of login and networking node (section 12.3), as over SSH since R7 and over WebSockets since R2 (section 13.3); the networking node alone is the identity only for a connection without credentials. `Supersedes` is gone since WWCP_Core `9b7d7200`. |
 | W-2 | Routing: all connections register with the same priority, so the last connection wins; the high-availability networking with several prioritized connections described in the overlay README is not implemented. With two back ends of one OCPP version this sends the station's own messages, and possibly responses, to whichever connected last (section 11.1.3); one id per peer and an alias for the primary: section 11.5. |
 | W-3 | The OCPP 2.x reconnect back-off is not implemented (variables present, unread); `SetNetworkProfile` is a stub. |
 | W-4 | No limits per identity, no message rates, an unbounded table of outstanding requests. |
@@ -2557,12 +2585,12 @@ migration case U1.
 
 | WP | Content | Size | Acceptance |
 |---|---|---|---|
-| R1 | Replacements, refusals and probes logged in release builds, with counters per identity (section 12.7): WWCP_Core `WWCPWebSocketServer`, `WWCPSshServer` | S | a takeover appears in the node's log of a release build |
-| R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`; the identity is the pair of the login from the credentials and the networking node of the path (section 12.3), not the path alone: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
+| R1 | Replacements, refusals and probes logged in release builds, with counters per identity (section 12.7): WWCP_Core `WWCPWebSocketServer`, `WWCPSshServer`. Partly done for WebSockets: logged by Hermod and counted by `WWCPWebSocketServer` (section 13.3); open: the node's event log, alarms, SSH | S | a takeover appears in the node's log of a release build |
+| R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`; the identity is the pair of the login from the credentials and the networking node of the path (section 12.3), not the path alone: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong. Done (section 13.3); the alarm is R1's | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
 | R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP | S | two clients of one identity no longer alternate |
 | R4 | Continuity tokens (`OCPP-Connection-Token`, `OCPP-Previous-Connection`), kept on disk per endpoint; `TokenGrace`; `PreferPreviousHolder`: WWCP_Core server, Hermod client, ChargingStation | M | L2 replaces at once; T3 raises the high-severity alarm |
 | R5 | Takeover budget and cool-down | S | the fourth takeover in ten minutes is refused |
-| R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1. With the pair of R2, a station behind an LC and its direct connection are two identities and coexist under every policy; `Parallel` remains for the same pair twice, such as the channels of one channel session | S | a station behind an LC and its direct service connection coexist |
+| R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1. With the pair of R2, a station behind an LC and its direct connection are two identities and coexist under every policy; `Parallel` remains for the same pair twice, such as the channels of one channel session. Done over WebSockets and SSH (section 13.3); per channel with E1 | S | a station behind an LC and its direct service connection coexist |
 | R7 | The same for SSH: PONGs of the message layer evaluated, probe, policies, the pair as identity: WWCP_Core `WWCPSshServer`, Hermod `SshMessageServer`. Done (section 13.3) | S | the commissioning listener refuses a second tool session of a live login |
 | R8 | Pending requests bound to their connection, failed at once when it closes or is replaced: WWCP_OCPP `OCPPAdapter` | S | a request over a replaced connection fails at once instead of after its timeout |
 
