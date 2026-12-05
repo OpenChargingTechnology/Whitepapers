@@ -778,9 +778,11 @@ CS → old:  [2, "c9", "NotifyConnectionTestResult", {
                    "subprotocol":  "ocpp2.1",
                    "steps": [
                        { "elapsed": 0.000, "stage": "Configuration",        "level": "Info",   "text": "OCPP 2.1 to wss://ocpp.newcpo.example.net/DE*NEW*E000123, as 'DE*NEW*E000123' with a password." },
-                       { "elapsed": 0.012, "stage": "NameResolution",       "level": "Info",   "text": "'ocpp.newcpo.example.net' resolves to 192.0.2.40." },
-                       { "elapsed": 0.031, "stage": "Connection",           "level": "Info",   "text": "A TCP connection to ocpp.newcpo.example.net:443 was accepted." },
+                       { "elapsed": 0.001, "stage": "Configuration",        "level": "Notice", "text": "Nothing in its settings keeps it from being tried." },
+                       { "elapsed": 0.012, "stage": "NameResolution",       "level": "Notice", "text": "'ocpp.newcpo.example.net' resolves to 192.0.2.40." },
+                       { "elapsed": 0.031, "stage": "Connection",           "level": "Notice", "text": "A TCP connection to ocpp.newcpo.example.net:443 was accepted." },
                        { "elapsed": 0.088, "stage": "ServerAuthentication", "level": "Notice", "text": "TLSv1.3; the chain ends at a root of the station's connections." },
+                       { "elapsed": 0.101, "stage": "ClientAuthentication", "level": "Notice", "text": "The server let it in. It proved itself with a password." },
                        { "elapsed": 0.102, "stage": "Handshake",            "level": "Notice", "text": "The server agreed on ocpp2.1." },
                        { "elapsed": 0.131, "stage": "Probe",                "level": "Notice", "text": "Heartbeat answered: the clocks are 0.4 s apart." },
                        { "elapsed": 2.412, "stage": "Close",                "level": "Notice", "text": "Closed. The connection can be made." } ] } }]
@@ -874,8 +876,13 @@ it fails. A WebSocket over TLS is opened in one call, the TLS handshake and the 
 so what is said of the server's certificate comes after the step that began the `Handshake`; a
 `401` or `403` is `ClientAuthentication`. Over SSH, what the sign-in failed with says the stage:
 the host key `ServerAuthentication`, the key of the station `ClientAuthentication`, the subsystem
-`Handshake`. Its tests: ChargingStationTests `ConnectionTestRequestTests`, and the end-to-end test,
-which checks the stages of the report as it arrives over OCPP.
+`Handshake`. Each stage passed is said by a `Notice`, once: the step that says it passed, or,
+where none does - the settings, a probe answered with an error, which is a `Warning` - one of its
+own. A stage the test ended at has none, and neither has a stage not gone through: over `ws://`
+there is no `ServerAuthentication`, and a station that proves itself with nothing has no
+`ClientAuthentication`. Its tests: ChargingStationTests `ConnectionTestRequestTests` and
+`ConnectingOverSSHTests`, and the end-to-end test, which checks the stages of the report as it
+arrives over OCPP.
 
 
 ## 10. Amendments to EVQI Transport
