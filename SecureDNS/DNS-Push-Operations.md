@@ -1,6 +1,6 @@
 # DNS Push in Operation: Station Networks, Moving Connections, DNSSEC and Tests from the CSMS
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2, Draft**, 2026-12-06
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations and DNS Push), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (connections, push server and proxy of every node), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
@@ -25,7 +25,8 @@ questions decide whether the result helps an operator or only adds a moving part
    it proves end to end, through Local Controllers and gateways, that a change reaches a station and
    that the station does what its connections are set to do (chapter 5).
 
-*Status*: a proposal for discussion. Its questions are listed in chapter 10. Nothing of it is built.
+*Status*: a proposal for discussion, version 0.2. Its ten questions are decided (chapter 10).
+Nothing of it is built.
 
 ## Contents
 
@@ -38,7 +39,7 @@ questions decide whether the result helps an operator or only adds a moving part
 7. [Security considerations](#7-security-considerations)
 8. [Implementation plan](#8-implementation-plan)
 9. [Test criteria](#9-test-criteria)
-10. [Questions](#10-questions)
+10. [Decisions](#10-decisions)
 11. [Relation to other white papers](#11-relation-to-other-white-papers)
 - [References](#references)
 
@@ -133,7 +134,7 @@ station or one group by changing one record, and test a move on a single station
 The price is a name per station in the DNS, which reveals the station's existence to whoever can
 enumerate the zone: the steering names belong into a zone that is served only to the CSMS's own
 clients (split horizon), and in a signed zone with NSEC3 and opt-out or with minimally covering
-NSEC records (question Q7).
+NSEC records (decision Q7).
 
 ### 2.4 Layers of the implementation
 
@@ -350,7 +351,7 @@ ways out:
 
 **Recommendation: A** now, with the query spread over at most a few seconds so that a site's
 stations do not ask their Local Controller in the same millisecond; **B** later where measurements
-show the queries matter (question Q4). C is rejected.
+show the queries matter (decision Q4). C is rejected.
 
 ### 4.3 Removals need a proof
 
@@ -397,7 +398,7 @@ validated. A validated change of the TLSA records of a server the station is con
   most likely because it was replaced, possibly because it was compromised. The station treats this
   as C2 (removal) of the current target, regardless of `onDNSChange`, except `Ignore`: it moves - to
   the same target where it is the only one, which is then a new handshake that must match the new
-  TLSA records (question Q5).
+  TLSA records (decision Q5).
 
 An unvalidated TLSA change does nothing, as an unvalidated TLSA record does nothing.
 
@@ -429,7 +430,7 @@ trust for security**: the endpoint zone of their CSMS, the zones of TLSA records
 policies ([Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md)). A new
 variable `DNSClientController.ValidateZones` lists them (section 6.2); for all other names the
 station believes its authenticated name server. This turns the ToDo `RequireDNSSEC` of
-[Secure Name Resolution](README.md) into a list of zones (question Q6).
+[Secure Name Resolution](README.md) into a list of zones (decision Q6).
 
 The reference implementation's DNS client does not validate inline yet
 ([Secure Name Resolution](README.md), section 2.6): Hermod has a validator, but resolution does not use
@@ -745,11 +746,11 @@ Following [DNS Push](DNS-Push.md) (section 10.3), whose steps 1 to 3 Hermod has 
 | O22 | A move on one station by its steering name (section 5.4). | As O1, and `GetDNSSubscriptions` shows the new chain. |
 
 
-## 10. Questions
+## 10. Decisions
 
-Each with the recommendation of this draft.
+Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | Q1 | Should following DNS changes be a setting per connection, or stay one rule for all (decision Q5 of [DNS Push](DNS-Push.md))? | Per connection (section 3.3), with Q5's behaviour as the default of every CSMS and Local Controller connection, `Ignore` for energy managers and services. |
 | Q2 | Should `MoveToBetter` (failback, C4) be offered at all? | Yes, off by default: after a disaster recovery, operators want their stations back without waiting for connections to break. |
@@ -767,7 +768,7 @@ Each with the recommendation of this draft.
 
 - [DNS Push Notifications for OCPP](DNS-Push.md): the protocol this paper puts to work - transports,
   messages, the push proxy, the variables of `DNSServerController` and `DNSClientController`. Its
-  decision Q5 becomes the default of `onDNSChange` here.
+  decision Q5 becomes the default of `onDNSChange` here (decision Q1).
 - [DNS over OCPP](DNS-over-OCPP.md): `ResolveDNS`, its rights and its forwarding, which `SubscribeDNS`
   and the probe names of `TestDNSPush` follow.
 - [DNS over SSH](DNS-over-SSH.md): the channel the DSO session runs in on SSH, and the shared SSH

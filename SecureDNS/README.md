@@ -500,7 +500,7 @@ When no name server can be reached or authenticated, a charging station cannot r
 ## ToDo's
 
 - Define DNS-over-QUIC (RFC 9250) as a further transport.
-- Local DNSSEC validation in the reference implementation, and a variable that requires it (`DNSClientController.RequireDNSSEC`?) for names used by DANE or by DNS-published policies.
+- Local DNSSEC validation in the reference implementation, for the zones listed in `DNSClientController.ValidateZones`: those used by DANE, by DNS-published policies and for the endpoints a station moves between ([DNS Push in Operation](DNS-Push-Operations.md), section 4.7 and decision Q6).
 - A variable that leaves the root CAs of the operating system out for name servers, so that only `NameServerRootCertificate` root CAs and pinned roots vouch for them.
 - Decide whether `Priority` bands (section 2.4) become required, and whether a station may then fall back from an encrypted band to a clear text band at all.
 - Whether name servers should be configurable per `NetworkConnectionProfile` (e.g. a resolver reachable only through a VPN).
