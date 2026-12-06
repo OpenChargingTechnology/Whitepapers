@@ -423,6 +423,10 @@ SSH uses ([DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md), se
   key used under `Record` is written into the metrological log. Refused or used, a host key nothing
   vouches for is told to the CSMS as `InvalidTimeServerHostKey`, and a server believed with another
   host key than before as `TimeServerHostKeyChanged` (section 9).
+- **Strict KEX is required.** A server that does not signal strict KEX (OpenSSH 9.6 and later), the
+  protection against Terrapin ([CVE-2023-48795](https://terrapin-attack.com)), is refused before it
+  shows its host key, and told as `InvalidSSHAlgorithms`. A server that does not take the node's key
+  gives no time either, and is told as `TimeServerAuthenticationFailed` (section 9).
 - **Nothing is learned on first use.** `TrustOnFirstUse` stays `None` for a server over SSH, and
   any other value is refused: over TLS trust on first use narrows a check that still takes place,
   over SSH the learned key would be the whole check, and a clock cannot be set on probation
@@ -566,9 +570,11 @@ change it made itself, and wait in a queue on disk while the CSMS is out of reac
 | `TimeServerPinMismatchTolerated` | A server over TLS was used despite a pin mismatch, by `Record` or `Accept`. Once per change of the verdict. | the server, the outcome, the fingerprints of certificate and root, what it is held to |
 | `InvalidTimeServerHostKey` | A server over an SSH connection of its own showed a host key that neither a pin nor a host CA vouches for, or an invalid host certificate: refused, or used by `Record` or `Accept`. Once per change of the verdict. | `ssh://<host>`, the host key it showed, refused or used, and why |
 | `TimeServerHostKeyChanged` | A server over an SSH connection of its own was believed with another host key than before, between starts as well. | `ssh://<host>`, the old and the new host key |
+| `TimeServerAuthenticationFailed` | A server over an SSH connection of its own did not take the node's key. Once per change of the verdict. | `ssh://<host>`, the login, and what the server answered |
+| `InvalidSSHAlgorithms` | A server over an SSH connection of its own does not signal strict KEX, and was refused before it showed its host key. Once per change of the verdict. | `ssh://<host>`, and why |
 
-A server on a shared SSH connection (section 5.2) has none of the last two: its host key is the SSH
-peer's, and what it comes to is news of that connection.
+A server on a shared SSH connection (section 5.2) has none of the last four: its host key and its
+login are the SSH peer's, and what they come to is news of that connection.
 
 The `techInfo` is cut at 255 characters; the log keeps all of it.
 
@@ -735,11 +741,6 @@ Built in the reference implementation, with tests: everything above, unless list
 - **`NoCertTimeCheckAfterReboot`** and the OCPP 1.6 keys `ntp.reboot.allowJumps` and
   `ntp.reboot.noCertTimeCheck`: the variable is declared but not answered, the keys are not
   supported (section 4.8).
-- **`TimeServerAuthenticationFailed` and `InvalidSSHAlgorithms`.** A time server over SSH that does
-  not take the node's key gives no time, but is not told as a security event, as
-  `NameServerAuthenticationFailed` is for name servers
-  ([DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md), section 9); and the key
-  exchange over SSH does not require strict KEX.
 - **Status in the Device Model.** The verdict of the last handshake, the root fingerprint and
   `KnownSince`, which `DNSServerController` has as `CertificateStatus`, `RootFingerprint` and
   `KnownSince`, are in the node's HTTP API (`judgement`, `rootCA`, `known`) but have no variables of

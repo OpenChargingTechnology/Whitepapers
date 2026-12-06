@@ -705,7 +705,7 @@ The [tests of Hermod](https://github.com/Vanaheimr/Hermod/blob/master/HermodTest
 - Whether the SSH stack and the cookie master key of section 8.1 should run in separate processes, as OpenSSH separates privileges.
 - Test the OpenSSH profile of section 8.4 end to end, which needs the helper program first.
 - How a node is configured to host the NTS server of section 8.3: its NTP port, the master key, and the NTP server it names to its stations.
-- Key rotation for `SSHClientPublicKey`. (Host key mismatches are told as `InvalidTimeServerHostKey` and `TimeServerHostKeyChanged`, section 3.2.6 of [Secure Time Synchronization](README.md).)
+- Key rotation for `SSHClientPublicKey`. (Host key mismatches are told as `InvalidTimeServerHostKey` and `TimeServerHostKeyChanged`, a key the server does not take as `TimeServerAuthenticationFailed`, and a server without strict KEX as `InvalidSSHAlgorithms`, section 3.2.6 of [Secure Time Synchronization](README.md).)
 - Specify the SSH exporter of section 4.3 as an Internet-Draft of its own in the SSHM working group, independent of NTS. It is useful beyond NTS, and as cryptography of its own it needs an outside review most.
 - Discovery: whether a client may learn from the DNS that a server offers NTS-KE over SSH, and on which port.
 - Relation to the upcoming [NTS-over-OCPP](NTS-over-OCPP.md) white paper.
