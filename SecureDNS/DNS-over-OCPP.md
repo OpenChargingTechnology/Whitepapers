@@ -81,7 +81,7 @@ needs no second credential, no second root CA, and no resolver the station could
 - **Stub to recursive, and forwarder to upstream** - not between resolvers and authoritative servers
   on the Internet.
 - **No name resolution by the CSMS through a station.** A CSMS that wants to know how a station
-  resolves a name asks with *QueryDNS* of [Advanced Diagnostics](../AdvancedDiagnostics/README.md#querydns);
+  resolves a name asks with [*QueryDNS*](QueryDNS.md);
   `ResolveDNS` only goes upwards, from the node that dialled to the node it dialled.
 - **No new cryptography.** Whatever protects the OCPP connection protects DNS over OCPP.
 
@@ -571,7 +571,7 @@ set is ([Secure Name Resolution](README.md), section 2.4).
 - **Hermod**: a DNS client with several transports (`DNSTransport`), and a DNS server that serves
   the stream of DNS over TCP, TLS and the SSH subsystem through one request handler. It answers
   authoritatively only (`AuthoritativeDNSRequestHandler`).
-- **WWCP_OCPP**: *QueryDNS* of Advanced Diagnostics as a model of a DNS message over OCPP 1.6 and
+- **WWCP_OCPP**: [*QueryDNS*](QueryDNS.md) as a model of a DNS message over OCPP 1.6 and
   2.1; the vendor-extension messages of OCPP over SSH as a model of `DataTransfer` over 2.0.1 and
   1.6; OCPP-CBOR for byte strings.
 - **WWCP_Node**: the section `dns`, `DNSServerController` with its transports, and the rights of
@@ -630,7 +630,7 @@ per request instead of 8) and the variable of Q11.
 
 | # | Question | Decision |
 |---|---|---|
-| Q1 | Name of the message: `ResolveDNS`, `DNSQuery` or `ForwardDNS`? *QueryDNS* of Advanced Diagnostics goes the other way and is a diagnostic. | `ResolveDNS`: a verb first, as OCPP names its messages, and distinct from `QueryDNS`. |
+| Q1 | Name of the message: `ResolveDNS`, `DNSQuery` or `ForwardDNS`? [*QueryDNS*](QueryDNS.md) goes the other way and is a diagnostic. | `ResolveDNS`: a verb first, as OCPP names its messages, and distinct from `QueryDNS`. |
 | Q2 | Wire format, or DNS in JSON (RFC 8427)? | Wire format (section 2.2). |
 | Q3 | How many queries per request? | Up to **16** (section 3.2). |
 | Q4 | Only upwards (from the node that dialled), or both ways? | Only upwards (section 3.1). A CSMS that needs a station's view asks with *QueryDNS*. |
@@ -653,7 +653,7 @@ per request instead of 8) and the variable of Q11.
   missing forwarding resolver (section 10.3), are shared with this paper.
 - [DNS Client Configuration for OCPP](DNSClientConfiguration.md): every setting of the DNS client
   as built; a name server over OCPP will be one more transport there.
-- [Advanced Diagnostics](../AdvancedDiagnostics/README.md#querydns): *QueryDNS* lets a CSMS see how
+- [QueryDNS](QueryDNS.md): lets a CSMS see how
   a station resolves a name; `ResolveDNS` lets a station resolve through its CSMS.
 - [OCPP over SSH](../OCPP-over-SSH/README.md) and [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md):
   how the OCPP connection, and with it the resolver, is authenticated; probation after trust on

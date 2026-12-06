@@ -15,6 +15,7 @@ This directory holds the papers on name resolution for OCPP:
 - [DNS over SSH](DNS-over-SSH.md): DNS as an SSH subsystem, the transport `SSH` of a name server, authenticated by pinned host keys or SSH certificate authorities instead of X.509 certificates.
 - [DNS Client Configuration for OCPP](DNSClientConfiguration.md): the configuration reference of the DNS client as built - every setting in the configuration file, the OCPP 2.x Device Model and the OCPP 1.6 keys side by side, and how a name server is authenticated over TLS, over SSH and by Multicast DNS.
 - [DNS over OCPP](DNS-over-OCPP.md) *(draft)*: DNS messages inside OCPP, the message `ResolveDNS` and the transport `OCPP` of a name server, for stations whose only way out is their OCPP connection.
+- [QueryDNS](QueryDNS.md): the request of a CSMS that has a charging station resolve a name the way it resolves names itself, and its response - which name server answered, what was made of its certificate and whether the answer is DNSSEC-secure; a diagnostic tool of [Advanced Diagnostics for OCPP](../AdvancedDiagnostics/README.md#diagnostic-tools).
 
 <!--  -->
 <!--  -->
@@ -119,7 +120,7 @@ Encrypted transports authenticate the *resolver*, not the *data*: a compromised 
 - The *Authenticated Data* (AD) bit of an answer is only meaningful when the channel to a validating resolver is itself authenticated ([RFC 4035 §4.9.3](https://datatracker.ietf.org/doc/html/rfc4035#section-4.9.3)), i.e. over DoT or DoH with strict authentication.
 - Local validation on the charging station, including the automated trust anchor rollover of [RFC 5011](https://datatracker.ietf.org/doc/html/rfc5011), is required before DANE (TLSA) or DNS-published policies can be trusted.
 
-*Reference implementation*: The DO bit is configurable and the DNSSEC status of an answer is shown in the diagnostic look-up, which a CSMS can also have a charging station make: *QueryDNS* of [Advanced Diagnostics](../AdvancedDiagnostics/README.md#querydns). Hermod contains a DNSSEC validator, but resolution does not validate inline yet; aggressive NSEC caching ([RFC 8198](https://datatracker.ietf.org/doc/html/rfc8198)) stays dormant until it does.
+*Reference implementation*: The DO bit is configurable and the DNSSEC status of an answer is shown in the diagnostic look-up, which a CSMS can also have a charging station make: [*QueryDNS*](QueryDNS.md). Hermod contains a DNSSEC validator, but resolution does not validate inline yet; aggressive NSEC caching ([RFC 8198](https://datatracker.ietf.org/doc/html/rfc8198)) stays dormant until it does.
 
 
 ### 2.7 Robustness and Privacy
@@ -488,7 +489,7 @@ When no name server can be reached or authenticated, a charging station cannot r
 
 - [Secure Time Synchronization for OCPP](../SecureTimeSync/README.md): NTS-KE servers are found by name. The `NetworkTimeRootCertificate` and the `certificateGroup` extension are reused here. Its components are named alike, its NTP Client Controller (section 3.2.4) holds time servers to pins, `OnPinMismatch` and trust on first use that mean the same as in section 2.3, and its `InvalidTimeServerCertificate` and `TimeServerCertificateChanged` (section 3.2.6) are the twins of the events of section 3.1.4.
 - [Critical Legal Time Services](../CriticalLegalTimeServices/): SRV, SVCB, TXT and TLSA based discovery of time servers requires authenticated name resolution and, for TLSA, DNSSEC validation (section 2.6).
-- [Advanced Diagnostics for OCPP](../AdvancedDiagnostics/README.md#querydns): *QueryDNS* has a charging station resolve a name with the name servers of this paper, one of them alone or all of them as the station asks them, and reports the answer and what was made of each name server's certificate.
+- [QueryDNS](QueryDNS.md): a diagnostic tool of [Advanced Diagnostics for OCPP](../AdvancedDiagnostics/README.md#diagnostic-tools) that has a charging station resolve a name with the name servers of this paper, one of them alone or all of them as the station asks them, and reports the answer and what was made of each name server's certificate.
 - [DNS Client Configuration for OCPP](DNSClientConfiguration.md): the configuration reference of the reference implementation's DNS client - every setting of this paper and of [DNS over SSH](DNS-over-SSH.md) in the configuration file, the Device Model and the OCPP 1.6 keys side by side, and how a name server is authenticated over TLS, over SSH and by Multicast DNS.
 - [TLS Configuration for OCPP](../TLSConfiguration/README.md): the questions raised there about root CA groups, pinning and notifications on certificate changes are answered here for name servers, and could be answered the same way for every other TLS server a charging station connects to.
 
