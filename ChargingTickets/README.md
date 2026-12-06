@@ -17,7 +17,7 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP 0ee14c8 and WWCP_Core 9735f63 (pinned in EMSPCLI 7761b5b).
+State of the code described: EMSP d7c7bdf and WWCP_Core 5b36bea6 (pinned in EMSPCLI 5498b04).
 
 ---
 
@@ -326,7 +326,9 @@ profile** - `GET /api/v1/tickets` names it, as `"offline"`:
 - `limits`: what the ticket names - `maxKW`, `maxKWh`, `maxMinutes`; one of energy or time at
   least.
 - `validityDays`: `exp` is `nbf` and that many days.
-- `count`: how many such tickets an app holds at the most.
+- `count`: how many such tickets an app holds at the most. Where that is not below the
+  account's own `maxOpenTickets`, an app holds one fewer: the ticket left free is the one a
+  start through the EMSP is issued.
 - `notBefore`: `nbf` is the start of the day in UTC on which it is asked for.
 
 The reference implementation takes it from `contracts.offlineTickets` - or, where that says
@@ -638,7 +640,8 @@ version 2 as it was sent - offline nobody countersigns a start.
 ### 10.7 NFC and BLE
 
 The app sends one CBOR map, `{"ticket": h'the COSE_Sign of the ticket', "start": h'the
-COSE_Sign of the start request'}`; the station answers `{"started": true}` or
+COSE_Sign of the start request'}` - to stop, `{"ticket": h'...', "stop": h'the COSE_Sign of
+the stop request'}`; the station answers `{"started": true}` or
 `{"started": false, "reason": "..."}`, the reason one of
 
 `NoStatusList`, `UnknownIssuer`, `BadSignature`, `NotValidNow`, `Revoked`, `AlreadyUsed`,
@@ -661,12 +664,16 @@ meter's signed start value.
   AID but in the answer to SELECT and in `v`. A card never speaks first, it answers: the
   station is the reader.
 
-  1. SELECT the AID: the app answers with its version and its `nonce`, 16 bytes.
-  2. CHALLENGE: the station sends its signed challenge (§10.5), chained as ISO/IEC 7816-4
-     says where it is longer than one command; the app answers `90 00`.
-  3. GET TICKET: the app answers with the map - 9.3 KB in **response chaining**, `61 xx` and
-     GET RESPONSE, about 37 short APDUs, or a few extended ones where the reader takes them.
-  4. RESULT: the station sends its answer; the app answers `90 00`.
+  1. SELECT the AID (`00 A4 04 00`): the app answers `{"v": 1, "nonce": h'16 bytes'}` in
+     CBOR, and `90 00`.
+  2. CHALLENGE (`80 10 00 00`): the station sends its signed challenge (§10.5), chained as
+     ISO/IEC 7816-4 says where it is longer than one command; the app answers `90 00`.
+  3. GET TICKET (`80 20 00 00`): the app answers with the map - 9.3 KB in **response
+     chaining**, `61 xx` and GET RESPONSE (`00 C0 00 00`), about 37 short APDUs, or a few
+     extended ones where the reader takes them.
+  4. RESULT (`80 30 00 00`): the station sends its answer; the app answers `90 00`.
+
+  CLA `80` is the proprietary class of ISO/IEC 7816-4; P1 and P2 are `00`.
 
   At 106 to 424 kbit/s and some 10 to 30 ms for each APDU, that is half a second to a
   second and a half. The app tells its driver to hold the phone still until the station
@@ -701,10 +708,10 @@ believes nothing but signatures, and the composite is why it may believe them fo
 3. It is good now: `nbf` before, `exp` after.
 4. Its id is not on the status list, and not among the tickets this station started on -
    **one ticket, one charge**: a ticket is not started again, not even after a stop (§6.3).
-5. It has **limits** - of energy or time, `maxKWh` or `maxMinutes`; a ticket without either
-   is a promise without end, and is not started offline. Where the station's operator takes
-   less of that EMSP, the station **holds the ticket to the lower** limit and starts; it
-   refuses no ticket for promising more.
+5. It has **limits** - of energy or time, `kWh` or `minutes` in its `limits` (§3.1); a ticket
+   without either is a promise without end, and is not started offline. Where the station's
+   operator takes less of that EMSP, the station **holds the ticket to the lower** limit and
+   starts; it refuses no ticket for promising more.
 6. Its conditions hold at this EVSE (§4.4); a condition it does not know is refused.
 7. The start request is of version 2, its `ticket` the SHA-256 of this ticket, its `evse` one
    of the station's own, its `challenge` the one the station just gave, and it is signed by
