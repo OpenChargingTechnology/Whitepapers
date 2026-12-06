@@ -2375,7 +2375,8 @@ Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSock
 `dd93b58b` and WWCP_OCPP `47ccf731`, over SSH as of Hermod `97fca938`, WWCP_Core `02b4090e` and
 WWCP_OCPP `9b862246`, the station's web page and the OCPP 1.6 charge point as of WWCP_Node
 `109e789` and WWCP_OCPP `28d7054e`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
-`Http3Tunnel` backpressure as of Hermod `fc7e0eb4`.
+`Http3Tunnel` backpressure as of Hermod `fc7e0eb4`. The channel session (work packages B1 to B4) as
+of Hermod `7ee4396e`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2388,6 +2389,7 @@ WWCP_OCPP `9b862246`, the station's web page and the OCPP 1.6 charge point as of
 | PKI / RBAC | `PKIFactory` with `AdditionalExtension`; Modbus/TLS roles (extension, extraction, authorization, audit hook) |
 | CBOR / COSE (Styx) | Metrological CBOR (tag 44252); COSE Sign1/Sign, countersignatures, Encrypt0/Encrypt, Mac0/Mac, keys and thumbprints, RFC 9864 algorithms, brainpool, ML-DSA, ECDH-ES with HKDF, ChaCha20-Poly1305 |
 | SSH (as of Hermod `3e29981b`) | client and server with subsystems of one's own (`SshServer.Subsystems`, decided per session; `SSHClient.OpenSubsystem`); the message protocol of OCPP over SSH (`SshMessageClient`, `SshMessageServer`) behind the transport-neutral `IMessageConnection`; one connection shared by several channels (`SshSharedConnection`); reconnect with `WebSocketClientReconnectPolicy` and REFUSED `retryAfter`; SSH user and host certificates; the keying material exporter; audit events |
+| Channel sessions (as of Hermod `7ee4396e`) | `ChannelSession` over any `IChannelBinding`, with the lifecycle of section 4.7: a control channel the session lives and dies with, further channels with the token of the negotiation, the control channel coming back as a `WebSocketClientReconnectPolicy` says; reopening per class as section 8.2 says (`ChannelReopenPolicy.ForClass`: `Realtime` after a random 0-5 s, then with back-off, `Bulk` only with pending work, `Privileged` never), carried over a reconnect of the session; the station limits of section 9.2 (`ChannelSessionLimits.Station`); `IdleTimeout` and `MaxLifetime` per channel (section 4.2); `ChannelEventAdapter` for applications built on events. Two bindings: HTTP/1.x (`WebSocketChannelBinding`: a WebSocket on a TCP+TLS connection of its own per channel, the `EVQI-Session`, `EVQI-Channel` and `EVQI-Ticket` headers of section 4.6) and SSH (`SshChannelBinding`, section 4.9: the HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket`; the shape per channel by `ShapeOf`, by default a connection of its own for `Privileged` and the shared connection of its login for every other channel). Both servers (`AWebSocketEndpoint`, `SshMessageServer`) keep further channels on books of their own, under identity and name, and refuse a second channel of one name as they refuse a second control channel; over HTTP/1.x the server closes them with their control channel (section 4.5). The session token and the ticket are read, not checked: that is the application's part. Nothing in WWCP uses the channel session yet |
 
 ### 13.2 Hermod: gaps for EVQI
 
@@ -2403,7 +2405,7 @@ WWCP_OCPP `9b862246`, the station's web page and the OCPP 1.6 charge point as of
 | H-8 | Reconnect: close code 1013 not treated specially; no additive (OCPP-conformant) jitter mode |
 | H-9 | DNS: no SRV failover and no fallback on an empty answer; HTTPS RR not used to choose the connection; SvcParams untyped (and wrongly encoded in the JSON path); no Happy Eyeballs, no serve-stale, no ECH |
 | H-10 | No audit log for TLS/WebSocket (only EventSources and the SSH audit); no TPM/PKCS#11 binding |
-| H-11 | SSH binding (section 4.9): the HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket` are a proposal that neither side reads yet; nothing chooses the shape (shared or own connection) per channel; how the channel multiplexer orders the sends of several channels on one connection - the only prioritization this binding has - is not measured |
+| H-11 | SSH binding (section 4.9): how the channel multiplexer orders the sends of several channels on one connection - the only prioritization this binding has - is not measured, and with it the acceptance of B4 (a `Realtime` channel on a connection of its own stays on time during a bulk transfer with packet loss, and one on the shared connection does not). The HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket` and the shape per channel are there since Hermod `a008885e` (section 13.1) |
 
 ### 13.3 WWCP_OCPP / WWCP_Core: available
 
@@ -2530,7 +2532,7 @@ binding. `h2` and `h3` are for test benches.
 
 The SSH binding needs none of this table: OCPP over SSH already runs through WWCP
 (`WWCPSshClient`, `WWCPSshServer`) on Hermod's `IMessageConnection`. What its further channels need
-is H-11 and the channel-session layer of phase B (work package B4).
+is there since work package B4 (section 13.1); what is left of H-11 is a measurement.
 
 ---
 
@@ -2565,10 +2567,10 @@ with IANA (tag 44252), COSE in Styx.
 
 | WP | Content | Size | Acceptance |
 |---|---|---|---|
-| B1 | `IChannelSession`/`IChannel`, channel classes, `ChannelCloseInfo`, event adapter for WWCP | M | API review, tests against a fake binding |
-| B2 | HTTP/1.x binding: connection group, session token, lifecycle (control channel fails → session fails) | M | integration tests: channel loss, session replacement, reconnect |
-| B3 | Session policy: reconnect per class (section 8.2), station limits (section 9.2) | S | tests for connection count and back-off sequence |
-| B4 | SSH binding (section 4.9): channels as subsystem channels of a shared connection per login, or of a connection of their own; `evqiSession`/`evqiChannel`/`evqiTicket` in the HELLO; registration per channel on the server (H-11, R7) | M | B2's integration tests over SSH; a `Realtime` channel on a connection of its own stays on time during a bulk transfer with packet loss, and one on the shared connection does not |
+| B1 | `IChannelSession`/`IChannel`, channel classes, `ChannelCloseInfo`, event adapter for WWCP. Done in Hermod (Vanaheimr/Hermod#406, section 13.1); nothing in WWCP uses it yet | M | API review, tests against a fake binding |
+| B2 | HTTP/1.x binding: connection group, session token, lifecycle (control channel fails → session fails). Done (Vanaheimr/Hermod#415, section 13.1) | M | integration tests: channel loss, session replacement, reconnect |
+| B3 | Session policy: reconnect per class (section 8.2), station limits (section 9.2). Done, with the idle timeout and maximum lifetime of section 4.2 (Vanaheimr/Hermod#419, section 13.1) | S | tests for connection count and back-off sequence |
+| B4 | SSH binding (section 4.9): channels as subsystem channels of a shared connection per login, or of a connection of their own; `evqiSession`/`evqiChannel`/`evqiTicket` in the HELLO; registration per channel on the server (H-11, R7). Done (Vanaheimr/Hermod#412, section 13.1) but for the measurement of its acceptance (H-11) | M | B2's integration tests over SSH; a `Realtime` channel on a connection of its own stays on time during a bulk transfer with packet loss, and one on the shared connection does not |
 
 ### Phase C: HTTP/2 and HTTP/3 bindings
 
@@ -2787,10 +2789,10 @@ version.
 **The SSH binding** (section 4.9), added on 2026-11-28:
 
 28. **HELLO properties:** `evqiSession`, `evqiChannel` and `evqiTicket` (proposed), or one object
-    `evqi` holding all three?
+    `evqi` holding all three? Hermod builds the proposal (section 13.1).
 29. **Shape by default:** every channel on the shared connection of its login (proposed), with a
     connection of its own only for `Privileged` and where the station asks for one - or `Realtime`
-    always on its own?
+    always on its own? Hermod builds the proposal (section 13.1).
 30. **Roles over SSH:** where an SSH login or user certificate carries its role (section 6.3) - an
     extension of the SSH certificate, the principals, or the access rules of
     [OCPP over SSH](../OCPP-over-SSH/README.md), section 5.4?
