@@ -1,6 +1,6 @@
 # DNS over SSH
 
-**Version 0.2, Draft**, 2026-11-13
+**Version 0.3, Draft**, 2026-12-06
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · building blocks in: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSH stack, DNS client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (shared SSH listener, DNS configuration), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP Device Model)
 
 DNS over TLS ([RFC 7858](https://datatracker.ietf.org/doc/html/rfc7858)) puts the byte stream of DNS
@@ -39,14 +39,16 @@ This paper is part of the transport work of [EVQI](../EVQITransport/README.md): 
 discovers endpoints through HTTPS, SVCB and SRV records, which are only as trustworthy as the
 channel they are fetched over (its section 5.2, step 6).
 
-*Status*: this is a draft for discussion, version 0.2. It decides eight of the eleven questions of
-version 0.1 (chapter 12). Built is the client side (chapter 10): a DNS client in Hermod that asks
-over the subsystem, alone or as one of the servers of a client that asks several, on an SSH
-connection of its own or on one the station keeps anyway; the transport `SSH` of a node's name
-servers with the variables, configuration keys, key purpose and security events of chapter 7; and
-conformance tests of the client, against a scripted subsystem and against OpenSSH, `socat` and BIND
-(appendix B). Not built is what a Local Controller or a CSMS would do as a server: there the paper
-is a proposal still.
+*Status*: this is a draft for discussion, version 0.3. All eleven questions of version 0.1 are
+decided (chapter 12). Built (chapter 10) is the client side: a DNS client in Hermod that asks over
+the subsystem, alone or as one of the servers of a client that asks several, on an SSH connection of
+its own or on one the station keeps anyway; the transport `SSH` of a node's name servers with the
+variables, configuration keys, key purpose and security events of chapter 7; and conformance tests
+of the client, against a scripted subsystem and against OpenSSH, `socat` and BIND (appendix B).
+Built as well is the server side of a Local Controller or a CSMS: `ssh.dns` passes the questions
+of the stations that sign in over SSH on to the node's own name servers (section 6.4). Not built
+are the enrolment of the station's DNS key over OCPP, conformance tests of the server side, and
+views per identity.
 
 ## Contents
 
@@ -61,7 +63,7 @@ is a proposal still.
 9. [Alternatives](#9-alternatives)
 10. [Implementation status and work plan](#10-implementation-status-and-work-plan)
 11. [Test criteria](#11-test-criteria)
-12. [Decisions and open questions](#12-decisions-and-open-questions)
+12. [Decisions](#12-decisions)
 13. [Relation to other white papers](#13-relation-to-other-white-papers)
 - [References](#references)
 - [Appendix A: Test vectors](#appendix-a-test-vectors)
@@ -267,9 +269,10 @@ byte[]  message   one DNS message
   over TCP, and its timeout applies to the channel. A server that announces it keeps the channel,
   not the SSH connection, open for that long.
 - **Padding** ([RFC 7830](https://datatracker.ietf.org/doc/html/rfc7830)). SSH hides the content of
-  a message, not its length (section 8.2). Clients pad their queries to a multiple of 128 octets and
-  servers their answers to a multiple of 468, as
-  [RFC 8467](https://datatracker.ietf.org/doc/html/rfc8467) recommends for encrypted transports.
+  a message, not its length (section 8.2). Clients SHOULD pad their queries to a multiple of 128
+  octets and servers SHOULD pad their answers to a multiple of 468, as
+  [RFC 8467](https://datatracker.ietf.org/doc/html/rfc8467) recommends for encrypted transports:
+  recommended, not required, over SSH as over TLS (decision 9).
 - **DNS Cookies** ([RFC 7873](https://datatracker.ietf.org/doc/html/rfc7873)) protect against
   off-path spoofing, which an authenticated channel already excludes. They may be sent, and change
   nothing.
@@ -550,6 +553,18 @@ as it is their natural time server:
   where it can. A station that validates itself is independent of the Local Controller's honesty for
   signed zones (section 8.3).
 
+*Reference implementation*: forwarding is built, a zone of its own is not. `"ssh": { "dns": {
+"enabled": true } }` in the configuration file of a node, or the SSH page of its web interface,
+serves `dns@open.charging.cloud` to the logins of the node's kind - a Local Controller's charging
+stations - on its shared SSH listener (section 6.2); it is off where the file says nothing. Which
+station may open the channel is its login group's, `dns@open.charging.cloud` among its SSH
+channels. The node answers no name itself: Hermod's `ForwardingDNSRequestHandler` asks the node's
+own `DNSClient`, and so the name servers of its `dns` section over whatever transport they are
+reached by, with its cache, and hands back what they answer. The answer is never authoritative and
+has the AD bit clear, because the node validates nothing itself, and a name server further up that
+does not answer in time makes it `SERVFAIL`. A kind of node that serves the subsystem itself - a
+name server - keeps its own, and the node says so.
+
 ### 6.5 OpenSSH in front of an existing resolver
 
 Because the subsystem carries the stream of DNS over TCP, an unmodified OpenSSH server can serve it
@@ -569,7 +584,8 @@ channel that is already open.
 - **DNS Push Notifications** ([RFC 8765](https://datatracker.ietf.org/doc/html/rfc8765)) on DSO
   would let a Local Controller or CSMS push changes of records to its stations, e.g. of the HTTPS
   and SRV records [EVQI Transport](../EVQITransport/README.md) section 5 discovers its endpoints by.
-  A section of its own in a later version.
+  They work over TLS as over SSH, and get a white paper of their own beside this one in
+  `SecureDNS/` (decision 10).
 - **Zone transfers.** A Local Controller could keep the zone of its station network as a secondary
   of a primary at the CPO, over the same stream as zone transfers over TLS
   ([RFC 9103](https://datatracker.ietf.org/doc/html/rfc9103)), authenticated by SSH instead of TLS.
@@ -897,6 +913,13 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
   held to its pins and CAs, or as one more channel of the connection to an SSH peer. Per server the
   status of the last attempt (`SSHStatus`), the host key shown and since when it is known. Nothing
   is learned on first use, and nothing falls back to another transport of that server.
+- **Hermod and WWCP_Node: the resolver of a station network.** Hermod's
+  `ForwardingDNSRequestHandler` passes the questions a `DNSServer` gets on to a `DNSClient`,
+  or asks a local handler first and the client only for what that one refuses. WWCP_Node's
+  `ssh.dns` puts it behind `dns@open.charging.cloud` on the shared SSH listener of a node, for the
+  logins of its kind whose login group has the channel (section 6.4). Tested in Hermod against a
+  scripted upstream, and in WWCP_Node with a station that resolves a name over its SSH connection
+  from the node's name servers, and one without the channel that resolves nothing.
 - **WWCP_OCPP: `DNSServerController`.** `Transport` `SSH`, the variables of section 7.1 and the
   rules of section 7.2, the configuration keys of OCPP 1.6 (section 7.5), the key purpose `DNS`
   and the security events of section 7.4.
@@ -914,20 +937,11 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
   ([OCPP over SSH](../OCPP-over-SSH/README.md), section 12.3). There is no configuration key of
   OCPP 1.6 for it.
 - **The server's criteria**, T4, T10, T20 and T23, and the first half of T3: Hermod's DNS server
-  has the subsystem, but is not under conformance test with it.
-
-Not part of this work, and a task of its own:
-
-- **A resolver on the Local Controller and the CSMS.** Hermod's DNS server answers authoritatively
-  only (`AuthoritativeDNSRequestHandler`). A node that is the name server of its station network
-  (section 6.4) needs a forwarding, caching `IDNSRequestHandler` that asks upstream through
-  `DNSClient`, a DNS proxy, and `dns@open.charging.cloud` on its shared listener, given to its
-  stations by their login group ([OCPP over SSH](../OCPP-over-SSH/README.md), section 5.2), with
-  `InstallSSHKey` for the purpose `DNS`. Until then a station has its names over SSH from a server
-  that offers the subsystem itself, such as a resolver behind OpenSSH (section 6.5), and
-  `SSHConnection` `Shared` to a Local Controller or a CSMS of the reference implementation finds
-  no subsystem there.
+  has the subsystem, but is not under conformance test with it. The suite talks to its own script
+  in the subsystem, never to `DNSServer.ServeSSHSubsystemAsync`.
+- **A zone of its own** on the Local Controller (section 6.4): its resolver forwards everything.
 - **Views per identity** in the request handlers (section 4.3).
+- **The Internet-Draft** of decision 11.
 
 ### 10.4 Work plan
 
@@ -937,6 +951,12 @@ Not part of this work, and a task of its own:
 3. *(done)* [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests): the test
    criteria of chapter 11 that concern the client as conformance tests of Hermod, and OpenSSH,
    `socat` and BIND as an independent server.
+4. *(done, 2026-11-26)* Hermod and WWCP_Node: the forwarding resolver, `ssh.dns` on the shared
+   listener (section 6.4).
+5. WWCP_OCPP: the station's DNS key over OCPP, with `SignSSHKey` and `InstallSSHKey` for the
+   purpose `DNS` as for SFTP, and a configuration key of OCPP 1.6 for it.
+6. DNSConformanceTests: the server's criteria against `DNSServer.ServeSSHSubsystemAsync`.
+7. An Internet-Draft of DNS over SSH (decision 11).
 
 ---
 
@@ -970,9 +990,10 @@ Not part of this work, and a task of its own:
 
 ---
 
-## 12. Decisions and open questions
+## 12. Decisions
 
-Version 0.1 asked eleven questions. Version 0.2 decides eight of them:
+Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and version 0.3 the other three
+(Achim Friedland, 2026-12-06):
 
 1. **The subsystem name** is `dns@open.charging.cloud`, and `dns` once it is registered (section
    3.1). It carries DNS as TCP carries it, between whoever asks and whoever answers, and says
@@ -1008,14 +1029,20 @@ Version 0.1 asked eleven questions. Version 0.2 decides eight of them:
    10). There is no variable that tells a station which view it is in: a station asks, and the
    operator of the resolver knows.
 
-Three stay open:
-
-9. **Padding.** Recommended, as in RFC 8467, or required over SSH?
-10. **DNS Push Notifications** for the HTTPS and SRV records of EVQI (section 6.6): a section here, or
-    a paper of its own?
-11. **Standardization.** A private specification for now, and a proposal together with
-    [OCPP over SSH](../OCPP-over-SSH/README.md) later? Or an Internet-Draft of its own, as DNS over SSH
-    is not specific to charging?
+9. **Padding is recommended, not required** (section 3.4): clients SHOULD pad their queries to a
+   multiple of 128 octets and servers their answers to a multiple of 468, as RFC 8467 recommends for
+   DNS over TLS. One policy for both encrypted transports; a resolver behind OpenSSH that does not
+   pad its answers is not made non-conforming by it. The client of the reference implementation pads
+   its queries.
+10. **DNS Push Notifications** for the HTTPS and SRV records of EVQI (section 6.6) get a white paper
+    of their own in `SecureDNS/`: DNS Stateful Operations and Push work over TLS as over SSH, and
+    serve the endpoint discovery of [EVQI Transport](../EVQITransport/README.md), not SSH alone.
+11. **Standardization: an Internet-Draft of its own.** DNS over SSH is not specific to charging, and
+    the subsystem name `dns` without an `@` is assigned by IANA only after IETF review
+    ([RFC 4250, section 4.6.2](https://datatracker.ietf.org/doc/html/rfc4250#section-4.6.2)). Until
+    then this paper is the specification, under `dns@open.charging.cloud`, as the NTS-KE record
+    [SSH Key Binding](../SecureTimeSync/nts-ke-ssh-key-binding.md) was taken out of
+    [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md) for IANA.
 
 ---
 
