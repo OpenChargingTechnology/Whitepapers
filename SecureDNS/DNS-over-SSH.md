@@ -584,8 +584,8 @@ channel that is already open.
 - **DNS Push Notifications** ([RFC 8765](https://datatracker.ietf.org/doc/html/rfc8765)) on DSO
   would let a Local Controller or CSMS push changes of records to its stations, e.g. of the HTTPS
   and SRV records [EVQI Transport](../EVQITransport/README.md) section 5 discovers its endpoints by.
-  They work over TLS as over SSH, and get a white paper of their own beside this one in
-  `SecureDNS/` (decision 10).
+  They work over TLS as over SSH, and have a white paper of their own beside this one,
+  [DNS Push Notifications for OCPP](DNS-Push.md) (decision 10).
 - **Zone transfers.** A Local Controller could keep the zone of its station network as a secondary
   of a primary at the CPO, over the same stream as zone transfers over TLS
   ([RFC 9103](https://datatracker.ietf.org/doc/html/rfc9103)), authenticated by SSH instead of TLS.
@@ -1035,7 +1035,7 @@ Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and versi
    pad its answers is not made non-conforming by it. The client of the reference implementation pads
    its queries.
 10. **DNS Push Notifications** for the HTTPS and SRV records of EVQI (section 6.6) get a white paper
-    of their own in `SecureDNS/`: DNS Stateful Operations and Push work over TLS as over SSH, and
+    of their own, [DNS Push Notifications for OCPP](DNS-Push.md): DNS Stateful Operations and Push work over TLS as over SSH, and
     serve the endpoint discovery of [EVQI Transport](../EVQITransport/README.md), not SSH alone.
 11. **Standardization: an Internet-Draft of its own.** DNS over SSH is not specific to charging, and
     the subsystem name `dns` without an `@` is assigned by IANA only after IETF review
