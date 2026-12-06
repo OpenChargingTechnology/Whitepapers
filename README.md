@@ -54,6 +54,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 
 - [DNS over SSH](DNS-over-SSH/README.md) (EU RED/CRA)
 - [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
+- [NTP over SSH](SecureTimeSync/NTP-over-SSH.md) (EU RED/CRA)
 - [OCPP over SSH](OCPP-over-SSH/README.md) (EU RED/CRA)
 - [ISO 15118 over SSH](ISO15118-over-SSH/README.md) (EU RED/CRA) *(Concept paper)*
 
@@ -80,6 +81,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 
 - [Secure Time Synchronization for OCPP v1.6 and v2.x](SecureTimeSync/README.md) (EU RED/CRA, EU MID)
 - [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
+- [NTP over SSH](SecureTimeSync/NTP-over-SSH.md) (EU RED/CRA)
 - [NTS-over-OCPP](NTS-over-OCPP/README.md) *(Upcoming)*
 
 
