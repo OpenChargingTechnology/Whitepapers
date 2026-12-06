@@ -1020,6 +1020,7 @@ In modes `NTP`, `NTPTLS` and `NTPSSH` there are no cookies. The version changes 
 - [Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md): the `ACID` and `BASE` *DataConsistencyModel* and the conditional updates used in section 3.2.5.
 - [NTS Key Establishment over SSH](NTS-over-SSH.md) (draft): NTS-KE as an SSH subsystem for managed networks without an X.509 PKI of their own. It keeps the NTS-protected NTP of section 2.2 unchanged and specifies the variables of SSH that the mode `NTSSSH` of the NTP Client Controller (section 3.2.4) needs.
 - [NTP over SSH](NTP-over-SSH.md) (draft): NTP itself in a channel of an SSH connection, the mode `NTPSSH` of section 3.2.4, for stations that cannot reach UDP port 123. It is to SSH what NTP-over-TLS (section 6) is to TLS.
+- [NTS Client Configuration for OCPP](NTSClientConfiguration.md): the configuration reference of the reference implementation's time client - every setting of this paper, of NTS Key Establishment over SSH and of NTP over SSH in the configuration file, the Device Model and the OCPP 1.6 keys side by side, how a time server is authenticated over TLS, over SSH and not at all, and where the implementation differs from this paper.
 - [Advanced Diagnostics for OCPP](../AdvancedDiagnostics/README.md): its diagnostic tool *TestNetworkTimeSecure* is the pair of requests of section 3.2.7, and its diagnostic agents are among those who send them.
 - [Signed OCPP Messages](../SignedMessages/README.md): who may send the requests of section 3.2.7, under the permission `nts:run`.
 

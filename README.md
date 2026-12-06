@@ -83,6 +83,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 - [Secure Time Synchronization for OCPP v1.6 and v2.x](SecureTimeSync/README.md) (EU RED/CRA, EU MID)
 - [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
 - [NTP over SSH](SecureTimeSync/NTP-over-SSH.md) (EU RED/CRA)
+- [NTS Client Configuration for OCPP](SecureTimeSync/NTSClientConfiguration.md): every setting of the time client and how time servers are authenticated over TLS and SSH, or not at all (EU RED/CRA, EU MID)
 - [NTS-over-OCPP](NTS-over-OCPP/README.md) *(Upcoming)*
 
 

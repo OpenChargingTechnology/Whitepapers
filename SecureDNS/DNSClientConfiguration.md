@@ -604,7 +604,8 @@ Built in the reference implementation, with tests: everything above, unless list
   station is connected to anyway; it proposes a further transport, `OCPP`, of a name server.
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pins, root groups, `OnPinMismatch` and
-  trust on first use for time servers.
+  trust on first use for time servers; [NTS Client Configuration for
+  OCPP](../SecureTimeSync/NTSClientConfiguration.md) is this paper's counterpart for the time client.
 - [OCPP over SSH](../OCPP-over-SSH/README.md) and
   [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md): how a CSMS connection is
   authenticated, which is what a name server on a shared connection inherits, and the stricter
