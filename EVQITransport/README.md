@@ -702,8 +702,38 @@ of chapter 12.
   above.
 - On the server, `SshMessageServer`, and `SshServer.Subsystems`, which decides per session - by
   key, certificate and the credential's restrictions - whether a subsystem is served.
+- `SshChannelBinding`, the binding of the channel session (work package B4): it opens every
+  channel in the shape `ShapeOf` gives it, writes the HELLO properties above, and the server keeps
+  further channels on books of their own (section 13.1).
 
-What is missing is in section 13.2 (H-11).
+**Measured** (H-11, Hermod `3fde328d`). The channel multiplexer has no priorities: the channels of
+a connection take turns at its send lock, one packet of at most 32 KiB each. A realtime message on
+the shared connection therefore waits for little at the multiplexer, and for everything the
+connection holds after it: the bulk data in the socket buffers, and every lost segment of it,
+because TCP delivers in order. Over a link emulated in the process (`TcpLinkEmulator`):
+
+- 10 Mbit/s, 25 ms one way, a drop-tail queue of 50 ms at the bottleneck;
+- a congestion window per connection as TCP Reno keeps it;
+- a lost segment retransmitted one round trip later.
+
+Over it, a bulk transfer sent 64 KiB messages as fast as the link took them, and a realtime message
+went every 50 ms. The realtime messages took (median, 90th percentile in brackets):
+
+| Loss | Shared | Own connection |
+|---|---|---|
+| 0 % | 249 ms (279 ms) | 83 ms (118 ms) |
+| 0.5 % | 451 ms (592 ms) | 36 ms (49 ms) |
+| 1 % | 569 ms (757 ms) | 34 ms (44 ms) |
+| 2 % | 822 ms (1129 ms) | 33 ms (41 ms) |
+
+- **Shared:** even without loss, the realtime message waits behind the bulk data in the socket
+  buffers. With loss, those buffers drain more slowly and stall at every lost segment.
+- **Own connection:** it shares only the bottleneck's queue with the bulk transfer. That queue fills
+  when nothing is lost, which is why the 0 % row is its slowest.
+
+A `Realtime` channel therefore belongs on a connection of its own whenever a bulk transfer runs on
+the shared connection of its login (question 29). The model is of what TCP makes of a lossy path,
+not of the packets: a measurement over a real lossy network is still open (section 13.2, H-11).
 
 ---
 
@@ -2376,7 +2406,7 @@ Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSock
 WWCP_OCPP `9b862246`, the station's web page and the OCPP 1.6 charge point as of WWCP_Node
 `109e789` and WWCP_OCPP `28d7054e`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
 `Http3Tunnel` backpressure as of Hermod `fc7e0eb4`. The channel session (work packages B1 to B4) as
-of Hermod `7ee4396e`.
+of Hermod `7ee4396e`; the measurement of H-11 as of Hermod `3fde328d`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2405,7 +2435,7 @@ of Hermod `7ee4396e`.
 | H-8 | Reconnect: close code 1013 not treated specially; no additive (OCPP-conformant) jitter mode |
 | H-9 | DNS: no SRV failover and no fallback on an empty answer; HTTPS RR not used to choose the connection; SvcParams untyped (and wrongly encoded in the JSON path); no Happy Eyeballs, no serve-stale, no ECH |
 | H-10 | No audit log for TLS/WebSocket (only EventSources and the SSH audit); no TPM/PKCS#11 binding |
-| H-11 | SSH binding (section 4.9): how the channel multiplexer orders the sends of several channels on one connection - the only prioritization this binding has - is not measured, and with it the acceptance of B4 (a `Realtime` channel on a connection of its own stays on time during a bulk transfer with packet loss, and one on the shared connection does not). The HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket` and the shape per channel are there since Hermod `a008885e` (section 13.1) |
+| H-11 | SSH binding (section 4.9): the two shapes are measured over a link emulated in the process (Vanaheimr/Hermod#425, section 4.9), not yet over a real lossy network. By default only `Privileged` gets a connection of its own (`SshChannelBindingOptions.DefaultShapeOf`), though the measurement speaks for `Realtime` too, whenever a bulk transfer runs beside it (question 29) |
 
 ### 13.3 WWCP_OCPP / WWCP_Core: available
 
@@ -2532,7 +2562,8 @@ binding. `h2` and `h3` are for test benches.
 
 The SSH binding needs none of this table: OCPP over SSH already runs through WWCP
 (`WWCPSshClient`, `WWCPSshServer`) on Hermod's `IMessageConnection`. What its further channels need
-is there since work package B4 (section 13.1); what is left of H-11 is a measurement.
+is there since work package B4 (section 13.1); what is left of H-11 is a measurement over a
+real network and the default shape.
 
 ---
 
@@ -2570,7 +2601,7 @@ with IANA (tag 44252), COSE in Styx.
 | B1 | `IChannelSession`/`IChannel`, channel classes, `ChannelCloseInfo`, event adapter for WWCP. Done in Hermod (Vanaheimr/Hermod#406, section 13.1); nothing in WWCP uses it yet | M | API review, tests against a fake binding |
 | B2 | HTTP/1.x binding: connection group, session token, lifecycle (control channel fails → session fails). Done (Vanaheimr/Hermod#415, section 13.1) | M | integration tests: channel loss, session replacement, reconnect |
 | B3 | Session policy: reconnect per class (section 8.2), station limits (section 9.2). Done, with the idle timeout and maximum lifetime of section 4.2 (Vanaheimr/Hermod#419, section 13.1) | S | tests for connection count and back-off sequence |
-| B4 | SSH binding (section 4.9): channels as subsystem channels of a shared connection per login, or of a connection of their own; `evqiSession`/`evqiChannel`/`evqiTicket` in the HELLO; registration per channel on the server (H-11, R7). Done (Vanaheimr/Hermod#412, section 13.1) but for the measurement of its acceptance (H-11) | M | B2's integration tests over SSH; a `Realtime` channel on a connection of its own stays on time during a bulk transfer with packet loss, and one on the shared connection does not |
+| B4 | SSH binding (section 4.9): channels as subsystem channels of a shared connection per login, or of a connection of their own; `evqiSession`/`evqiChannel`/`evqiTicket` in the HELLO; registration per channel on the server (H-11, R7). Done (Vanaheimr/Hermod#412, section 13.1); its acceptance is a test over a link emulated in the process (Vanaheimr/Hermod#425, section 4.9) | M | B2's integration tests over SSH; a `Realtime` channel on a connection of its own stays on time during a bulk transfer with packet loss, and one on the shared connection does not |
 
 ### Phase C: HTTP/2 and HTTP/3 bindings
 
@@ -2792,7 +2823,8 @@ version.
     `evqi` holding all three? Hermod builds the proposal (section 13.1).
 29. **Shape by default:** every channel on the shared connection of its login (proposed), with a
     connection of its own only for `Privileged` and where the station asks for one - or `Realtime`
-    always on its own? Hermod builds the proposal (section 13.1).
+    always on its own? Hermod builds the proposal (section 13.1); the measurement of section 4.9
+    speaks for `Realtime` on its own connection whenever a bulk transfer runs beside it.
 30. **Roles over SSH:** where an SSH login or user certificate carries its role (section 6.3) - an
     extension of the SSH certificate, the principals, or the access rules of
     [OCPP over SSH](../OCPP-over-SSH/README.md), section 5.4?
