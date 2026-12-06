@@ -529,6 +529,9 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
 
 ## 13. Relation to other white papers
 
+- [DNS Push in Operation](DNS-Push-Operations.md): the companion that puts this paper to work -
+  roles in a station network, a setting per connection for following a change (decision Q5 here
+  becomes its default), DNSSEC for pushed records, and tests of subscriptions from the CSMS.
 - [Secure Name Resolution for OCPP](README.md): the name servers, their authentication and
   `DNSServerController`, which this paper adds `Push` to.
 - [DNS over SSH](DNS-over-SSH.md): the channel DSO runs in on SSH (section 6.6 there); its decision
