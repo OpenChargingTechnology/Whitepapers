@@ -322,8 +322,9 @@ at every round is written down once, and its end again.
 in a fleet. Over TLS they are less dangerous than over SSH, because questions 1 and 2 of section 4.1
 are still asked: a mismatch tolerated is still a certificate for the right name from a trusted root.
 `onMismatch` is only kept for a server that is held to a pin or learns one: the file refuses it
-otherwise, and over OCPP a value other than `Refuse` for such a server is not kept and reads back
-`Refuse`.
+otherwise, and so does OCPP - a value other than `Refuse` for such a server is `Rejected`, unless
+the same request gives it a pin. Taking its last pin away lets it go back to `Refuse`, as the page
+does.
 
 
 ### 4.5 Trust on first use
@@ -413,10 +414,13 @@ SSH uses ([DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md), se
 | `onMismatch` | `OnPinMismatch` | `ntske.<group>.onPinMismatch` | `Refuse` *(default)*, `Record`, `Accept`; see below. |
 | `connection` | `SSHConnection` | `ntske.<group>.sshConnection` | `dedicated` *(default)* or `shared` (section 5.2). |
 
-- **A server nobody vouches for gives no time.** A server over SSH with neither a host key pin nor
-  a host CA can be stored, but every key exchange with it is refused, and the log names the host
-  key it showed, from where it can be pinned. `Record` and `Accept` need a pin or a CA to be held
-  against.
+- **A server nobody could vouch for is never stored.** A server over SSH on a connection of its
+  own with neither a host key pin nor a host CA is refused by the file, the page and OCPP, as a name
+  server over SSH is ([DNS-over-SSH](../SecureDNS/DNS-over-SSH.md), section 7.2): in OCPP 2.x with
+  `reasonCode` `InvalidSSHHostKeyConfig`. Over OCPP 1.6 a host key or a CA pinned on a server over
+  TLS puts it over SSH, as `ntp.<group>.mode` alone cannot (section 11.3). A server that shows a
+  host key nothing vouches for gives no time, and the log names the host key it showed, from where
+  it can be pinned. `Record` and `Accept` need a pin or a CA to be held against.
 - **The host key is the only check.** There is no name, no chain and no clock to check, so
   `Record` and `Accept` let in **any** server that answers at that address. They are meant for
   test benches and for moving to a new host key that is not pinned yet, not for the field. A host
@@ -693,14 +697,12 @@ be set only where the station has one already, as groups cannot be made over OCP
 
 ```
 ntp.legal.servers           = "ptbtime1.ptb.de, ptbtime2.ptb.de, 203.0.113.123"
-ntp.legal.mode              = "NTS, NTS, NTSSSH"
 ntske.legal.sshHostKeyPins.3 = "SHA256:N09YbIseXi6qHT4L2l3MQ1bXfYFg8SSZmtmYTdOfsUI, SHA256:5xAUFY6gLcuSnCQmJPjuXZdQVcRWcgT72ayb8firQQ4"
 ntp.legal.rootCAs           = "legal"
 ntske.legal.rootPins.1      = "9D2E4F6A…C6D8E, 3C9D71E0…B8C0D2"
 ntske.legal.rootPins.2      = "9D2E4F6A…C6D8E, 3C9D71E0…B8C0D2"
 ntp.legal.authority         = "PTB"
 ntp.local.servers           = "10.10.0.1"
-ntp.local.mode              = "NTSSSH"
 ntske.local.sshConnection   = "Shared"
 ntp.local.minServers        = 1
 ntp.local.minInterval       = 60
@@ -710,7 +712,10 @@ ntp.local.enabled           = true
 (Fingerprints shortened with `…` here; the keys take them in full.) `ntp.legal.rootCAs` is written
 only for the two servers over TLS, which it applies to. `ntp.legal.servers` names three servers
 where there were four, and so removes the fourth; its third entry replaces the host of the third
-server, which keeps its id `legal-3`.
+server, which keeps its id `legal-3`. The host key pins of the third server put it over SSH in the
+mode `NTSSSH`, and `Shared` puts the local server over SSH on the connection to its SSH peer:
+`ntp.<group>.mode` alone puts no server over SSH on a connection of its own, which would be held to
+nothing ([NTS Key Establishment over SSH](NTS-over-SSH.md), section 7.1).
 
 
 ## 12. Recommended profiles
@@ -746,11 +751,8 @@ Built in the reference implementation, with tests: everything above, unless list
   `KnownSince`, are in the node's HTTP API (`judgement`, `rootCA`, `known`) but have no variables of
   `NTPClientController`.
 - **SSHFP records** do not vouch for a host key; only pins and host CAs do.
-- **A server over SSH held to nothing is stored**, and gives no time; a name server over SSH held to
-  nothing is refused when it is written.
 - **Deleting a root CA** for time servers is not checked against the servers that rest on it, and a
   change of the time servers is not checked for reachability.
-- **`OnPinMismatch` without a pin** is refused in the file, but over OCPP accepted and not kept.
 - `ClockCtrlr.TimeOffset`, `TimeZone` and `NextTimeOffsetTransitionDateTime` are not answered.
 
 **Where it differs from the papers**

@@ -75,7 +75,7 @@ The NTP Client Controller of section 3.2.4 of Secure Time Synchronization has th
 - **Versions** means what it means in modes `NTP` and `NTPTLS`: `v4`, `v5`, or `v5, v4` with the offer of section 4.
 - **What does not apply**: `ServerPort`, `NTSKEServerURL`, `NTSKEServerPort`, `RootCAs`, `CertificatePins`, `RootPins`, `NoCertTimeCheckAfterReboot`, `MinRefresh`, `MaxRefresh`, `AEADAlgorithm`, `SignedResponses`, `CertificateFingerprint`, `LastKeyExchange` and `Cookies`.
 - **No fallback**: `Mode` is the protection. A client in mode `NTPSSH` whose channel cannot be opened counts the server as unreachable, and never asks it over UDP instead.
-- **OCPP v1.6+SE**: `ntp.<group>.mode` takes `NTPSSH`, and the keys `ntske.<group>.ssh…` of section 7.1 of NTS Key Establishment over SSH apply to servers of that mode as well.
+- **OCPP v1.6+SE**: `ntp.<group>.mode` takes `NTPSSH`, and the keys `ntske.<group>.ssh…` of section 7.1 of NTS Key Establishment over SSH apply to servers of that mode as well. As there, a host key or a CA pinned on a server puts it over SSH - in `NTPSSH` where it had `NTPTLS` or `NTP` - and `mode` alone puts no server over SSH on a connection of its own; it switches one over SSH from `NTSSSH` to `NTPSSH`.
 
 ## 8. Security considerations
 
