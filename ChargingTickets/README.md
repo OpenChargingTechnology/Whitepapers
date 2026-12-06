@@ -17,7 +17,7 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP d7c7bdf and WWCP_Core 5b36bea6 (pinned in EMSPCLI 5498b04).
+State of the code described: EMSP fa777a0 and WWCP_Core 5b36bea6 (pinned in EMSPCLI 28c1899).
 
 ---
 
@@ -751,7 +751,11 @@ A ticket started on twice - at two stations offline, both before they learned of
 shows at the EMSP as two CDRs of one ticket. The app never does that: the ticket key was copied.
 The EMSP pays both, as the ticket promised, and takes back the account's other tickets. A CSMS
 that sees one ticket's id in the transactions of two of its stations knows it before the CDRs
-do, and may tell the EMSP.
+do, and may tell the EMSP: its charge point operator sends `{"ticketId", "emsp", "uses": [two
+or more]}` - each use with the station, the EVSE, the transaction, its start and the evidence -
+to the EMSP's `POST /api/v1/tickets/doubleUses`, with the OCPI token the EMSP gave it. OCPI has
+no module for it; the reference implementation takes back the same tickets for it as for two
+CDRs, and again for a third use.
 
 ### 10.10 Who carries which risk
 
@@ -951,8 +955,6 @@ M', both halves, the key files and certificate requests - it checks against the 
   roots out with the tickets; not decided.
 - **A signed answer of the station** (§10.7): the station might sign its answer with its key,
   over the SHA-256 of the start request, as the holder's evidence beside the meter's.
-- **A ticket started on twice** (§10.9): the reference implementation does not yet read CDRs
-  of a ticket's id, nor take back an account's tickets when one comes twice.
 - **Required conditions told in the ticket.** Today an app learns what is required from the
   EMSP's API. A CPO cannot tell from a ticket whether its conditions were the driver's choice
   or the EMSP's - and need not.
