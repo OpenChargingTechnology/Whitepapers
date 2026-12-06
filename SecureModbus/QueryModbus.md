@@ -58,13 +58,23 @@ Addresses are as they go on the wire: SunSpec's are absolute, so the marker `Sun
 | `NoIdentity` | Nothing was named and the station has no identity of its own for this: a write to a meter without a write identity, or a read where the store holds no identity with a SunSpec role. |
 | `NotApplicable` | `identity` names a TLS identity where the transport has no TLS client certificate (`ws://`, `ssh://`), or `credentials` asks for what the transport cannot do. |
 | `NotConnected` | Over a WebSocket or SSH the existing connection was asked for, and it is down. |
+| `WriteRoleRequired` | A write was asked while a transaction runs at the EVSE, signed in as someone the station does not know may write (section 1). |
 | `Busy` | Another QueryModbus to the same meter has not been answered yet. |
 
 **What QueryModbus does not change.** A QueryModbus changes nothing of the station's configuration and nothing of how it reads its meter: it judges the meter exactly as the station's own connections do, but learns nothing on trust on first use, writes no host key down to wait for an administrator, records no pin mismatch as evidence, and sends no security event of its own - its response is the report. The station's own reading of the meter goes on; a QueryModbus over the existing connection waits for the read in flight.
 
 **What a write changes.** A write changes the meter. What it may change is the meter's decision, by the SunSpec role it gives the identity or login the station signed in with ([Modbus/TLS](ModbusTLS.md), section 1; [Secure Modbus](README.md), section 4.3): a QueryModbus can do no more than the identities and credentials the station holds, and the station does not filter registers, because it does not know every meter's register map. A station that holds no identity above `GridServiceSunSpec` cannot write a meter's network or protection settings through QueryModbus either.
 
-**The certificate and the role decide, nothing else** (decided by Achim on 2026-12-06). There is no switch of the station that allows or forbids writes: whether a write is carried out is the meter's decision by the role of whoever signed in, as it is for every write of the station itself. A global switch would be too strict, and it would protect less than the role does: a station that may write at all may write what its role allows. For the same reason, **a write is allowed while a transaction runs** at the EVSE: a meter may need one then - to be asked for an intermediate signed meter value, for example - and with the right role it is carried out; with a role that may not write, the meter refuses it with exception 1 as at any other time.
+**The certificate and the role decide, nothing else** (decided by Achim on 2026-12-06). There is no switch of the station that allows or forbids writes: whether a write is carried out is the meter's decision by the role of whoever signed in, as it is for every write of the station itself. A global switch would be too strict, and it would protect less than the role does: a station that may write at all may write what its role allows. For the same reason, **a write is allowed while a transaction runs** at the EVSE: a meter may need one then - to be asked for an intermediate signed meter value, for example - and with the right role it is carried out.
+
+**During a transaction the station checks the role as well** (decided by Achim on 2026-12-06). While a transaction runs at the EVSE, a write is sent only signed in as someone the station knows may write; otherwise it is `Rejected` with `WriteRoleRequired`, and nothing reaches the meter:
+
+| Transport | Sent during a transaction |
+|---|---|
+| Modbus/TLS | with a certificate whose SunSpec role may write: `GridServiceSunSpec` or higher - the write identity, or one named by `identity`. Not with a certificate with `ReadOnlySunSpec`, without a role, or with `credentials` `Ephemeral` or `None`. |
+| WebSocket, SSH | with the configured credentials of the meter's connection only: the role is the login's group at the meter, which the station cannot see, and the connection is the one the operator set up for the station's own writes. Not with `identity`, `Ephemeral` or `None`. |
+
+A transaction is the wrong time to test whether a meter refuses what it has to refuse: a test write that the meter does let through would change the meter of a running, signed session. Outside a transaction the station does not check the role, so that exactly such tests can be made (Q4).
 
 **Who asked.** A charging station SHALL write every QueryModbus into its log, with the CSMS that asked, the identity or credentials it signed in with, and what came back - a write as a change of the meter. It MAY require the request to be signed by an entity with diagnostic rights, as for the *Diagnostic Control* requests of [Advanced Diagnostics](../AdvancedDiagnostics/README.md#diagnostic-control); a station that does SHOULD require it for writes at least.
 
@@ -311,7 +321,7 @@ Decided by Achim on 2026-12-06:
 |---|---|---|
 | Q1 | Name of the request: `QueryModbus`, after `QueryDNS` and the *query* of the Modbus serial-line specification, or `SendModbusRequest`? | `QueryModbus`. |
 | Q2 | A switch of the station that allows reads only, or reads and writes? | **No switch.** The certificate and the role decide (section 1): a global switch for writes would be too strict. |
-| Q3 | Writes while a transaction runs at the EVSE? | **Allowed**, with the right role: a meter may have to be written during a transaction, e.g. to be asked for an intermediate signed meter value. A role that may not write is refused by the meter, as at any other time. |
+| Q3 | Writes while a transaction runs at the EVSE? | **Allowed**, with the right role: a meter may have to be written during a transaction, e.g. to be asked for an intermediate signed meter value. The station checks the role as well: over Modbus/TLS a certificate with a role that may write, over a WebSocket or SSH the configured credentials only; anything else is `Rejected` with `WriteRoleRequired` (section 1). |
 | Q4 | Must `identity` carry a SunSpec role, be valid now? | No: showing a certificate without a role or out of its validity is what such a test is for; only a switched-off identity is refused. |
 | Q5 | Other functions: coils (1, 2, 5, 15), *Read Device Identification* (43/14)? | Not yet: SunSpec needs registers only; added when a device needs them. |
 | Q6 | Another login over a WebSocket or SSH, with its secret in the request, to test another role? | No: secrets of other logins do not go over OCPP for a test; a CSMS that wants another role changes `Login` and `Password` of the meter's connection (G8) and asks again. |
