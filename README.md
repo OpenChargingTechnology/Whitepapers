@@ -99,6 +99,11 @@ A more expressive alternative is *Concise Binary Object Representation (CBOR)*, 
 - [Metrological CBOR (CBOR Tag 44252)](MetrologicalCBOR/README.md) (EU MID)
 
 
+### 1.6 Secure Energy Meter Communication (Modbus/TLS)
+
+- [Modbus/TLS Client Configuration for Charging Stations and Local Controllers](ModbusTLS/README.md): the TLS client identities with SunSpec roles a station shows its meters, which one reads and which one writes, and how a meter is authenticated by root CAs, root groups, pins and trust on first use, over Modbus/TLS, WebSocket or SSH; what OCPP can configure today and what is still missing (EU RED/CRA, EU MID) *(Draft)*
+
+
 
 ### 2. EVQI End-to-End Security
 
