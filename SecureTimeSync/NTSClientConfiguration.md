@@ -158,6 +158,7 @@ A time server is one entry of a group's `servers`, one instance of `NTPClientCon
 | `ntpPort` | `ServerPort` | `ntp.<group>.ports` | 123; 443 in `NTPTLS` | The NTP port. Refused in `NTPSSH`. |
 | `delayAsymmetryMs` | `DelayAsymmetry` | `ntp.<group>.delayAsym` | 0 | A correction added to every offset, in milliseconds, at most 1000 either way. |
 | `delayVarAsymmetry` | `DelayVarAsymmetry` | `ntp.<group>.delayVarAsym` | 0 | Where a held-up measurement was held up, -0.5 to +0.5. |
+| `noCertTimeCheckAfterReboot` | `NoCertTimeCheckAfterReboot` | `ntp.reboot.noCertTimeCheck` (every server's, of every group: `true` where every server over TLS has it) | `false` | The validity of the server's certificate waits for the legal time to find a time since the start, and is asked at the time found from then on (section 4.8). In `NTS` and `NTPTLS` alone; refused in the other modes. |
 
 Settings of NTS alone, in the modes `NTS` and `NTSSSH`:
 
@@ -174,7 +175,8 @@ Settings of NTS alone, in the modes `NTS` and `NTSSSH`:
 its mode and SSH settings, versions, AEAD algorithm, refresh, corrections, other key exchange
 server, and what it is held to - is kept by its host name. Two entries for one host in two groups
 share their key exchange, cookies and certificate judgements, and the first entry that says
-something decides; signed responses are asked for where any entry asks.
+something decides; signed responses are asked for where any entry asks, and the validity of a
+certificate waits for a time found where any entry says `noCertTimeCheckAfterReboot`.
 
 
 ### 3.2 Modes
@@ -401,10 +403,30 @@ pins are the stronger protection.
 
 A certificate is only valid between its *notBefore* and its *notAfter*, and a node whose clock is
 far off after a start without a real-time clock can refuse every certificate - the very ones it
-needs to learn the time. `NoCertTimeCheckAfterReboot` of Secure Time Synchronization, which would
-skip that check for the first request after a reboot, is **not implemented** (section 13). A node
-without a real-time clock is therefore better served by a time server over SSH held to host key
-pins, which needs no clock at all (section 6).
+needs to learn the time. A server over TLS whose entry says `noCertTimeCheckAfterReboot`
+(`NoCertTimeCheckAfterReboot` of Secure Time Synchronization, section 3.2.4) is believed without
+that check until the legal time has found a time since the node started:
+
+- **Only the validity goes unasked.** The name, the chain and its root, the pins and revocation
+  are asked as always; a root of the node's store anchors whatever its own validity. The
+  judgement says that the validity was not asked.
+- **The round asks it.** What such a server's time comes to is judged again, without a
+  connection, at the time its round found. A server whose certificate is not valid then does not
+  count in the round, which the metrological log says - and a round left without its quorum by it
+  has no time, and the validity stays unasked for the next one.
+- **Then the time found.** Once the legal time has found a time, the validity is asked at that
+  time - the machine's clock and the offset the legal time found last - and never again not at
+  all, whatever the servers are changed to. The node never sets its clock (section 1), so a clock
+  that was wrong at the start is as wrong afterwards, and the time found is what a certificate has
+  to be valid at. The key exchanges made without the check are made again at the next round.
+- **A start of the node is a reboot.** Its clock is as unconfirmed after a start of the node alone
+  as after one of the machine.
+- **No legal time, no exception.** Without a legal time switched on there is no time to find, and
+  the machine's clock decides.
+
+Over SSH and without TLS there is no certificate, and the entry is refused there. A time server
+over SSH held to host key pins needs no clock at all, and remains the better choice for a node
+without a real-time clock (section 6).
 
 
 ## 5. Time servers over SSH
@@ -760,14 +782,18 @@ Built in the reference implementation, with tests: everything above, unless list
 
 **Not implemented**
 
-- **`NoCertTimeCheckAfterReboot`** and the OCPP 1.6 keys `ntp.reboot.allowJumps` and
-  `ntp.reboot.noCertTimeCheck`: the variable is declared but not answered, the keys are not
-  supported (section 4.8).
+- **`ntp.reboot.allowJumps`** of OCPP 1.6: the node never steps its clock, so there is no jump to
+  allow, and the key is not supported.
 - **SSHFP records** do not vouch for a host key; only pins and host CAs do.
 - **A change of the time servers** is not checked for reachability.
 - `ClockCtrlr.TimeOffset`, `TimeZone` and `NextTimeOffsetTransitionDateTime` are not answered.
 
 **Where it differs from the papers**
+
+- Secure Time Synchronization, section 3.2.4, skips the validity checks for the first request per
+  server after a reboot. The reference implementation skips them until the legal time has found a
+  time, asks them at the time found from then on, and holds a server whose certificate is not
+  valid at the time found out of its round (section 4.8).
 
 - Secure Time Synchronization, section 3.2.4, speaks of fingerprints of the whole certificate. The
   reference implementation takes key pins (`spki:`, `sha256//`) beside them, for time servers as
