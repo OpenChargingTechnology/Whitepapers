@@ -579,25 +579,66 @@ set is ([Secure Name Resolution](README.md), section 2.4).
 
 ### 10.2 What is built
 
-Nothing yet.
+Built on 2026-12-06 and committed, not yet pushed.
+
+- **Hermod**:
+  - A name server asked through a delegate, a batch of queries at a time. That is the transport
+    `OCPP` of the DNS client.
+  - Stale answers kept by the cache and served while no name server answers. They are dropped
+    whenever the name servers are given anew.
+  - `DNSBatchResponder.FailAll`, which answers every query of a batch with one error without
+    asking anyone.
+- **WWCP_OCPP**:
+  - `ResolveDNSRequest` and `ResolveDNSResponse` for OCPP 2.1. The same object travels as the data
+    of a `DataTransfer` of vendor `cloud.charging.open.dns` for 2.0.1 and 1.6. Both work in JSON and
+    in CBOR.
+  - `DNSServerController` has `Transport` `OCPP`, `OCPPStatus` and `OCPPTimeout`.
+    `DNSClientController` has `ServeStale`. In 1.6, a name server over OCPP names its connection
+    or `CentralSystem`.
+  - Sending: a node asks with `ResolveDNS` over 2.1. Where the other side does not know that
+    message, it falls back to `DataTransfer` and remembers this per connection until the
+    connection is made again. Over 1.6 it asks with `DataTransfer`.
+  - Answering: a `ResolveDNS` and a `DataTransfer` of that vendor are answered through the node's
+    resolver, before the application's own `DataTransfer` handlers. A refusal is a
+    `SecurityError`.
+  - Neither kind of DNS message appears in the OCPP message log.
+- **WWCP_Node**, the client side:
+  - `transport` `OCPP` in `dns.servers`, asked in batches.
+  - Never asked while the connection is on probation.
+  - Not asked with `EncryptedOnly` over `ws://`.
+  - `dns.serveStaleSeconds`, a day by default.
+- **WWCP_Node**, the server side:
+  - `dns.ocppResolver`: off by default, with a zone of its own.
+  - Forwarding with `via`:
+    - at most four hops;
+    - a node's own identity in `via` is answered `SERVFAIL`;
+    - never forwarded back over the connection the query came in on;
+    - each hop waits a second less.
+  - A `ResolveDNS` over a connection the node dialled itself is refused.
+  - Limits: names, types, rate and burst beside the action `ResolveDNS` in the rights profiles. The
+    limits of a login's profile and of its group's profile both apply, the strictest of each. A
+    name or type outside them is `REFUSED`/`Prohibited`; more than the rate is
+    `REFUSED`/`Blocked`.
+  - Refused queries are logged with the identity and the name.
+  - The DNS page edits a name server over an OCPP connection. The logins page shows and keeps what
+    a rights profile may ask.
+- **Tests**:
+  - The node's resolver: off, zone, `via`, `Prohibited`, `Blocked`, stale answers.
+  - `ResolveDNS` and `DataTransfer` answered and refused over 2.1 and 1.6.
+  - No DNS in the message log.
 
 ### 10.3 Work plan
 
-1. **Hermod**: a transport `OCPP` of the DNS client that hands a batch of queries to a delegate and
-   gets their answers back, and a forwarding, caching `IDNSRequestHandler` that asks upstream
-   through a `DNSClient` - the one [DNS over SSH](DNS-over-SSH.md) section 10.3 also needs for a
-   Local Controller.
-2. **WWCP_OCPP**: `ResolveDNSRequest` and `ResolveDNSResponse` for OCPP 2.1, as `DataTransfer` for
-   2.0.1 and 1.6, in JSON and CBOR; `DNSServerController` with the transport `OCPP`, its variables
-   and the rules of section 7.2; the key `dns.transports` with `OCPP`.
-3. **WWCP_Node**: the client side (`transport` `OCPP` in `dns.servers`, batching, stale answers)
-   and the server side (`ocppResolver`: switch, zone, logging, forwarding with `via`); names,
-   types and limits beside the action `ResolveDNS` in the rights profiles of the logins, shown on
-   the logins page and in the HTTP API as the profiles are.
-4. **Station, Local Controller, CSMS**: the Connections page shows a name server over OCPP, the
-   Local Controller answers its stations, the CSMS answers Local Controllers and stations.
-5. **Tests**: the criteria of chapter 11, station against Local Controller against CSMS, over
-   `wss://` and over `ssh://`, and test vectors checked against a DNS library (section 3.5).
+What is left:
+
+1. **Station, Local Controller, CSMS**:
+   - the Local Controller answers its stations, and the CSMS answers Local Controllers and stations
+     (`OCPPConnecting.ServeResolveDNS` where their nodes are made);
+   - on an `ssh://` connection, DNS over SSH is preferred to DNS over OCPP (decision Q9).
+2. **Tests**:
+   - the criteria of chapter 11, end to end, station against Local Controller against CSMS, over
+     `wss://` and over `ssh://`;
+   - test vectors checked against a DNS library (section 3.5).
 
 
 ## 11. Test criteria
@@ -652,7 +693,8 @@ per request instead of 8) and the variable of Q11.
   control; preferred where the OCPP connection is `ssh://`. Its section 4.3 on identities, and its
   missing forwarding resolver (section 10.3), are shared with this paper.
 - [DNS Client Configuration for OCPP](DNSClientConfiguration.md): every setting of the DNS client
-  as built; a name server over OCPP will be one more transport there.
+  as built; a name server over OCPP (`transport` `OCPP`, section 10.2) is one more transport,
+  not yet described there.
 - [QueryDNS](QueryDNS.md): lets a CSMS see how
   a station resolves a name; `ResolveDNS` lets a station resolve through its CSMS.
 - [OCPP over SSH](../OCPP-over-SSH/README.md) and [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md):
