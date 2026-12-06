@@ -65,7 +65,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 - [SFTP for Logfile Uploads and Firmware Downloads](SFTP-FileTransfers/README.md) (EU RED/CRA)
 
 - [SSH Keying Material Exporter](SSHKeyExporter/README.md), compared with the TLS v1.3 exporter
-- SSH Channel Binding *(WIP)*
+- SSH Channel Binding: [section 2.12 of the SSH Keying Material Exporter](SSHKeyExporter/README.md#212-channel-binding), and as built for NTS Key Establishment over SSH: the NTS-KE record [SSH Key Binding](SecureTimeSync/nts-ke-ssh-key-binding.md), which derives the NTS keys from the SSH exporter (EU RED/CRA)
 
 
 ### 1.3 Secure Domain Name Service (DNS)
