@@ -363,15 +363,18 @@ was refused is not remembered.
 
 | OCPP 2.x (`NTPClientController[id].`, read only) | Meaning |
 |---|---|
+| `CertificateStatus` | The verdict of the last handshake over TLS: `Accepted`, `Recorded`, `Tolerated`, `PinMismatch`, `Untrusted`, `WrongName` or `NoCertificate`; empty over SSH. |
 | `CertificateFingerprint` | The fingerprint of the certificate shown at the last key exchange or handshake. |
+| `RootFingerprint` | The fingerprint of the root CA its chain ended at; empty over SSH. |
+| `KnownSince` | Since when the server is believed with what it shows now: its certificate, or over SSH on a connection of its own its host key. |
 | `Problem` | `true` while the last key exchange or handshake was refused. Meant to be monitored. |
 | `LastKeyExchange`, `Cookies` | When the last key exchange succeeded, and the cookies left (`NTS` only). |
 | `NegotiatedVersion` | The version of NTP the server was last spoken with. |
 
 A CSMS that wants to pin a server it has not pinned yet can read `CertificateFingerprint` and
-write it back as a certificate pin, or better, pin the root (section 4.3). The node's HTTP API says
-more than the Device Model does: per server the verdict of the last handshake, the root its chain
-ended at, what it was last believed with and since when (section 13).
+write it back as a certificate pin, or better, read `RootFingerprint` and pin the root (section
+4.3). These are the status variables of `DNSServerController` for name servers, read the same way.
+OCPP 1.6 has none of them but `ntp.<group>.negotiatedVersion`.
 
 
 ### 4.7 Revocation
@@ -746,10 +749,6 @@ Built in the reference implementation, with tests: everything above, unless list
 - **`NoCertTimeCheckAfterReboot`** and the OCPP 1.6 keys `ntp.reboot.allowJumps` and
   `ntp.reboot.noCertTimeCheck`: the variable is declared but not answered, the keys are not
   supported (section 4.8).
-- **Status in the Device Model.** The verdict of the last handshake, the root fingerprint and
-  `KnownSince`, which `DNSServerController` has as `CertificateStatus`, `RootFingerprint` and
-  `KnownSince`, are in the node's HTTP API (`judgement`, `rootCA`, `known`) but have no variables of
-  `NTPClientController`.
 - **SSHFP records** do not vouch for a host key; only pins and host CAs do.
 - **Deleting a root CA** for time servers is not checked against the servers that rest on it, and a
   change of the time servers is not checked for reachability.
