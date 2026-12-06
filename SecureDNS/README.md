@@ -47,10 +47,14 @@ This paper therefore treats the name servers of a charging station like any othe
 | `HTTPS`   | [RFC 8484](https://datatracker.ietf.org/doc/html/rfc8484) | 443 | yes | DNS-over-HTTPS (DoH) using `POST` and `application/dns-message`. Useful where only port 443 is reachable. |
 | `HTTPS_GET` | [RFC 8484 §4.1](https://datatracker.ietf.org/doc/html/rfc8484#section-4.1) | 443 | yes | DoH using `GET` with a base64url encoded query. |
 | `HTTPS_JSON` | *(proprietary)* | 443 | yes | The JSON APIs of some public resolvers (`application/dns-json`). Not standardized, should only be used for diagnostics. |
+| `SSH`     | [DNS over SSH](DNS-over-SSH.md) | 22 | yes | The stream of DNS over TCP in the SSH subsystem `dns@open.charging.cloud`. The server is authenticated by a pinned host key or an SSH host CA instead of an X.509 certificate: no CA, no correct clock, and no IP address in a certificate needed. On a connection of its own, or as a channel of the connection the station already keeps to an SSH peer, e.g. its Local Controller. Built in the reference implementation. |
+| `OCPP`    | [DNS over OCPP](DNS-over-OCPP.md) *(draft)* | - | as the OCPP connection | DNS messages inside the OCPP message `ResolveDNS`, to the Local Controller or CSMS the station is connected to anyway. For stations whose only way out is their OCPP connection. Not built yet. |
 
 DNS-over-QUIC ([RFC 9250](https://datatracker.ietf.org/doc/html/rfc9250)) is out of scope of this version of the paper. `HTTPS_JSON` should not be offered via OCPP. The reference implementation also knows unencrypted `HTTP` variants of DoH, which exist for tests, and `HTTPS_Binary`, a second name for `HTTPS`; neither should be offered via OCPP either.
 
 Encrypted connections are kept open between queries ([RFC 7858 §3.4](https://datatracker.ietf.org/doc/html/rfc7858#section-3.4), [RFC 7828](https://datatracker.ietf.org/doc/html/rfc7828)), so the TLS handshake — and the certificate validation described below — happens once per connection, not once per query.
+
+The rest of this chapter is about the transports over TLS. How a name server over `SSH` is authenticated is section 4 of [DNS over SSH](DNS-over-SSH.md); a name server over `OCPP` is believed as far as the OCPP connection it travels on ([DNS over OCPP](DNS-over-OCPP.md), section 4). [DNS Client Configuration](DNSClientConfiguration.md) compares TLS and SSH side by side (its section 6).
 
 
 ### 2.2 Usage Profile
@@ -184,8 +188,8 @@ The *Instance* of the component `DNSServerController` is the id of one name serv
 | Variable Name      | req/opt  | Mutability | Data Type  | Default Value | Values List / Limits | Description | Reference Implementation |
 |--------------------|----------|------------|------------|---------------|----------------------|-------------|--------------------------|
 | Address            | required | rw         | string     | -             | ≤ 253 characters     | The IP address (IPv4 or IPv6) or the domain name of the name server. It cannot be empty: a server is removed through `DNSClientController.Servers`. IP addresses are recommended (section 2.5). | `dns.servers[n].address` |
-| Port               | optional | rw         | integer    | *(by transport)* | 1 … 65535         | The port of the name server. When not set: 53 for `UDP`/`TCP`, 853 for `TLS`, 443 for `HTTPS*`. | `dns.servers[n].port` |
-| Transport          | optional | rw         | OptionList | `UDP`         | `UDP`, `TCP`, `TLS`, `HTTPS`, `HTTPS_GET` | The transport, see section 2.1. The `valuesList` shall list only what the charging station supports. | `dns.servers[n].transport` |
+| Port               | optional | rw         | integer    | *(by transport)* | 1 … 65535         | The port of the name server. When not set: 53 for `UDP`/`TCP`, 853 for `TLS`, 443 for `HTTPS*`, 22 for `SSH`. | `dns.servers[n].port` |
+| Transport          | optional | rw         | OptionList | `UDP`         | `UDP`, `TCP`, `TLS`, `HTTPS`, `HTTPS_GET`, `SSH` | The transport, see section 2.1. `SSH` and its variables are added by [DNS over SSH](DNS-over-SSH.md) (its section 7.1), `OCPP` is proposed by [DNS over OCPP](DNS-over-OCPP.md) (its section 7.1). The `valuesList` shall list only what the charging station supports. | `dns.servers[n].transport` |
 | QueryTimeout       | optional | rw         | decimal    | *(DNSClientController.QueryTimeout)* | 0.1 … 120 (s) | How long a query to this server may take. Unit: `s`. | `dns.servers[n].queryTimeoutSeconds` |
 | CertificatePins    | optional | rw         | string     | ""            | comma separated, ≤ 16 | SHA-256 fingerprints (64 hexadecimal digits, with or without colons) of the certificates this server may show. Only allowed for `TLS` and `HTTPS*`. | `certificateFingerprint(s)` |
 | RootPins           | optional | rw         | string     | ""            | comma separated, ≤ 16 | SHA-256 fingerprints of the root CA certificates this server's chain may end at. Only allowed for `TLS` and `HTTPS*`. | `rootFingerprint(s)` |
