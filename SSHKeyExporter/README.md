@@ -1,7 +1,7 @@
 # SSH Keying Material Exporter
 
 **Version 0.2, Draft**, 2026-11-27
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementation: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (`SshExporter`) · first user: [NTS Key Establishment over SSH](../NTS-over-SSH/README.md)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementation: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (`SshExporter`) · first user: [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md)
 
 The Transport Layer Security (TLS) protocol has had a ***Keying Material Exporter*** since [RFC 5705](https://datatracker.ietf.org/doc/rfc5705) in March 2010. An application layer protocol that runs inside a TLS connection can ask it for keys that only the two ends of this one connection know. SSH has never had one. This white paper defines one, **`ssh-exporter@open.charging.cloud`**, independently of any protocol that uses it. It also compares the exporter with that of TLS v1.3, and the encrypted connections of TLS and SSH with each other, because the design follows from where the two differ.
 
@@ -13,7 +13,7 @@ It answers five questions:
 4. What does a protocol designer have to decide when moving a protocol that uses the TLS exporter to SSH?
 5. What does it take to add the exporter to the open source SSH implementations, and where would it meet blockers?
 
-The exporter was first specified as option A of the white paper [NTS Key Establishment over SSH](../NTS-over-SSH/README.md) (section 4.3), and as method `0x0001` of its [SSH Key Binding record](../NTS-over-SSH/nts-ke-ssh-key-binding.md) (section 5.2). Section 4.5 of that white paper asks for it to be specified on its own, because other protocols over SSH can use it as well. This document does so. The construction, the label in the hash and the test vectors are unchanged, so an implementation of either document is one of the other.
+The exporter was first specified as option A of the white paper [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md) (section 4.3), and as method `0x0001` of its [SSH Key Binding record](../SecureTimeSync/nts-ke-ssh-key-binding.md) (section 5.2). Section 4.5 of that white paper asks for it to be specified on its own, because other protocols over SSH can use it as well. This document does so. The construction, the label in the hash and the test vectors are unchanged, so an implementation of either document is one of the other.
 
 
 ## 1. Terms and Notation
@@ -296,7 +296,7 @@ HKDF-Extract and HKDF-Expand use HMAC with `HASH`. `L` is at most 255 times the 
 
 An SSH implementation that supports the exporter offers `SSH-Exporter(nonce, label, context, L)` to whatever runs in the connection: to the handlers of subsystems and channels on a server, and to the user of a client connection. It **SHOULD NOT** hand out `exporter_secret` itself. Where a server hands a channel to another process, for instance a subsystem run behind a privilege separation boundary, it **MAY** hand that process `exporter_secret`, over a channel that is as confidential as the process boundary.
 
-An SSH server that does not give its subsystems the exporter, such as OpenSSH today, cannot use it. A protocol that also has to work behind such a server needs another source of keys, as method `0x0002` (*Transported Secret*) of the [SSH Key Binding record](../NTS-over-SSH/nts-ke-ssh-key-binding.md) provides for NTS-KE.
+An SSH server that does not give its subsystems the exporter, such as OpenSSH today, cannot use it. A protocol that also has to work behind such a server needs another source of keys, as method `0x0002` (*Transported Secret*) of the [SSH Key Binding record](../SecureTimeSync/nts-ke-ssh-key-binding.md) provides for NTS-KE.
 
 
 ## 5. The Two Exporters Compared
@@ -396,7 +396,7 @@ A protocol that uses the TLS exporter and is to run over SSH as well has to deci
 
 | Protocol | How it uses the exporter |
 |---|---|
-| [NTS Key Establishment over SSH](../NTS-over-SSH/README.md) | Method `0x0001` of the [SSH Key Binding record](../NTS-over-SSH/nts-ke-ssh-key-binding.md). The NTS-KE server chooses a 32-octet nonce for every exchange and sends it in its response. Both ends export the two NTP keys with the label and contexts of RFC 8915. |
+| [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md) | Method `0x0001` of the [SSH Key Binding record](../SecureTimeSync/nts-ke-ssh-key-binding.md). The NTS-KE server chooses a 32-octet nonce for every exchange and sends it in its response. Both ends export the two NTP keys with the label and contexts of RFC 8915. |
 | [SSH Authentication Extensions for OCPP](../SSHAuthExtensions/README.md) | Since version 0.2, `totp@open.charging.cloud` binds its one-time password with exporter material, as over TLS v1.3 ([One-time password, bound](../SSHAuthExtensions/README.md#one-time-password-bound-totpopenchargingcloud)). The nonce is the `session_id`, as section 4.3 allows where a protocol has no place to send one, and user authentication has none. Version 0.1 bound the token to the `session_id` itself. |
 | SSH channel binding *(WIP)* | A candidate: an exporter with a fixed nonce and an empty context would give SSH what `tls-exporter` gives TLS: a channel binding that is unique and taken from secret exporter output, while the binding itself, as in RFC 9266, is not treated as a secret. |
 
@@ -456,7 +456,7 @@ Two pitfalls concern adapters that take `K` from a library without changing it:
 - **Russh** hands its client callback `kex_done` the shared secret. For `mlkem768x25519-sha256`, however, the callback gets only the X25519 part. An exporter built on it would interoperate with no other implementation, and would lose its post-quantum protection without anyone noticing.
 - **`K` left in memory.** Taking `K` through the internals of Paramiko, AsyncSSH or SSH.NET works only because these libraries do not wipe it. That is a weakness of its own, and a release that starts wiping `K` breaks the adapter.
 
-Libraries also hand out `K` in different forms: fully encoded (Go, AsyncSSH, JSch), without its length (MINA SSHD, SSH.NET), as an integer (Paramiko), or raw (Russh, wolfSSH). An adapter normalises it to the encoding of section 4.1. The vectors of section A.3.1 of the [SSH Key Binding record](../NTS-over-SSH/nts-ke-ssh-key-binding.md#a31-from-the-key-exchange), whose `mpint` needs a leading zero octet, catch one that does not.
+Libraries also hand out `K` in different forms: fully encoded (Go, AsyncSSH, JSch), without its length (MINA SSHD, SSH.NET), as an integer (Paramiko), or raw (Russh, wolfSSH). An adapter normalises it to the encoding of section 4.1. The vectors of section A.3.1 of the [SSH Key Binding record](../SecureTimeSync/nts-ke-ssh-key-binding.md#a31-from-the-key-exchange), whose `mpint` needs a leading zero octet, catch one that does not.
 
 
 ### 10.4 Effort per Implementation
@@ -514,12 +514,12 @@ The lever is the specification. An Internet-Draft of this exporter for the IETF 
 - [RFC 9266](https://datatracker.ietf.org/doc/html/rfc9266): Channel Bindings for TLS v1.3.
 - [draft-williams-sshv2-channel-bindings-00](https://datatracker.ietf.org/doc/html/draft-williams-sshv2-channel-bindings-00): SSHv2 Channel Bindings (expired).
 - Bäumer, Brinkmann, Schwenk: *Terrapin Attack: Breaking SSH Channel Integrity By Sequence Number Manipulation*, 2023, <https://terrapin-attack.com/>.
-- [NTS Key Establishment over SSH](../NTS-over-SSH/README.md) and its [SSH Key Binding record](../NTS-over-SSH/nts-ke-ssh-key-binding.md).
+- [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md) and its [SSH Key Binding record](../SecureTimeSync/nts-ke-ssh-key-binding.md).
 
 
 ## Appendix A. Test Vectors
 
-All values are hexadecimal. The vectors of section A.3.1 of the [SSH Key Binding record](../NTS-over-SSH/nts-ke-ssh-key-binding.md#a31-from-the-key-exchange) are vectors of this exporter as well, with the label `EXPORTER-network-time-security`. Their first and last key exchanges are used again here, with a label for experiments and an empty context.
+All values are hexadecimal. The vectors of section A.3.1 of the [SSH Key Binding record](../SecureTimeSync/nts-ke-ssh-key-binding.md#a31-from-the-key-exchange) are vectors of this exporter as well, with the label `EXPORTER-network-time-security`. Their first and last key exchanges are used again here, with a label for experiments and an empty context.
 
 ### A.1 The Secret Label
 

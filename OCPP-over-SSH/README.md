@@ -95,7 +95,7 @@ In a private network all three columns of the last three rows are a problem:
   `restrict` and `ForceCommand` do. A station's key opens OCPP and nothing else.
 - **One listener.** A Local Controller or CSMS already runs an SSH server for its command line and
   for SFTP. OCPP becomes one more subsystem on it, and so does the NTS key exchange of
-  [NTS-over-SSH](../NTS-over-SSH/README.md) (its section 8.3; chapter 7 here).
+  [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md) (its section 8.3; chapter 7 here).
 - **Tooling.** `ssh-keygen`, `known_hosts`, `authorized_keys` and SSH certificates are part of every
   operator's toolbox; nothing in this paper needs tools of its own to provision.
 - **The identity is not on the wire.** The login name and the key are exchanged inside the
@@ -588,7 +588,7 @@ A node of the reference implementation runs one SSH server, and serves on it wha
 | `sftp` | accounts | every node |
 | `ocpp@open.charging.cloud` | stations; on a station: commissioning accounts (chapter 8) | Local Controller, CSMS, station |
 | `wwcp@open.charging.cloud` | neighbouring WWCP networking nodes | WWCP_Core has it; no node serves it yet |
-| `ntske/1@open.charging.cloud` | stations and nodes that use its time server | nodes with an NTS server ([NTS-over-SSH](../NTS-over-SSH/README.md), section 8.3): WWCP_Node serves it of an NTS server it is handed. The Local Controller and the CSMS give it to the stations of a login group that says so (section 5.2), but host no NTS server of their own yet |
+| `ntske/1@open.charging.cloud` | stations and nodes that use its time server | nodes with an NTS server ([NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md), section 8.3): WWCP_Node serves it of an NTS server it is handed. The Local Controller and the CSMS give it to the stations of a login group that says so (section 5.2), but host no NTS server of their own yet |
 | `dns@open.charging.cloud` | stations that have their names over it | no node serves it yet ([DNS-over-SSH](../DNS-over-SSH/README.md)); the Local Controller and the CSMS give it to the stations of a login group that says so (section 5.2) |
 
 ### 7.2 One connection to an SSH peer, and its channels
@@ -609,7 +609,7 @@ ended it is a new channel of the same connection; where the host is to be believ
 a probation ran out, the station closes the SSH connection itself.
 
 - **OCPP.** `ocpp@`, as this paper describes it.
-- **NTS-KE.** [NTS-over-SSH](../NTS-over-SSH/README.md) lets a station open `ntske/1@` as a
+- **NTS-KE.** [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md) lets a station open `ntske/1@` as a
   channel of the same connection (`SSHConnection` `Shared`), so that it needs no key, pin or account
   of its own for time. Built: the node owns the connection, the key exchange has it made where
   nothing else did, and closes its own channel only (that paper's section 7).
@@ -662,7 +662,7 @@ Rules for `SetVariablesRequest`:
   stores them as one step. A peer that another request, or the station's own configuration
   interface, added or changed in between is neither lost nor written over.
 - **A time or name server refers to a peer by its address**, with `SSHConnection` `Shared`
-  ([NTS over SSH](../NTS-over-SSH/README.md), section 7; [DNS over SSH](../DNS-over-SSH/README.md),
+  ([NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 7; [DNS over SSH](../DNS-over-SSH/README.md),
   section 7.1). Where the address is no peer, that server cannot be reached.
 - **Who may write the peers** is the station's signature policy to say, as for every other
   component ([Signed Messages](../SignedMessages/README.md)): `SSHPeerController` belongs to the
@@ -785,7 +785,7 @@ And without an instance:
 The station makes a key pair itself, at the first need of its purpose or the first read of its
 `ClientPublicKey`, whichever comes first, and keeps it. The private key never leaves it.
 
-`NTPClientController.SSHClientPublicKey` of [NTS-over-SSH](../NTS-over-SSH/README.md) section 7
+`NTPClientController.SSHClientPublicKey` of [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md) section 7
 reads the same key as `ClientPublicKey[NTS]`, or the key of the shared connection where the NTS
 client is a channel of the station's connection to an SSH peer (`SSHConnection` `Shared`).
 
@@ -1046,7 +1046,7 @@ A pending key that is never confirmed stays pending and unused; the next `SignSS
   set, with a higher `HostKeyPinsVersion` than the one the station holds.
 - **A mismatch** is a host key that neither a pin nor a CA vouches for. `OnPinMismatch` says what
   follows (decision 15), with the values of [Secure Time Synchronization](../SecureTimeSync/README.md)
-  and [NTS-over-SSH](../NTS-over-SSH/README.md):
+  and [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md):
 
   | `OnPinMismatch` | The connection | Reported |
   |---|---|---|
@@ -1112,7 +1112,7 @@ The profile of this paper:
   server refuses a client that does not signal it (decision 10). OpenSSH signals it since 9.6.
   In the reference implementation the station requires it, and so does the shared SSH listener of
   a node unless its `ssh.strictKex` says otherwise (section 12.1).
-- **Post-quantum.** Unlike the NTS keys of [NTS-over-SSH](../NTS-over-SSH/README.md), which lose
+- **Post-quantum.** Unlike the NTS keys of [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md), which lose
   their worth with the time synchronization they protected, OCPP traffic carries tokens, tariffs,
   meter values and configuration whose confidentiality lasts. A recording decrypted years later
   would reveal them. The hybrid `mlkem768x25519-sha256` is therefore the first choice, as it is in
@@ -1295,7 +1295,7 @@ The questions of version 0.1, all decided on 2026-11-10:
     a second OCPP-J binding once there is field experience, together with
     [EVQI Transport](../EVQITransport/README.md).
 15. **A host key that does not match:** `OnPinMismatch` with `Refuse` (default), `Record` and
-    `Accept`, as in [NTS-over-SSH](../NTS-over-SSH/README.md) and
+    `Accept`, as in [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md) and
     [Secure Time Synchronization](../SecureTimeSync/README.md). As a host key pin is the only check
     of the server, `Record` and `Accept` let in any server and are meant for test benches and
     migrations; with a password they do not apply (section 10.4).
@@ -1315,7 +1315,7 @@ The questions of version 0.1, all decided on 2026-11-10:
   over. A host key pin and a TLS key pin are the same idea, and a station should handle both alike.
   Its section 5.7 says whose word a CSMS takes for the sender a forwarded frame names (section
   4.1 here).
-- [NTS Key Establishment over SSH](../NTS-over-SSH/README.md): the subsystem `ntske/1@open.charging.cloud`
+- [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md): the subsystem `ntske/1@open.charging.cloud`
   on the same listener (its section 8.3), signed in to with the station's NTS key, or opened as a
   channel of the station's connection to that SSH peer under its login (its section 7; section 7.2 here). Its
   `SSHHostKeyPins`, `OnPinMismatch` and `SSHClientPublicKey` mean what `HostKeyPins`,

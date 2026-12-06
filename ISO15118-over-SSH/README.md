@@ -626,7 +626,7 @@ Two further services fit the link.
 A vehicle checks the validity of certificates, contract certificates and signed price schedules
 against its clock. Where the host key is pinned or vouched for by an SSH CA without expiry, the
 connection is authenticated without a clock, and can then give the vehicle one: the subsystem
-`ntske/1@open.charging.cloud` of [NTS Key Establishment over SSH](../NTS-over-SSH/README.md), on the
+`ntske/1@open.charging.cloud` of [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md), on the
 same connection, followed by NTS-protected NTP to the station or to the time server it names. The
 vehicle then validates the X.509 chains of Plug & Charge against a time it got from a station it
 authenticated without one.
@@ -763,7 +763,7 @@ implementations would need:
 
 | Repository | What | Exists today |
 |---|---|---|
-| Hermod | SSH server and client, subsystems, `PermittedSubsystems`, the client's `OpenSubsystemAsync`, strict KEX, `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `ecdh-sha2-nistp521`, `ecdsa-sha2-nistp521`, OpenSSH certificates, the [SSH exporter](../SSHKeyExporter/README.md) | yes, from [OCPP over SSH](../OCPP-over-SSH/README.md) and [NTS over SSH](../NTS-over-SSH/README.md) |
+| Hermod | SSH server and client, subsystems, `PermittedSubsystems`, the client's `OpenSubsystemAsync`, strict KEX, `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `ecdh-sha2-nistp521`, `ecdsa-sha2-nistp521`, OpenSSH certificates, the [SSH exporter](../SSHKeyExporter/README.md) | yes, from [OCPP over SSH](../OCPP-over-SSH/README.md) and [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) |
 | Hermod | `curve448-sha512`, `ssh-ed448` signatures, RFC 6187 host and user keys | no |
 | WWCP_ISO15118 SDP | `SDP_Security.SSH = 0x20`; `SECC_SDPServer` answering per request instead of with one `OfferedSecurity`; `SdpSeccDiscovery` asking for `0x20` and falling back as configured | no |
 | WWCP_ISO15118 Session, transport | an `SshV2GListener` and `SshV2GClient` beside `TcpV2GListener` and `TcpV2GClient`, each handing out the channel as the `Stream` the session already takes | no; `TcpV2GListener.AcceptAsync` already returns a plain `Stream` |
@@ -835,7 +835,7 @@ The numbers are those of version 0.1; question 1 became D1.
   this paper takes the naming of the subsystem, the confinement of logins, the host key mechanisms
   and the rejected alternatives. It needs a framing of its own because a WebSocket has frames; this
   paper does not, because V2GTP has them (section 2.1).
-- [NTS Key Establishment over SSH](../NTS-over-SSH/README.md): `ntske/1@` as the vehicle's source of
+- [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md): `ntske/1@` as the vehicle's source of
   authenticated time over the same connection (section 8.1).
 - [SSH Keying Material Exporter](../SSHKeyExporter/README.md): available to the `iso15118@` handler,
   for a future binding of application-layer signatures to the connection; nothing in this version

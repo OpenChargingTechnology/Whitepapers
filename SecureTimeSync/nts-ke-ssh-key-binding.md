@@ -1,16 +1,16 @@
 # NTS-KE Record Type "SSH Key Binding"
 
 **Version 1.2**, 2026-11-28 (changes: Appendix D)
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · white paper: [NTS Key Establishment over SSH](README.md) · reference implementation: [Vanaheimr/Norn](https://github.com/Vanaheimr/Norn)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · white paper: [NTS Key Establishment over SSH](NTS-over-SSH.md) · reference implementation: [Vanaheimr/Norn](https://github.com/Vanaheimr/Norn)
 
 This document specifies the NTS-KE record *SSH Key Binding* of section 5 of the white paper
-[NTS Key Establishment over SSH](README.md) as a specification of its own, so that IANA can
+[NTS Key Establishment over SSH](NTS-over-SSH.md) as a specification of its own, so that IANA can
 register its record type from the range 1024–16383 ("Specification Required") of the registry
 "Network Time Security Key Establishment Record Types". Until then the record uses the
 provisional type 19970 (`0x4E02`, Appendix C); this document writes the type as **TBD**.
 
 Editor: Achim Friedland, GraphDefined GmbH.
-Stable URL: <https://github.com/OpenChargingTechnology/Whitepapers/blob/master/NTS-over-SSH/nts-ke-ssh-key-binding.md>
+Stable URL: <https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureTimeSync/nts-ke-ssh-key-binding.md>
 
 
 ## 1. Introduction
@@ -350,7 +350,7 @@ document; new methods are added by a later version of it.
 - **[RFC8915]** Franke, D., Sibold, D., Teichel, K., Dansarie, M., and R. Sundblad,
   "Network Time Security for the Network Time Protocol", RFC 8915, September 2020.
 - **[NTS-SSH]** Open Charging Technology, "NTS Key Establishment over SSH", white paper (draft),
-  <https://github.com/OpenChargingTechnology/Whitepapers/blob/master/NTS-over-SSH/README.md>.
+  <https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureTimeSync/NTS-over-SSH.md>.
 
 ### 8.2. Informative References
 

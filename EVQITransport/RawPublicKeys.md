@@ -1332,7 +1332,7 @@ raw, and stations by raw key are admitted (section 10.10).
   [Secure Time Synchronization for OCPP](../SecureTimeSync/README.md): certificate pins,
   `OnPinMismatch`, trust on first use
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md): 1.34 Raw Public Key
-- [NTS over SSH](../NTS-over-SSH/README.md), chapter 10: alternatives without SSH
+- [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), chapter 10: alternatives without SSH
 - [OCPP over SSH](../OCPP-over-SSH/README.md): the white paper; its implementation plan is
   `docs/OCPP-over-SSH.md` in [LocalControllerCLI](https://github.com/OpenChargingCloud/LocalControllerCLI)
 

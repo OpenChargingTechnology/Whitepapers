@@ -53,7 +53,7 @@ Together with proper certificate chain validation and hostname verification, the
 SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SFTP)*, and encrypted *TCP Tunneling*. However, its extensible connection protocol also supports additional application-layer protocols through dedicated SSH channels and named subsystems. This makes SSH an interesting alternative transport and authentication framework for private EV charging infrastructure networks, particularly when decentralized trust relationships between known devices are desirable and operating a dedicated X.509 PKI would introduce unnecessary complexity.
 
 - [DNS over SSH](DNS-over-SSH/README.md) (EU RED/CRA)
-- [NTS Key Establishment over SSH](NTS-over-SSH/README.md) (EU RED/CRA)
+- [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
 - [OCPP over SSH](OCPP-over-SSH/README.md) (EU RED/CRA)
 - [ISO 15118 over SSH](ISO15118-over-SSH/README.md) (EU RED/CRA) *(Concept paper)*
 
@@ -79,7 +79,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 ### 1.4 Authenticated Time Synchronization (NTP/NTS)
 
 - [Secure Time Synchronization for OCPP v1.6 and v2.x](SecureTimeSync/README.md) (EU RED/CRA, EU MID)
-- [NTS Key Establishment over SSH](NTS-over-SSH/README.md) (EU RED/CRA)
+- [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
 - [NTS-over-OCPP](NTS-over-OCPP/README.md) *(Upcoming)*
 
 

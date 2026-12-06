@@ -10,7 +10,7 @@ the assignment, as [the one of MetrologicalCBOR](../MetrologicalCBOR/IANA-regist
 is: the request is what the entry means.
 
 The record is specified in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), the
-specification of section 5 of the white paper [NTS Key Establishment over SSH](README.md).
+specification of section 5 of the white paper [NTS Key Establishment over SSH](NTS-over-SSH.md).
 Until the assignment it uses the provisional value 19970 (`0x4E02`) from the private range;
 until 2026-11-28 it used 16386 (`0x4002`), see Appendix C of the specification.
 
@@ -53,7 +53,7 @@ Record Type Number:  TBD, from the range 1024-16383 (Specification Required);
 
 Description:         SSH Key Binding
 
-Reference:           https://github.com/OpenChargingTechnology/Whitepapers/blob/master/NTS-over-SSH/nts-ke-ssh-key-binding.md
+Reference:           https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureTimeSync/nts-ke-ssh-key-binding.md
 
 Point of contact:    Achim Friedland <achim.friedland@graphdefined.com>
 ```
@@ -110,7 +110,7 @@ the specification before they approve it.
   chrony-ntp5 derives the keys; this withdraws the NTPv5 keys of 1.1 (Section 5.4, Appendix
   A.4). Submit 1.2, not 1.0 or 1.1.
 - ~~**The white paper is a normative reference of the specification, and its status line is
-  out of date.**~~ Done 2026-11-10: the status line of [README.md](README.md) no longer reads
+  out of date.**~~ Done 2026-11-10: the status line of [README.md](NTS-over-SSH.md) no longer reads
   that nothing is implemented, but that Norn implements both options on Hermod, as
   Appendix C of the specification says, and it points to the specification and to this
   request.
@@ -134,7 +134,7 @@ the type with the Critical Bit set (`8401` for 1025, instead of `ce02` today).
 2. **The specification** ([nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md)): `TBD`
    replaced by `N` in the introduction, the figure and the field list of Section 3.1,
    Section 7 and Appendix B; Appendix C says that Norn uses `N`.
-3. **The white paper** ([README.md](README.md)): the record type of the table in section 5
+3. **The white paper** ([README.md](NTS-over-SSH.md)): the record type of the table in section 5
    with its bullet on the private range, and the record type in A.2, both in the hex dumps
    (`ce02`) and in the captions (*record type 0x4E02*).
 4. **Norn**: `NTSKE_RecordTypes.SSHKeyBinding` and its entry in `Description()`

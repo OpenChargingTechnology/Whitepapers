@@ -11,7 +11,7 @@ certificates for IP addresses, root CAs installed for name servers, pins and tru
 the private networks of a charging infrastructure, a station network behind a Local Controller, a
 private APN, a laboratory, the same three needs are as hard to meet as they are for OCPP itself.
 
-[OCPP over SSH](../OCPP-over-SSH/README.md) and [NTS Key Establishment over SSH](../NTS-over-SSH/README.md)
+[OCPP over SSH](../OCPP-over-SSH/README.md) and [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md)
 replace TLS by SSH for OCPP and for time. This paper does the same for name resolution, and stays as
 close to DNS over TLS as it can:
 
@@ -124,7 +124,7 @@ certificate, and often has to resolve names before it can find its time:
 | Step | Over TLS | Over SSH |
 |---|---|---|
 | 1. Resolve the name of an NTS-KE server, e.g. `nts1.cpo.example` | DNS over TLS: the resolver's certificate is valid from a date the station cannot compare with. Under the strict profile, the resolver is not used, and the name does not resolve. | DNS over SSH: the host key is pinned; no clock is needed. |
-| 2. NTS key establishment | TLS: the certificate's validity again. Only `NoCertTimeCheckAfterReboot` of [Secure Time Synchronization](../SecureTimeSync/README.md) gets past it, and only once step 1 has worked. | [NTS-KE over SSH](../NTS-over-SSH/README.md): the host key is pinned. |
+| 2. NTS key establishment | TLS: the certificate's validity again. Only `NoCertTimeCheckAfterReboot` of [Secure Time Synchronization](../SecureTimeSync/README.md) gets past it, and only once step 1 has worked. | [NTS-KE over SSH](../SecureTimeSync/NTS-over-SSH.md): the host key is pinned. |
 | 3. Connect to the CSMS | `wss://`: its certificate can be checked now. | `ssh://` with a pinned host key, or `wss://` with the clock now correct. |
 
 Over TLS the chain breaks at step 1 unless the NTS-KE servers are given by IP address, or unless
@@ -288,7 +288,7 @@ byte[]  message   one DNS message
   then `SSH_MSG_CHANNEL_EOF` and `SSH_MSG_CHANNEL_CLOSE`, as an SSH server does when the program
   behind a subsystem exits. The exit status is `0` for an idle timeout, a client's EOF or a server
   that stops, and `1` after a protocol error. OpenSSH reports a channel without an exit status as a
-  failure, exit code 255 ([NTS over SSH](../NTS-over-SSH/README.md), section 3.2).
+  failure, exit code 255 ([NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 3.2).
 - **Protocol errors** end the channel: a length of 0, or a message too short to hold the 12 octets
   of a DNS header. A message whose header can be read but whose rest cannot is answered with
   `FORMERR`, as over TCP.
@@ -489,7 +489,7 @@ SSH listener of a Local Controller (one port, one host key)
 A station keeps one SSH connection to an *SSH peer*, e.g. its Local Controller
 ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.2), and whatever goes to that host over SSH
 is a channel of it. A name server with `SSHConnection` `Shared` opens `dns@` as one of them, as
-[NTS over SSH](../NTS-over-SSH/README.md) section 7 does for time, and OCPP for its messages. The
+[NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) section 7 does for time, and OCPP for its messages. The
 connection is the station's: none of the three owns it, and whichever needs it first has it made.
 
 ```mermaid
@@ -584,7 +584,7 @@ channel that is already open.
 [Secure Name Resolution](../SecureDNS/README.md) section 3.1.2 defines one instance of the component
 `DNSServerController` per name server. DNS over SSH adds a value to its `Transport` and the
 following variables, named like those of the NTP Client Controller in
-[NTS over SSH](../NTS-over-SSH/README.md) section 7:
+[NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) section 7:
 
 - **`Transport`** takes the value `SSH`.
 - **`Port`** defaults to 22 for `SSH`.
@@ -611,7 +611,7 @@ The existing variables of `DNSServerController` keep their meaning, with these e
 - `KnownSince` is the time since when the server is believed with its current host key, which is the
   change detection of [Secure Name Resolution](../SecureDNS/README.md) section 2.3 for host keys.
 - `OnPinMismatch` applies to `SSHHostKeyPins` and `SSHHostCAs` as it does to certificate pins, and
-  as [NTS over SSH](../NTS-over-SSH/README.md) section 7 has it for time servers: `Refuse` by
+  as [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) section 7 has it for time servers: `Refuse` by
   default, `Record` and `Accept` for test benches and migrations. For an `SSH` server the pin is
   the only check there is, so `Record` and `Accept` let in whatever server answers at that address
   (section 8.1), and a station says so with `InvalidNameServerHostKey` whenever a host key was
@@ -640,7 +640,7 @@ For `SSH` they are joined by:
   `SSHHostCAs` and `OnPinMismatch` do not apply and are `Rejected`; `Address` must be an SSH peer of the station -
   the host of one of its network connection profiles with an `ssh://` URL, or the `Address` of an
   instance of `SSHPeerController` - or the change is `Rejected` with `reasonCode` `InvalidValue`. In a request,
-  `SSHConnection` is applied after `Transport` and before the other variables, as in [NTS over SSH](../NTS-over-SSH/README.md) section 7.
+  `SSHConnection` is applied after `Transport` and before the other variables, as in [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) section 7.
 - **A CSMS must not cut itself off**, and the check of section 3.1.3 of Secure Name Resolution is
   extended: a server with `SSHConnection` `Shared` does not count for resolving the host name of the
   connection it runs over. A change after which the name of a CSMS connection would only resolve
@@ -873,7 +873,7 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 | Hermod, `Hermod/DNS/Server/DNSMessagePipeline.cs` | the zone, TSIG, SIG(0) and padding shared by every transport of the server |
 | Hermod, `Hermod/SSH` | subsystems on the server (`SshSubsystemFactory`, `SshSubsystemContext` with the session and the channel), `SshClient.OpenSubsystemAsync`, a channel as a `Stream` (`SshMuxChannel.AsStream()`) |
 | WWCP_Node | the shared SSH listener with subsystems per kind of login, access rules and limits ([OCPP over SSH](../OCPP-over-SSH/README.md), section 12.1); the `dns` configuration with pins ([Secure Name Resolution](../SecureDNS/README.md)) |
-| Hermod (`SshSharedConnection`), WWCP_Node (`SSHPeer`), ChargingStation, Norn | one SSH connection of the station to an SSH peer, made by whoever needs it first, with OCPP and the key exchange of NTS as channels of it (`SSHConnection` `Shared` of [NTS over SSH](../NTS-over-SSH/README.md), section 7) |
+| Hermod (`SshSharedConnection`), WWCP_Node (`SSHPeer`), ChargingStation, Norn | one SSH connection of the station to an SSH peer, made by whoever needs it first, with OCPP and the key exchange of NTS as channels of it (`SSHConnection` `Shared` of [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 7) |
 
 ### 10.2 What is built
 
@@ -1027,7 +1027,7 @@ Three stay open:
 - [OCPP over SSH](../OCPP-over-SSH/README.md): the shared listener, the confinement of station logins,
   access rules, limits, `SSHClientController` and its key purposes, the messages for station keys, the
   algorithm profile. A DNS channel is one more channel of its connection (its section 7.2).
-- [NTS Key Establishment over SSH](../NTS-over-SSH/README.md): the same pattern for time:
+- [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pattern for time:
   `SSHConnection`, `SSHHostKeyPins` and `SSHHostCAs` mean here what they mean there. Together
   the three papers anchor names, time and the CSMS in pins, without a clock (section 1.3).
 - [EVQI Transport](../EVQITransport/README.md): its section 5 discovers endpoints through HTTPS, SVCB

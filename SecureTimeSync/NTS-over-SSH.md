@@ -8,10 +8,10 @@ This white paper proposes to run the [Network Time Security Key Establishment (N
 - **A special-purpose SSH listener in the NTS-KE server**: it serves the subsystem to time clients and a command line to administrators, and nothing else. A local controller or a CSMS that already accepts OCPP over SSH offers the subsystem on its existing listener instead, to the same station keys.
 - **Key binding without TLS**: why the SSH session identifier must not be used as key material, an SSH keying material exporter, and a simpler in-band key transport that also works behind an unmodified OpenSSH server.
 - **Trust anchors without X.509**: pinned host keys, SSH certificate authorities and SSHFP records, and client authorization through SSH public keys. Pinned host keys need no correct clock at all.
-- **A mapping onto the OCPP v2.x Device Model** as an extension of the *NTP Client Controller* of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper.
+- **A mapping onto the OCPP v2.x Device Model** as an extension of the *NTP Client Controller* of the [Secure Time Synchronization](README.md) white paper.
 - **NTP itself over SSH** (section 10): the subsystem `ntp@open.charging.cloud` carries NTPv4 and NTPv5 messages, each behind a two-octet length, for stations whose only way to their time server is their SSH connection. It needs no key exchange and no cookies, and costs some accuracy.
 
-*Status*: this is a draft for discussion. The NTS-KE server and client of [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implement both options of key binding, on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod); section 8.1 says what is implemented so far, and section 10.10 what of NTP over SSH. The subsystem name, the record type and the device model variables are provisional. The record of section 5 is specified on its own in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), for the registration of its record type with IANA ([IANA-registration.md](IANA-registration.md)).
+*Status*: this is a draft for discussion. The NTS-KE server and client of [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implement both options of key binding, on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod); section 8.1 says what is implemented so far, and section 10.10 what of NTP over SSH. The subsystem name, the record type and the device model variables are provisional. The record of section 5 is specified on its own in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), for the registration of its record type with IANA ([IANA-registration.md](NTS-over-SSH-IANA-registration.md)).
 <!--  -->
 <!--  -->
 
@@ -21,7 +21,7 @@ This white paper proposes to run the [Network Time Security Key Establishment (N
 In private networks NTS rarely fails because of its cryptography, but often because of the PKI it needs. RFC 8915 requires NTS-KE to run over TLS 1.3 with a server certificate the client can validate, and this has three practical consequences:
 
 - **No internal CA**: many operators of OT networks, private APNs, laboratories and test sites run no X.509 certificate authority of their own, and public certificates do not fit internal names and addresses.
-- **The bootstrapping problem**: certificates carry a *notBefore* and a *notAfter* date. A device without a battery-backed real-time clock cannot check them after a reboot, although this is exactly the moment it needs NTS. Implementations work around this with exceptions, e.g. by skipping the time checks for the first synchronization ([RFC 8915, section 8.5](https://www.rfc-editor.org/rfc/rfc8915.html#section-8.5); `NoCertTimeCheckAfterReboot` in section 3.2.4 of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper).
+- **The bootstrapping problem**: certificates carry a *notBefore* and a *notAfter* date. A device without a battery-backed real-time clock cannot check them after a reboot, although this is exactly the moment it needs NTS. Implementations work around this with exceptions, e.g. by skipping the time checks for the first synchronization ([RFC 8915, section 8.5](https://www.rfc-editor.org/rfc/rfc8915.html#section-8.5); `NoCertTimeCheckAfterReboot` in section 3.2.4 of the [Secure Time Synchronization](README.md) white paper).
 - **Anonymous clients**: NTS-KE over TLS hands out cookies to anybody who asks. In managed networks operators often want to know, and to limit, which devices use their time servers.
 
 SSH, on the other hand, is present on almost every networked device and in every operator's toolbox. An SSH host key is a bare public key without a validity period: it is pinned, signed by a lightweight SSH certificate authority, or published in the DNS. Client authentication with public keys is the normal case, not the exception.
@@ -31,7 +31,7 @@ The goal is a second transport for the same NTS-KE logic, not a replacement of R
 
 ## 2. Background: NTS-KE according to RFC 8915
 
-Section 2.1 of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper describes the NTS-KE phase in detail. Five of its properties matter here:
+Section 2.1 of the [Secure Time Synchronization](README.md) white paper describes the NTS-KE phase in detail. Five of its properties matter here:
 
 1. **Transport**: TCP port 4460, TLS 1.3, ALPN `ntske/1`. Exactly one request and one response per TLS connection; afterwards the server closes the connection and discards all state.
 2. **Records**: a 16-bit type with a *critical* bit, a 16-bit body length, and the body. Records delimit themselves and can therefore be carried over any reliable byte stream.
@@ -278,7 +278,7 @@ What the client identity brings:
 
 ## 7. Mapping onto the OCPP v2.x Device Model (Proposal)
 
-The NTP Client Controller of section 3.2.4 of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper has the value `NTSSSH` of its variable `Mode` for the key exchange of this paper. In this mode `ServerURL` names the SSH server that offers the NTS-KE subsystem, and `Versions` means what it means in mode `NTS`: the records that agree to the next protocols travel over SSH (section 5.4). `NTSKEServerPort`, `RootCAs`, `CertificatePins`, `RootPins`, `NoCertTimeCheckAfterReboot` and `CertificateFingerprint` do not apply, and the following variables are added:
+The NTP Client Controller of section 3.2.4 of the [Secure Time Synchronization](README.md) white paper has the value `NTSSSH` of its variable `Mode` for the key exchange of this paper. In this mode `ServerURL` names the SSH server that offers the NTS-KE subsystem, and `Versions` means what it means in mode `NTS`: the records that agree to the next protocols travel over SSH (section 5.4). `NTSKEServerPort`, `RootCAs`, `CertificatePins`, `RootPins`, `NoCertTimeCheckAfterReboot` and `CertificateFingerprint` do not apply, and the following variables are added:
 
 | Variable Name         | req/opt  | Mutability | Data Type | Default Value | Values List / Limits  | Description |
 |-----------------------|----------|------------|-----------|---------------|-----------------------|-------------|
@@ -302,7 +302,7 @@ With `SSHConnection` `Shared` the key exchange is one more channel of the SSH co
 
 ### 7.1 OCPP v1.6+SE Configuration Keys
 
-The configuration keys of section 3.3 of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper get the same. `ntp.<group>.mode` becomes a list per server that takes `NTSSSH`, and the following keys are added, shown for the legal group; the local group and further groups have them under their own id:
+The configuration keys of section 3.3 of the [Secure Time Synchronization](README.md) white paper get the same. `ntp.<group>.mode` becomes a list per server that takes `NTSSSH`, and the following keys are added, shown for the legal group; the local group and further groups have them under their own id:
 
 | Key Name      | req/opt  | Accessibility | Type       | Default Value | Example        | Description |
 |---------------|----------|---------------|------------|---------------|----------------|-------------|
@@ -469,7 +469,7 @@ The SSH profile is as secure as the verification of the host key and the negotia
 
 ## 10. NTP over SSH
 
-The sections before carry the key exchange over SSH and leave NTP on UDP. Where a station has an SSH connection to its time server anyway, the NTP messages themselves can travel in it, as NTP-over-TLS of BSI TR-03109-5 carries them in a TLS connection (section 6 of [Secure Time Synchronization](../SecureTimeSync/README.md)) and [DNS over SSH](../DNS-over-SSH/README.md) carries DNS. The SSH connection then protects the time as NTS would: the host key authenticates the server, and the channel protects the integrity of every message. There is no key exchange, no cookie and no master key, and no UDP.
+The sections before carry the key exchange over SSH and leave NTP on UDP. Where a station has an SSH connection to its time server anyway, the NTP messages themselves can travel in it, as NTP-over-TLS of BSI TR-03109-5 carries them in a TLS connection (section 6 of [Secure Time Synchronization](README.md)) and [DNS over SSH](../DNS-over-SSH/README.md) carries DNS. The SSH connection then protects the time as NTS would: the host key authenticates the server, and the channel protects the integrity of every message. There is no key exchange, no cookie and no master key, and no UDP.
 
 ### 10.1 What it is for
 
@@ -602,7 +602,7 @@ The problem of a missing internal PKI can partly be solved within TLS as well, a
 
 ## 12. Relation to Other White Papers
 
-- [Secure Time Synchronization for OCPP](../SecureTimeSync/README.md): defines the NTS-KE and NTP phases used here (section 2), and the NTP Client Controller whose mode `NTSSSH` section 7 gives its variables and whose mode `NTPSSH` section 10.7, and the configuration keys of OCPP v1.6+SE that section 7.1 extends. Its section 6, NTP-over-TLS, is what section 10 does over SSH.
+- [Secure Time Synchronization for OCPP](README.md): defines the NTS-KE and NTP phases used here (section 2), and the NTP Client Controller whose mode `NTSSSH` section 7 gives its variables and whose mode `NTPSSH` section 10.7, and the configuration keys of OCPP v1.6+SE that section 7.1 extends. Its section 6, NTP-over-TLS, is what section 10 does over SSH.
 - [OCPP over SSH](../OCPP-over-SSH/README.md): the station's SSH connection to an SSH peer, which section 8.3 and `SSHConnection` `Shared` open the subsystem on, and which OCPP is a channel of as well (its section 7.2).
 - [DNS over SSH](../DNS-over-SSH/README.md): the subsystem `dns@open.charging.cloud`, whose byte stream of a two-octet length and a message section 10.3 takes over for NTP, and whose name carries no version for the same reason.
 - [Critical Legal Time Services](../CriticalLegalTimeServices/README.md): the managed networks with trust zones of its section 4.2 are the environment this paper is written for.
