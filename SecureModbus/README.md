@@ -296,12 +296,13 @@ In every profile:
 
 Built in the reference implementation, with tests: everything in sections 1 to 8, in
 [Modbus/TLS](ModbusTLS.md) and in [Modbus over SSH](ModbusSSH.md), unless listed here. The
-following were **decided on 2026-12-06**. G1, G3 and G5 are **built** (WWCP_Node 2ace4f1,
-WWCP_OCPP fa6df4c5, ChargingStation 300b29b); G2, G4, G6, G7 and G8 are **not built yet**.
+following were **decided on 2026-12-06**. G1, G3 and G5 are **built** (WWCP_Node 2ace4f1 and
+5312ee5, WWCP_OCPP fa6df4c5, ChargingStation 300b29b and 78b8b70); G2, G4, G6, G7 and G8 are
+**not built yet**.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 
-*Built*, except where noted below. As for name servers (`DNSServerController`) and time servers,
+*Built.* As for name servers (`DNSServerController`) and time servers,
 `ModbusTLSClientController[evse]` has:
 
 | Variable | Access | Maps to |
@@ -325,10 +326,17 @@ WWCP_OCPP fa6df4c5, ChargingStation 300b29b); G2, G4, G6, G7 and G8 are **not bu
   request is written.
 - `OnPinMismatch` is only allowed for a meter that is held to a pin or learns one.
 - A learned pin changes `CertificatePins` or `RootPins` without a request of the CSMS, and is
-  reported once as `ReconfigurationOfSecurityParameters`, naming the meter and the pin. A change
-  made on the meters page is reported the same way, naming the EVSE and the account; a change made
-  over OCPP is not reported back. *Not built yet:* reporting a change made in the file, or on the
-  Connections page for the connection of a meter read over `wss://`.
+  reported once as `ReconfigurationOfSecurityParameters`, naming the meter and the pin. Every
+  other change the CSMS did not make is reported the same way, naming the EVSE and who made it: on
+  the meters page or on the Connections page for the connection of a meter read over `wss://`
+  (`by web:<login>`), or by hand in a file (`by file`). A change made over OCPP is not reported
+  back.
+- **Changes in a file.** The station keeps what it last held each meter to beside its
+  configuration file (`meters-held-to.json`). A meter held to something else is reported as the
+  file's at the next start, when a save on the meters page or over OCPP takes the configuration
+  file over, and, for the file of the connections, on `systemctl reload`, which reads the
+  connections again. Only a meter that is still the same server is reported: one read somewhere
+  else now is another meter. A first start reports nothing.
 - A CSMS that wants to pin a meter it has not pinned yet reads `CertificateFingerprint` or
   `RootFingerprint` and writes it back as a pin.
 
@@ -471,7 +479,8 @@ through `ModbusTLSClientController[evse]` as well:
 - Station: [`ChargingStation.Meters.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.Meters.cs)
   (identities, judgement, trust on first use),
   [`ChargingStation.MeterComponents.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterComponents.cs)
-  (the Device Model, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
+  (the Device Model, G1), [`ChargingStation.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterPinChanges.cs)
+  (changes told to the CSMS, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
   [`Meters/`](https://github.com/OpenChargingCloud/ChargingStation/tree/master/ChargingStation/Meters)
   (endpoint, Modbus/TLS connection, SunSpec discovery).
 - OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
@@ -482,7 +491,7 @@ through `ModbusTLSClientController[evse]` as well:
   [`CertificateRequestProfile.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Certificates/CertificateRequestProfile.cs) (template `modbus-tls`),
   [`WWCPNode.Meters.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Meters.cs) (meters over WebSocket and SSH),
   [`WWCPNode.Hooks.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Hooks.cs) (`CertificateUsageOf`, G5),
-  [`ConnectionStore.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connections/ConnectionStore.cs) (`TrySetPins`, G1 over `wss://`),
+  [`ConnectionStore.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connections/ConnectionStore.cs) (`TrySetPins` and `OnServerPinsChanged`, G1 over `wss://`),
   [`ModbusWireNames.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/ModbusWireNames.cs) (subprotocol and SSH subsystem) in WWCP_Node.
 - Roles: [`Hermod/Modbus/SunSpec`](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/Modbus/SunSpec).
 - The meter: [`ModbusTLSEnergyMeter.MeterReaders.cs`](https://github.com/OpenChargingCloud/ModbusTLSEnergyMeter/blob/master/ModbusTLSEnergyMeter/ModbusTLSEnergyMeter.MeterReaders.cs) (readers over WebSocket and SSH, login groups).
