@@ -651,10 +651,11 @@ HTTP (section 4.5, point 4).
 
 | Shape | Transport connections | Loss on channel A disturbs B | For |
 |---|---|---|---|
-| **Shared** (the default) | one SSH connection per login; every channel of that login is a channel of it | yes, as with HTTP/2 | the everyday channels: one key exchange and one authentication, on the connection that also carries SFTP, NTS-KE and DNS (that paper's section 7.2) |
-| **Own connection** | one SSH connection per channel | no, as with HTTP/1.x | a `Realtime` channel that must not wait behind a lost segment of a bulk transfer; every `Privileged` channel, which needs a login of its own anyway (section 0, decision 3) |
+| **Shared** | one SSH connection per login; every channel of that login is a channel of it | yes, as with HTTP/2 | by default `Control` and `Bulk`: one key exchange and one authentication, on the connection that also carries SFTP, NTS-KE and DNS (that paper's section 7.2) |
+| **Own connection** | one SSH connection per channel | no, as with HTTP/1.x | by default `Realtime`, which must not wait behind a lost segment of a bulk transfer (measured below), and `Privileged`, which needs a login of its own anyway (section 0, decision 3) |
 
-A session may mix both: `Control` and `Bulk` on the shared connection, `Realtime` on one of its own.
+By default a session mixes both: `Control` and `Bulk` on the shared connection, `Realtime` and
+`Privileged` on connections of their own (question 29). A station may choose otherwise per channel.
 
 **On the wire.** The conventions of section 4.6 go into the HELLO, whose properties beyond the
 subprotocols are the application's (that paper's section 3.3), where the HTTP bindings use headers.
@@ -703,8 +704,9 @@ of chapter 12.
 - On the server, `SshMessageServer`, and `SshServer.Subsystems`, which decides per session - by
   key, certificate and the credential's restrictions - whether a subsystem is served.
 - `SshChannelBinding`, the binding of the channel session (work package B4): it opens every
-  channel in the shape `ShapeOf` gives it, writes the HELLO properties above, and the server keeps
-  further channels on books of their own (section 13.1).
+  channel in the shape `ShapeOf` gives it (by default `DefaultShapeOf`: a connection of its own for
+  `Realtime` and `Privileged`, the shared one for `Control` and `Bulk`), writes the HELLO properties
+  above, and the server keeps further channels on books of their own (section 13.1).
 
 **Measured** (H-11, Hermod `3fde328d`). The channel multiplexer has no priorities: the channels of
 a connection take turns at its send lock, one packet of at most 32 KiB each. A realtime message on
@@ -732,8 +734,9 @@ went every 50 ms. The realtime messages took (median, 90th percentile in bracket
   when nothing is lost, which is why the 0 % row is its slowest.
 
 A `Realtime` channel therefore belongs on a connection of its own whenever a bulk transfer runs on
-the shared connection of its login (question 29). The model is of what TCP makes of a lossy path,
-not of the packets: a measurement over a real lossy network is still open (section 13.2, H-11).
+the shared connection of its login, and that is where Hermod puts it by default (question 29,
+Vanaheimr/Hermod#428). The model is of what TCP makes of a lossy path, not of the packets: a
+measurement over a real lossy network is still open (section 13.2, H-11).
 
 ---
 
@@ -2406,7 +2409,8 @@ Hermod `b87e6e15`, WWCP_Core `9b7d7200` and WWCP_Node `b690dd8`; R3 over WebSock
 WWCP_OCPP `9b862246`, the station's web page and the OCPP 1.6 charge point as of WWCP_Node
 `109e789` and WWCP_OCPP `28d7054e`. The H2/H3 WebSocket limits, the aligned H2/H3 copy and the
 `Http3Tunnel` backpressure as of Hermod `fc7e0eb4`. The channel session (work packages B1 to B4) as
-of Hermod `7ee4396e`; the measurement of H-11 as of Hermod `3fde328d`.
+of Hermod `7ee4396e`; the measurement of H-11 as of Hermod `3fde328d`; the default shape
+of question 29 as of Hermod `7afd9984`.
 
 ### 13.1 Hermod and Styx: available
 
@@ -2419,7 +2423,7 @@ of Hermod `7ee4396e`; the measurement of H-11 as of Hermod `3fde328d`.
 | PKI / RBAC | `PKIFactory` with `AdditionalExtension`; Modbus/TLS roles (extension, extraction, authorization, audit hook) |
 | CBOR / COSE (Styx) | Metrological CBOR (tag 44252); COSE Sign1/Sign, countersignatures, Encrypt0/Encrypt, Mac0/Mac, keys and thumbprints, RFC 9864 algorithms, brainpool, ML-DSA, ECDH-ES with HKDF, ChaCha20-Poly1305 |
 | SSH (as of Hermod `3e29981b`) | client and server with subsystems of one's own (`SshServer.Subsystems`, decided per session; `SSHClient.OpenSubsystem`); the message protocol of OCPP over SSH (`SshMessageClient`, `SshMessageServer`) behind the transport-neutral `IMessageConnection`; one connection shared by several channels (`SshSharedConnection`); reconnect with `WebSocketClientReconnectPolicy` and REFUSED `retryAfter`; SSH user and host certificates; the keying material exporter; audit events |
-| Channel sessions (as of Hermod `7ee4396e`) | `ChannelSession` over any `IChannelBinding`, with the lifecycle of section 4.7: a control channel the session lives and dies with, further channels with the token of the negotiation, the control channel coming back as a `WebSocketClientReconnectPolicy` says; reopening per class as section 8.2 says (`ChannelReopenPolicy.ForClass`: `Realtime` after a random 0-5 s, then with back-off, `Bulk` only with pending work, `Privileged` never), carried over a reconnect of the session; the station limits of section 9.2 (`ChannelSessionLimits.Station`); `IdleTimeout` and `MaxLifetime` per channel (section 4.2); `ChannelEventAdapter` for applications built on events. Two bindings: HTTP/1.x (`WebSocketChannelBinding`: a WebSocket on a TCP+TLS connection of its own per channel, the `EVQI-Session`, `EVQI-Channel` and `EVQI-Ticket` headers of section 4.6) and SSH (`SshChannelBinding`, section 4.9: the HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket`; the shape per channel by `ShapeOf`, by default a connection of its own for `Privileged` and the shared connection of its login for every other channel). Both servers (`AWebSocketEndpoint`, `SshMessageServer`) keep further channels on books of their own, under identity and name, and refuse a second channel of one name as they refuse a second control channel; over HTTP/1.x the server closes them with their control channel (section 4.5). The session token and the ticket are read, not checked: that is the application's part. Nothing in WWCP uses the channel session yet |
+| Channel sessions (as of Hermod `7ee4396e`) | `ChannelSession` over any `IChannelBinding`, with the lifecycle of section 4.7: a control channel the session lives and dies with, further channels with the token of the negotiation, the control channel coming back as a `WebSocketClientReconnectPolicy` says; reopening per class as section 8.2 says (`ChannelReopenPolicy.ForClass`: `Realtime` after a random 0-5 s, then with back-off, `Bulk` only with pending work, `Privileged` never), carried over a reconnect of the session; the station limits of section 9.2 (`ChannelSessionLimits.Station`); `IdleTimeout` and `MaxLifetime` per channel (section 4.2); `ChannelEventAdapter` for applications built on events. Two bindings: HTTP/1.x (`WebSocketChannelBinding`: a WebSocket on a TCP+TLS connection of its own per channel, the `EVQI-Session`, `EVQI-Channel` and `EVQI-Ticket` headers of section 4.6) and SSH (`SshChannelBinding`, section 4.9: the HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket`; the shape per channel by `ShapeOf`, by default a connection of its own for `Realtime` and `Privileged` (as of Hermod `7afd9984`, question 29) and the shared connection of its login for `Control` and `Bulk`). Both servers (`AWebSocketEndpoint`, `SshMessageServer`) keep further channels on books of their own, under identity and name, and refuse a second channel of one name as they refuse a second control channel; over HTTP/1.x the server closes them with their control channel (section 4.5). The session token and the ticket are read, not checked: that is the application's part. Nothing in WWCP uses the channel session yet |
 
 ### 13.2 Hermod: gaps for EVQI
 
@@ -2435,7 +2439,7 @@ of Hermod `7ee4396e`; the measurement of H-11 as of Hermod `3fde328d`.
 | H-8 | Reconnect: close code 1013 not treated specially; no additive (OCPP-conformant) jitter mode |
 | H-9 | DNS: no SRV failover and no fallback on an empty answer; HTTPS RR not used to choose the connection; SvcParams untyped (and wrongly encoded in the JSON path); no Happy Eyeballs, no serve-stale, no ECH |
 | H-10 | No audit log for TLS/WebSocket (only EventSources and the SSH audit); no TPM/PKCS#11 binding |
-| H-11 | SSH binding (section 4.9): the two shapes are measured over a link emulated in the process (Vanaheimr/Hermod#425, section 4.9), not yet over a real lossy network. By default only `Privileged` gets a connection of its own (`SshChannelBindingOptions.DefaultShapeOf`), though the measurement speaks for `Realtime` too, whenever a bulk transfer runs beside it (question 29) |
+| H-11 | SSH binding (section 4.9): a measurement over a real lossy network. Over a link emulated in the process the two shapes are measured (Vanaheimr/Hermod#425, section 4.9), and as that measurement says, `Realtime` gets a connection of its own by default (Vanaheimr/Hermod#428, question 29) |
 
 ### 13.3 WWCP_OCPP / WWCP_Core: available
 
@@ -2563,7 +2567,7 @@ binding. `h2` and `h3` are for test benches.
 The SSH binding needs none of this table: OCPP over SSH already runs through WWCP
 (`WWCPSshClient`, `WWCPSshServer`) on Hermod's `IMessageConnection`. What its further channels need
 is there since work package B4 (section 13.1); what is left of H-11 is a measurement over a
-real network and the default shape.
+real network.
 
 ---
 
@@ -2821,10 +2825,10 @@ version.
 
 28. **HELLO properties:** `evqiSession`, `evqiChannel` and `evqiTicket` (proposed), or one object
     `evqi` holding all three? Hermod builds the proposal (section 13.1).
-29. **Shape by default:** every channel on the shared connection of its login (proposed), with a
-    connection of its own only for `Privileged` and where the station asks for one - or `Realtime`
-    always on its own? Hermod builds the proposal (section 13.1); the measurement of section 4.9
-    speaks for `Realtime` on its own connection whenever a bulk transfer runs beside it.
+29. **Shape by default:** decided on 2026-12-06: `Control` and `Bulk` on the shared connection of
+    their login, `Realtime` and `Privileged` on connections of their own; a station may choose
+    otherwise per channel. The proposal had kept `Realtime` on the shared connection; the
+    measurement of section 4.9 turned that. Hermod builds it (Vanaheimr/Hermod#428, section 13.1).
 30. **Roles over SSH:** where an SSH login or user certificate carries its role (section 6.3) - an
     extension of the SSH certificate, the principals, or the access rules of
     [OCPP over SSH](../OCPP-over-SSH/README.md), section 5.4?
