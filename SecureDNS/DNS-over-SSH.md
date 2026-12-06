@@ -901,15 +901,14 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
   rules of section 7.2, the configuration keys of OCPP 1.6 (section 7.5), the key purpose `DNS`
   and the security events of section 7.4.
 - **Tests.** Of the test criteria of chapter 11: T5 to T7, T9, T11 to T18 and T21 in the nodes,
-  against an SSH server with Hermod's DNS server behind it; T2, T3, T5, T11, T12, T19 and T22 for
-  the client in [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests), against a
-  subsystem scripted by the suite, and T1 against OpenSSH, `socat` and BIND in the setup of
-  appendix B.
+  against an SSH server with Hermod's DNS server behind it, and T8 against a server from before
+  strict KEX scripted by the test, which answers with a `KEXINIT` without the marker; T2, T3, T5,
+  T11, T12, T19 and T22 for the client in
+  [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests), against a subsystem
+  scripted by the suite, and T1 against OpenSSH, `socat` and BIND in the setup of appendix B.
 
 ### 10.3 What is missing
 
-- **T8** has no test: a server without strict KEX is refused (`WeakAlgorithms`,
-  `InvalidSSHAlgorithms`), but the SSH server the tests run against always has it.
 - **The station's DNS key over OCPP.** It is shown as `ClientPublicKey[DNS]` and is the node's: not
   enrolled, rotated or aged over OCPP, as the NTS key is not
   ([OCPP over SSH](../OCPP-over-SSH/README.md), section 12.3). There is no configuration key of
