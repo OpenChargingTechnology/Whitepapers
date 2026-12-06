@@ -1,6 +1,6 @@
 # DNS Push Notifications for OCPP
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2, Draft**, 2026-12-06
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations, push client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the push server of a Local Controller or a CSMS), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
@@ -33,8 +33,8 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
 - **A mapping onto the Device Model** of [Secure Name Resolution](README.md): variables of
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
-*Status*: this is a proposal for discussion, version 0.1. Nothing of it is built: Hermod has no DNS
-Stateful Operations yet (chapter 10). The questions in chapter 12 are open.
+*Status*: this is a proposal for discussion, version 0.2. Its eight questions are decided (chapter
+12). Nothing of it is built: Hermod has no DNS Stateful Operations yet (chapter 10).
 
 
 ## Contents
@@ -50,7 +50,7 @@ Stateful Operations yet (chapter 10). The questions in chapter 12 are open.
 9. [Alternatives](#9-alternatives)
 10. [Implementation status and work plan](#10-implementation-status-and-work-plan)
 11. [Test criteria](#11-test-criteria)
-12. [Open questions](#12-open-questions)
+12. [Decisions](#12-decisions)
 13. [Relation to other white papers](#13-relation-to-other-white-papers)
 - [References](#references)
 
@@ -206,7 +206,7 @@ sections 2.3 and 3.1). A push server is a **name server of the station** like an
 
 DNS over TLS on port 853 and DNS Push on port 5352 are separate services in RFC 8765. A name server
 that offers DSO on its port 853 serves both on one connection; RFC 8490 allows DSO on any DNS over
-TLS connection. The station tries the connection it already has first (open question Q3).
+TLS connection. The station tries the connection it already has first (decision Q3).
 
 ### 4.2 SSH
 
@@ -303,7 +303,7 @@ upstream cache entry per name and type**, for all its stations together:
 
 This goes beyond RFC 8765, which has a client talk to the zone's server itself. It is what lets a
 station in a private network have push at all, and it turns the polling of thousands of stations
-into the polling of one Local Controller (open question Q1).
+into the polling of one Local Controller (decision Q1).
 
 ### 5.4 What the node logs
 
@@ -315,7 +315,7 @@ number of stations it reached. Not every record pushed: they are in the zone or 
 
 ### 6.1 What it subscribes to
 
-A station subscribes **automatically** to the names it dials (open question Q2):
+A station subscribes **automatically** to the names it dials (decision Q2):
 
 - the host of the URL of its active network connection profile: HTTPS, and SRV `_ocpp._tcp` where
   it uses SRV, and A and AAAA of the targets it has;
@@ -511,9 +511,11 @@ Nothing. `DNSOpcode` in Hermod knows `QUERY`, `NOTIFY` and `UPDATE`, not `DSO`.
 | T15 | A server under load. | Retry Delay TLV; the station tries again after it, and resolves by TTL meanwhile. |
 
 
-## 12. Open questions
+## 12. Decisions
 
-| # | Question | Recommendation |
+Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
+
+| # | Question | Decision |
 |---|---|---|
 | Q1 | May a Local Controller act as a push proxy for names outside its zone (section 5.3), beyond RFC 8765? | Yes: without it, a station in a private network has no push, and the polling of all stations becomes the polling of one Local Controller. |
 | Q2 | Does a station subscribe automatically to the names it dials, or only to configured names? | Automatically, plus `PushNames`: the names it dials are those whose change matters, and an operator should not have to list them twice. |

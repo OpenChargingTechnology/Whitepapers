@@ -956,7 +956,8 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 5. WWCP_OCPP: the station's DNS key over OCPP, with `SignSSHKey` and `InstallSSHKey` for the
    purpose `DNS` as for SFTP, and a configuration key of OCPP 1.6 for it.
 6. DNSConformanceTests: the server's criteria against `DNSServer.ServeSSHSubsystemAsync`.
-7. An Internet-Draft of DNS over SSH (decision 11).
+7. An Internet-Draft of DNS over SSH (decision 11), with DNS Stateful Operations and DNS Push in
+   the channel as a section of it ([DNS Push Notifications for OCPP](DNS-Push.md), decision Q8).
 
 ---
 
