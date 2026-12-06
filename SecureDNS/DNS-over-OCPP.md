@@ -2,7 +2,7 @@
 
 **Version 0.2, Draft**, 2026-12-06
 
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS client and server), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the message), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (configuration, rights), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS client and server), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the message), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (configuration, rights), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation); planned: [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 
 A charging station needs names resolved: those of its NTS-KE servers, its firmware and log file
 servers, the OCSP responders and CRL distribution points of its certificates, the endpoints a CSMS
@@ -579,7 +579,8 @@ set is ([Secure Name Resolution](README.md), section 2.4).
 
 ### 10.2 What is built
 
-Built on 2026-12-06 and committed, not yet pushed.
+Built on 2026-12-06: Hermod cdaa3c24 (pull request 433), WWCP_OCPP deb6603a and b3d773a6, WWCP_Node
+31139cb and 3f530d6, pinned in ChargingStationCLI 79e865d.
 
 - **Hermod**:
   - A name server asked through a delegate, a batch of queries at a time. That is the transport
