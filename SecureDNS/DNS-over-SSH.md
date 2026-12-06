@@ -210,7 +210,8 @@ Over TLS the same stream sits on TLS instead of the three SSH layers; over TCP o
 - **Registration.** The name stays private until a second, independent implementation exists. Then
   `dns` is registered in the IANA registry *Connection Protocol Subsystem Names*, which needs an
   *Expert Review* since [RFC 9519](https://datatracker.ietf.org/doc/html/rfc9519) and no RFC. A
-  server then offers both names.
+  server then offers both names. The specification the registration refers to is the
+  Internet-Draft [DNS over the SSH Connection Protocol](draft-friedland-dns-over-ssh.md) (decision 11).
 - **Opening it.** The client opens a `session` channel and sends a `subsystem` request with the name
   ([RFC 4254, section 6.5](https://datatracker.ietf.org/doc/html/rfc4254#section-6.5)), with *want
   reply* set, and waits for the answer before it writes. A server that does not offer the subsystem
@@ -941,7 +942,8 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
   in the subsystem, never to `DNSServer.ServeSSHSubsystemAsync`.
 - **A zone of its own** on the Local Controller (section 6.4): its resolver forwards everything.
 - **Views per identity** in the request handlers (section 4.3).
-- **The Internet-Draft** of decision 11.
+- **The submission** of the Internet-Draft of decision 11, [draft-friedland-dns-over-ssh](draft-friedland-dns-over-ssh.md), written as
+  -00 but not yet submitted.
 
 ### 10.4 Work plan
 
@@ -956,7 +958,8 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 5. WWCP_OCPP: the station's DNS key over OCPP, with `SignSSHKey` and `InstallSSHKey` for the
    purpose `DNS` as for SFTP, and a configuration key of OCPP 1.6 for it.
 6. DNSConformanceTests: the server's criteria against `DNSServer.ServeSSHSubsystemAsync`.
-7. An Internet-Draft of DNS over SSH (decision 11), with DNS Stateful Operations and DNS Push in
+7. An Internet-Draft of DNS over SSH (decision 11): written as [draft-friedland-dns-over-ssh-00](draft-friedland-dns-over-ssh.md), not yet
+   submitted, with DNS Stateful Operations and DNS Push in
    the channel as a section of it ([DNS Push Notifications for OCPP](DNS-Push.md), decision Q8).
 
 ---
@@ -1038,10 +1041,12 @@ Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and versi
 10. **DNS Push Notifications** for the HTTPS and SRV records of EVQI (section 6.6) get a white paper
     of their own, [DNS Push Notifications for OCPP](DNS-Push.md): DNS Stateful Operations and Push work over TLS as over SSH, and
     serve the endpoint discovery of [EVQI Transport](../EVQITransport/README.md), not SSH alone.
-11. **Standardization: an Internet-Draft of its own.** DNS over SSH is not specific to charging, and
-    the subsystem name `dns` without an `@` is assigned by IANA only after IETF review
-    ([RFC 4250, section 4.6.2](https://datatracker.ietf.org/doc/html/rfc4250#section-4.6.2)). Until
-    then this paper is the specification, under `dns@open.charging.cloud`, as the NTS-KE record
+11. **Standardization: an Internet-Draft of its own**,
+    [DNS over the SSH Connection Protocol](draft-friedland-dns-over-ssh.md). DNS over SSH is not specific to charging, and
+    is reviewed best where DNS and SSH are. The subsystem name `dns` without an `@` is registered by
+    Expert Review (section 3.1; [RFC 9519](https://datatracker.ietf.org/doc/html/rfc9519)), which
+    needs no RFC but a specification an expert can review: the draft is that specification. Until
+    then this paper and the draft use `dns@open.charging.cloud`, as the NTS-KE record
     [SSH Key Binding](../SecureTimeSync/nts-ke-ssh-key-binding.md) was taken out of
     [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md) for IANA.
 

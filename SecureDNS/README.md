@@ -13,6 +13,7 @@ This directory holds the papers on name resolution for OCPP:
 
 - **Secure Name Resolution for OCPP** (this paper): why name resolution must be secured, DNS over TLS and HTTPS, server authentication, and the components `DNSClientController` and `DNSServerController`.
 - [DNS over SSH](DNS-over-SSH.md): DNS as an SSH subsystem, the transport `SSH` of a name server, authenticated by pinned host keys or SSH certificate authorities instead of X.509 certificates.
+- [DNS over the SSH Connection Protocol](draft-friedland-dns-over-ssh.md) *(Internet-Draft, not yet submitted)*: the protocol of DNS over SSH as an Internet-Draft of its own, for review outside the charging industry and the registration of the subsystem name `dns`.
 - [DNS Client Configuration for OCPP](DNSClientConfiguration.md): the configuration reference of the DNS client as built - every setting in the configuration file, the OCPP 2.x Device Model and the OCPP 1.6 keys side by side, and how a name server is authenticated over TLS, over SSH and by Multicast DNS.
 - [DNS over OCPP](DNS-over-OCPP.md) *(draft)*: DNS messages inside OCPP, the message `ResolveDNS` and the transport `OCPP` of a name server, for stations whose only way out is their OCPP connection.
 - [DNS Push Notifications for OCPP](DNS-Push.md) *(draft)*: subscriptions to the records a station depends on, and changes pushed at once over TLS, SSH or OCPP, with the Local Controller as push proxy of its station network.
