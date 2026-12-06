@@ -1,6 +1,6 @@
 # QueryModbus: How a Charging Station Asks Its Meter
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2, Draft**, 2026-12-06
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.1), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (the meters of a charging station), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 
@@ -20,7 +20,7 @@ Beyond that, it can **deliberately sign in differently**: with another identity 
 5. [OCPP v2.x](#5-ocpp-v2x)
 6. [Examples](#6-examples)
 7. [Reference implementation](#7-reference-implementation)
-8. [Questions to decide](#8-questions-to-decide)
+8. [Decisions](#8-decisions)
 9. [Relation to other white papers](#9-relation-to-other-white-papers)
 
 
@@ -49,7 +49,6 @@ Addresses are as they go on the wire: SunSpec's are absolute, so the marker `Sun
 
 | reasonCode | Meaning |
 |-|-|
-| `Disabled` | QueryModbus is switched off, or allows reads only and a write was asked (`ModbusTLSClientController.QueryModbus`, section 1). |
 | `UnknownEVSE` | `evseId` (`evse`) names no EVSE of the station. |
 | `NoMeter` | No meter is read at this EVSE. |
 | `UnsupportedFunction` | `function` is not 3, 4, 6 or 16. |
@@ -59,22 +58,15 @@ Addresses are as they go on the wire: SunSpec's are absolute, so the marker `Sun
 | `NoIdentity` | Nothing was named and the station has no identity of its own for this: a write to a meter without a write identity, or a read where the store holds no identity with a SunSpec role. |
 | `NotApplicable` | `identity` names a TLS identity where the transport has no TLS client certificate (`ws://`, `ssh://`), or `credentials` asks for what the transport cannot do. |
 | `NotConnected` | Over a WebSocket or SSH the existing connection was asked for, and it is down. |
-| `TransactionOngoing` | A write was asked while a transaction runs at the EVSE. |
 | `Busy` | Another QueryModbus to the same meter has not been answered yet. |
 
 **What QueryModbus does not change.** A QueryModbus changes nothing of the station's configuration and nothing of how it reads its meter: it judges the meter exactly as the station's own connections do, but learns nothing on trust on first use, writes no host key down to wait for an administrator, records no pin mismatch as evidence, and sends no security event of its own - its response is the report. The station's own reading of the meter goes on; a QueryModbus over the existing connection waits for the read in flight.
 
 **What a write changes.** A write changes the meter. What it may change is the meter's decision, by the SunSpec role it gives the identity or login the station signed in with ([Modbus/TLS](ModbusTLS.md), section 1; [Secure Modbus](README.md), section 4.3): a QueryModbus can do no more than the identities and credentials the station holds, and the station does not filter registers, because it does not know every meter's register map. A station that holds no identity above `GridServiceSunSpec` cannot write a meter's network or protection settings through QueryModbus either.
 
+**The certificate and the role decide, nothing else** (decided by Achim on 2026-12-06). There is no switch of the station that allows or forbids writes: whether a write is carried out is the meter's decision by the role of whoever signed in, as it is for every write of the station itself. A global switch would be too strict, and it would protect less than the role does: a station that may write at all may write what its role allows. For the same reason, **a write is allowed while a transaction runs** at the EVSE: a meter may need one then - to be asked for an intermediate signed meter value, for example - and with the right role it is carried out; with a role that may not write, the meter refuses it with exception 1 as at any other time.
+
 **Who asked.** A charging station SHALL write every QueryModbus into its log, with the CSMS that asked, the identity or credentials it signed in with, and what came back - a write as a change of the meter. It MAY require the request to be signed by an entity with diagnostic rights, as for the *Diagnostic Control* requests of [Advanced Diagnostics](../AdvancedDiagnostics/README.md#diagnostic-control); a station that does SHOULD require it for writes at least.
-
-**Switching it on.** A new variable of the instance without a name of `ModbusTLSClientController` ([Secure Modbus](README.md), section 5.1), and its OCPP 1.6 key:
-
-| Variable | OCPP 1.6 key | Values | Meaning |
-|---|---|---|---|
-| `QueryModbus` | `meters.queryModbus` | `Off`, `Read` *(default)*, `ReadWrite` | whether a CSMS may ask the meters of this station, and whether it may write |
-
-Reads are allowed by default, as QueryDNS is; writes are switched on by a deliberate change of this variable, which is logged and, from a CSMS, visible to it (question Q2).
 
 
 ## 2. How the station signs in
@@ -308,18 +300,20 @@ The properties of OCPP v1.6, with `statusInfo` instead of `reasonCode` and `evse
 *Not built yet.* What exists, and what QueryModbus is built from:
 
 - **The station's Modbus client.** The *Meters* page of the station's web interface sends one request to a meter by hand, through `POST /api/v1/meters/modbus` with `{ "evse", "function", "address", "count" | "value" | "values" }`; the station answers with the outcome (`answered`, `exception`, `untrusted`, `refused`, `failed`, `noIdentity`), the registers or the exception, the request and response PDUs, the identity and its role, the meter's certificate and the verdict on it, and the runtime - over Modbus/TLS on a connection of its own, over a WebSocket or SSH over the existing connection (`EVSEMeter.Ask`). A write is logged as a change.
-- **To be built:** `identity`, `credentials` and `newConnection` there; `Unreachable` and `TimedOut` told apart from `failed`; a connection of its own over a WebSocket and SSH; the variable `QueryModbus`; the messages `QueryModbusRequest` and `QueryModbusResponse` of OCPP 1.6 and 2.1 in WWCP_OCPP, answered with the same result as the page; the command `queryModbus <evse> <function> <address> (<count> | <value> …) [as <identity> | ephemeral | none] [new]` at the station's command line, and the same at the command line of the CSMS, which sends the request to the charging station it is working with.
+- **To be built:** `identity`, `credentials` and `newConnection` there; `Unreachable` and `TimedOut` told apart from `failed`; a connection of its own over a WebSocket and SSH; the messages `QueryModbusRequest` and `QueryModbusResponse` of OCPP 1.6 and 2.1 in WWCP_OCPP, answered with the same result as the page; the command `queryModbus <evse> <function> <address> (<count> | <value> …) [as <identity> | ephemeral | none] [new]` at the station's command line, and the same at the command line of the CSMS, which sends the request to the charging station it is working with.
 
 
-## 8. Questions to decide
+## 8. Decisions
 
-| # | Question | Recommendation |
+Decided by Achim on 2026-12-06:
+
+| # | Question | Decision |
 |---|---|---|
 | Q1 | Name of the request: `QueryModbus`, after `QueryDNS` and the *query* of the Modbus serial-line specification, or `SendModbusRequest`? | `QueryModbus`. |
-| Q2 | Default of `QueryModbus`: `Read`, or `ReadWrite`? | `Read`: a write changes a meter a charge is billed by; switching writes on is one `SetVariables`, logged and visible. |
-| Q3 | Writes while a transaction runs at the EVSE: refused (`TransactionOngoing`), or left to the meter? | Refused: a write into the session model of a meter that signs the running session could end or spoil it. |
+| Q2 | A switch of the station that allows reads only, or reads and writes? | **No switch.** The certificate and the role decide (section 1): a global switch for writes would be too strict. |
+| Q3 | Writes while a transaction runs at the EVSE? | **Allowed**, with the right role: a meter may have to be written during a transaction, e.g. to be asked for an intermediate signed meter value. A role that may not write is refused by the meter, as at any other time. |
 | Q4 | Must `identity` carry a SunSpec role, be valid now? | No: showing a certificate without a role or out of its validity is what such a test is for; only a switched-off identity is refused. |
-| Q5 | Other functions: coils (1, 2, 5, 15), *Read Device Identification* (43/14)? | Not in 0.1: SunSpec needs registers only; added when a device needs them. |
+| Q5 | Other functions: coils (1, 2, 5, 15), *Read Device Identification* (43/14)? | Not yet: SunSpec needs registers only; added when a device needs them. |
 | Q6 | Another login over a WebSocket or SSH, with its secret in the request, to test another role? | No: secrets of other logins do not go over OCPP for a test; a CSMS that wants another role changes `Login` and `Password` of the meter's connection (G8) and asks again. |
 | Q7 | Besides the meters of the EVSEs, other Modbus devices of a station or Local Controller ([Secure Modbus](README.md), section 9.7)? | Later, by a `device` instead of `evseId`, once such devices are configured in the Device Model; never by a free address. |
 | Q8 | Security events for a QueryModbus that found a meter not believed? | No: the response is the report, and the station's own connection tells its own events (G3). |
@@ -327,7 +321,7 @@ The properties of OCPP v1.6, with `statusInfo` instead of `reasonCode` and `evse
 
 ## 9. Relation to other white papers
 
-- [Secure Modbus](README.md): the transports, the meters of a station, `ModbusTLSClientController` whose instances `evseId` names and whose instance without a name gets `QueryModbus`, the certificate status of G1 and the meter connections of G8 that QueryModbus signs in over.
+- [Secure Modbus](README.md): the transports, the meters of a station, `ModbusTLSClientController` whose instances `evseId` names, the certificate status of G1 and the meter connections of G8 that QueryModbus signs in over.
 - [Modbus/TLS](ModbusTLS.md): the SunSpec roles, the station's identities and how it chooses the read and the write identity, which `identity` overrides, and how a meter's certificate is believed.
 - [Modbus over SSH](ModbusSSH.md): how the station signs in over SSH, which `credentials` varies, and the host key verdicts of section 3.
 - [QueryDNS](../SecureDNS/QueryDNS.md): the sibling tool for name resolution, whose shape QueryModbus follows.
