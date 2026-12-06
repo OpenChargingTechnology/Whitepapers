@@ -26,7 +26,7 @@ In private networks NTS rarely fails because of its cryptography, but often beca
 
 SSH, on the other hand, is present on almost every networked device and in every operator's toolbox. An SSH host key is a bare public key without a validity period: it is pinned, signed by a lightweight SSH certificate authority, or published in the DNS. Client authentication with public keys is the normal case, not the exception.
 
-The goal is a second transport for the same NTS-KE logic, not a replacement of RFC 8915 on the public Internet (section 4.1 of [Critical Legal Time Services](../CriticalLegalTimeServices/README.md)). It is meant for the managed networks with trust zones of section 4.2 of that paper.
+The goal is a second transport for the same NTS-KE logic, not a replacement of RFC 8915 on the public Internet (section 4.1 of [Critical Legal Time Services](CriticalLegalTimeServices.md)). It is meant for the managed networks with trust zones of section 4.2 of that paper.
 
 
 ## 2. Background: NTS-KE according to RFC 8915
@@ -270,7 +270,7 @@ What the client identity brings:
 - Cookies are only handed out after a successful authentication. The cookies themselves remain anonymous, and the NTP server notices no difference.
 - The NTS-KE server may name different NTP servers in the *NTPv4 Server Negotiation* record per client or group of clients. Over TLS it knows little more than the source address, which says little behind NAT or a private APN; over SSH it knows the identity. This serves:
   - **Reachability**: a charging station behind a local controller often reaches only the NTP server of that controller (section 8.3), a backend system the central one.
-  - **Classes of time sources**: devices whose clock matters under legal metrology get the traceable servers of the legal time ([Critical Legal Time Services](../CriticalLegalTimeServices/README.md)), all others a general pool, which spares the scarce servers.
+  - **Classes of time sources**: devices whose clock matters under legal metrology get the traceable servers of the legal time ([Critical Legal Time Services](CriticalLegalTimeServices.md)), all others a general pool, which spares the scarce servers.
   - **Separation of tenants**: an operator serving several CPOs gives each of them NTP servers of its own with a cookie master key of its own, and the NTS-KE server keeps one master key per group. A compromised NTP server can then read the cookies of its own group only.
   - **Gradual migration**: one group of devices moves to a new NTP server first, the others later.
 - Towards passive observers the unlinkability of cookies of RFC 8915 is preserved. The operator itself can now attribute the cookies it hands out to an identity instead of an IP address only, which is usually intended in managed networks.
@@ -397,7 +397,7 @@ Access rules:
 - **Separation by account**: client accounts get the subsystem only, administrator accounts the command line only. A client key never opens the command line.
 - **Restricted reachability**: the command line is offered only on a management network, or on a port of its own that is filtered accordingly.
 - **Strong authentication**: public keys, preferably hardware-backed, and optionally a second factor such as [time-based one-time passwords](../TimeBasedOneTimePasswords/README.md).
-- **Evidence**: every change of the time configuration is logged together with the administrator who made it, in the same spirit as section 4.2 of [Critical Legal Time Services](../CriticalLegalTimeServices/README.md) records every change of the legal time configuration of a charging station.
+- **Evidence**: every change of the time configuration is logged together with the administrator who made it, in the same spirit as section 4.2 of [Critical Legal Time Services](CriticalLegalTimeServices.md) records every change of the legal time configuration of a charging station.
 
 
 ### 8.3 Subsystem on the Shared SSH Listener of a Charging Infrastructure Node
@@ -417,7 +417,7 @@ SSH listener of a local controller (one port, one host key)
 - **Authorization per subsystem**: the login of a station is restricted to the subsystems it may use, e.g. `ocpp@…` and `ntske/1@…`, without shell, `exec`, SFTP or forwarding. NTS-KE is granted explicitly like any other subsystem, so that a key admitted for OCPP does not obtain cookies by itself, and vice versa. On a Local Controller and a CSMS of the reference implementation the grant is the login group's ([OCPP over SSH](../OCPP-over-SSH/README.md), section 5.2). Rules by source network, or by the local address a connection arrived at, apply to NTS-KE as to the other subsystems.
 - **A channel of the one connection**: the station keeps one SSH connection to the node, and NTS-KE and OCPP are channels of it, whichever comes first. On a connection that is there already, key exchange and authentication are skipped, and an exchange costs the channel request, the subsystem request and the records, i.e. about 3 round trips instead of 7 to 9 (section 3.2). A short connection of its own with the same key remains possible.
 - **Option A and long-lived connections**: an OCPP connection over SSH lasts days or weeks, while `exporter_secret` is constant per connection (section 4.3). Every exchange on it, e.g. when the cookies run out, still gets keys of its own from the nonce the server sends with it, so a station uses option A for as long as the connection lasts.
-- **Time server of the station network**: a local controller between the station network and its uplink is a natural time server for its stations. It synchronizes upstream itself, e.g. with NTS over TLS (section 4.1 of [Critical Legal Time Services](../CriticalLegalTimeServices/README.md)), runs the NTP server of the station network, and names itself in the *NTPv4 Server Negotiation* record. The stations then need neither a route to an external time server nor a certificate.
+- **Time server of the station network**: a local controller between the station network and its uplink is a natural time server for its stations. It synchronizes upstream itself, e.g. with NTS over TLS (section 4.1 of [Critical Legal Time Services](CriticalLegalTimeServices.md)), runs the NTP server of the station network, and names itself in the *NTPv4 Server Negotiation* record. The stations then need neither a route to an external time server nor a certificate.
 - **Administration**: the commands of section 8.2 become part of the command line of the node, under its existing accounts and permissions.
 - **Attack surface**: the cookie master key now shares a process with OCPP, the command line, SFTP and the logins of all stations, which is more than in section 8.1. Where this is not acceptable, the node relays the records over a local socket to a separate NTS-KE server, as the helper program of section 8.4 does, and the master key stays there. Option A is then only possible if the node passes the exporter secret of the connection along with the records.
 - **Limits**: NTS-KE on an existing connection adds no handshake load. Connection limits of the listener are kept separately for stations and administrators, so that a station network cannot lock out its administrators (section 9).
@@ -502,7 +502,7 @@ The problem of a missing internal PKI can partly be solved within TLS as well, a
 - [NTP over SSH](NTP-over-SSH.md): NTP itself in a channel of SSH, for stations that cannot reach UDP port 123. It needs no key exchange, and takes the variables of SSH and the rules for host keys of section 7 and the security considerations of section 9.
 - [OCPP over SSH](../OCPP-over-SSH/README.md): the station's SSH connection to an SSH peer, which section 8.3 and `SSHConnection` `Shared` open the subsystem on, and which OCPP is a channel of as well (its section 7.2).
 - [DNS over SSH](../SecureDNS/DNS-over-SSH.md): the subsystem `dns@open.charging.cloud` on the same SSH connections, its host keys held to the same rules (section 7).
-- [Critical Legal Time Services](../CriticalLegalTimeServices/README.md): the managed networks with trust zones of its section 4.2 are the environment this paper is written for.
+- [Critical Legal Time Services](CriticalLegalTimeServices.md): the managed networks with trust zones of its section 4.2 are the environment this paper is written for.
 - [Secure Name Resolution for OCPP](../SecureDNS/README.md): pins and `OnPinMismatch` mean the same here; trust on first use, which it has for TLS, is not offered over SSH (section 7). SSHFP records are only as trustworthy as the DNSSEC validation of the name resolution.
 - [Secure SSH Configuration](../SecureSSHConfiguration/README.md) (upcoming): the hardening of the SSH servers and clients of this paper.
 
@@ -705,10 +705,10 @@ The [tests of Hermod](https://github.com/Vanaheimr/Hermod/blob/master/HermodTest
 - Whether the SSH stack and the cookie master key of section 8.1 should run in separate processes, as OpenSSH separates privileges.
 - Test the OpenSSH profile of section 8.4 end to end, which needs the helper program first.
 - How a node is configured to host the NTS server of section 8.3: its NTP port, the master key, and the NTP server it names to its stations.
-- Key rotation for `SSHClientPublicKey`, and security events for host key mismatches.
+- Key rotation for `SSHClientPublicKey`. (Host key mismatches are told as `InvalidTimeServerHostKey` and `TimeServerHostKeyChanged`, section 3.2.6 of [Secure Time Synchronization](README.md).)
 - Specify the SSH exporter of section 4.3 as an Internet-Draft of its own in the SSHM working group, independent of NTS. It is useful beyond NTS, and as cryptography of its own it needs an outside review most.
 - Discovery: whether a client may learn from the DNS that a server offers NTS-KE over SSH, and on which port.
-- Relation to the upcoming [NTS-over-OCPP](../NTS-over-OCPP/README.md) white paper.
+- Relation to the upcoming [NTS-over-OCPP](NTS-over-OCPP.md) white paper.
 - Whether any scenario justifies a contribution of the client to the nonce of option A or the secret of option B, which adds nothing against outsiders as long as the server learns both keys anyway (sections 4.3 and 4.4). A method that takes one would carry it in the data of its entry in the request (section 5).
 - How the policies per client of section 6.2 are configured: groups of SSH identities, the NTP servers and cookie master keys of each group, and the commands of section 8.2 for them.
 - The path to standardization of the subsystem and the record: an Internet-Draft in the NTP working group; a specification of our own with IANA registrations only, i.e. the subsystem name through *Expert Review* (section 3.1) and the record type through *Specification Required* (section 5), neither of which needs an RFC; or the private name and record type alone. Proposed: a specification of our own first, with an early registration of the record type; its draft is [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md).

@@ -1039,7 +1039,7 @@ Three stay open:
 - [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../EVQITransport/RawPublicKeys.md):
   the same problem, solved inside TLS (chapter 9).
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
-  [Critical Legal Time Services](../CriticalLegalTimeServices/README.md): NTS-KE servers are found by
+  [Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md): NTS-KE servers are found by
   name, and a station with a wrong clock has to find them before it can check a certificate
   (section 1.3).
 - [DNS over OCPP](DNS-over-OCPP.md) (draft): DNS inside OCPP messages, over any OCPP

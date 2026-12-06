@@ -161,7 +161,7 @@ In such settings, many security-relevant parameters can be centrally managed. Ti
 
 As a consequence, the relative importance of external mechanisms such as public DNS may be reduced, while **operator-controlled configuration and governance mechanisms** become more significant. Security controls can be adapted to the specific risk profile, topology, and regulatory exposure of the operator’s infrastructure.
 
-This also shifts the locus of responsibility. While manufacturers must still provide secure and capable implementations, many of the identified requirements are best implemented and enforced by the CPO. These requirements can be communicated to charging stations dynamically via OCPP rather than being statically embedded in the device firmware; section 3 of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper defines how. Every such change of the legal time configuration is recorded in the charging station's secure metrological log, naming who made it, so that control by the operator does not come at the cost of evidence. This allows operators to align time security policies with their broader cybersecurity governance, incident handling processes, and NIS2 compliance strategies.
+This also shifts the locus of responsibility. While manufacturers must still provide secure and capable implementations, many of the identified requirements are best implemented and enforced by the CPO. These requirements can be communicated to charging stations dynamically via OCPP rather than being statically embedded in the device firmware; section 3 of the [Secure Time Synchronization](README.md) white paper defines how. Every such change of the legal time configuration is recorded in the charging station's secure metrological log, naming who made it, so that control by the operator does not come at the cost of evidence. This allows operators to align time security policies with their broader cybersecurity governance, incident handling processes, and NIS2 compliance strategies.
 
 However, this flexibility comes with a caveat: the underlying time mechanisms must remain robust even if operator controls fail or are misconfigured. A layered approach is therefore required, where manufacturer-provided security guarantees form a hard minimum baseline, and operator-managed controls provide additional resilience and policy enforcement on top.
 
@@ -272,7 +272,7 @@ Yet, DNS stays primary source! *See also: Strict Transport Security (MTA-STS)*.
 
 `id` names this version of the policy. It MUST equal the `id` of the `_nts-policy` TXT record through which the policy was found (section 5.2.1), and of every status document that refers to it (section 5.3).
 
-`quorum.servers` is what the provider's own servers are held to among themselves, measured against its references: nanoseconds. A client cannot measure that across networks with asymmetric delays. What it can compare are the offsets several servers gave it in one round, in milliseconds. That is `quorum.clients`, which corresponds to *MinServers* and *MaxDeviation* of the NTP Client Group Controller in the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper.
+`quorum.servers` is what the provider's own servers are held to among themselves, measured against its references: nanoseconds. A client cannot measure that across networks with asymmetric delays. What it can compare are the offsets several servers gave it in one round, in milliseconds. That is `quorum.clients`, which corresponds to *MinServers* and *MaxDeviation* of the NTP Client Group Controller in the [Secure Time Synchronization](README.md) white paper.
 
 NTS-KE always runs over TLS 1.3 or later ([RFC 8915](https://datatracker.ietf.org/doc/html/rfc8915) §3), so `hosts[].ntske.tlsMinVersion` cannot be lower than 1.3. `httpsTLSMinVersion` applies only to the HTTPS endpoints of the policy itself: status, reports, reporting and attestations. The ALPN of NTS-KE is `ntske/1`.
 
@@ -535,7 +535,7 @@ If this intersection is empty, the client **MUST** treat the configuration as in
 
 ##### Static and Operator-Managed Configurations
 
-Not every client discovers its servers via DNS SRV. In managed networks (section 4.2) the operator often configures them, e.g. via OCPP (see the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper, section 3). A client may also have no applicable NTS policy document at all. Applied literally, the intersections above would then be empty, and every such configuration would be invalid. Therefore:
+Not every client discovers its servers via DNS SRV. In managed networks (section 4.2) the operator often configures them, e.g. via OCPP (see the [Secure Time Synchronization](README.md) white paper, section 3). A client may also have no applicable NTS policy document at all. Applied literally, the intersections above would then be empty, and every such configuration would be invalid. Therefore:
 
 - A configured list takes the place of the DNS SRV results of the same kind: a list of NTS-KE servers that of `_ntske._tcp`, a list of NTP servers that of `_ntp._udp`.
 - A set the client does not use takes no part in an intersection: no DNS SRV discovery of that kind, or no applicable policy document. Such a set is no constraint, and it is not an empty set.

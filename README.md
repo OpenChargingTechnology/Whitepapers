@@ -82,10 +82,12 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 ### 1.4 Authenticated Time Synchronization (NTP/NTS)
 
 - [Secure Time Synchronization for OCPP v1.6 and v2.x](SecureTimeSync/README.md) (EU RED/CRA, EU MID)
+- [Critical Legal Time Services](SecureTimeSync/CriticalLegalTimeServices.md): time as legal evidence, and why legal time fails closed (EU MID)
+- [Synchronization and Time Server Tests on Demand for OCPP](SecureTimeSync/SyncNetworkTime.md): `SyncNetworkTime` and `TestTimeServer`, `syncNTS` on the command line (EU RED/CRA, EU MID)
 - [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
 - [NTP over SSH](SecureTimeSync/NTP-over-SSH.md) (EU RED/CRA)
 - [NTS Client Configuration for OCPP](SecureTimeSync/NTSClientConfiguration.md): every setting of the time client and how time servers are authenticated over TLS and SSH, or not at all (EU RED/CRA, EU MID)
-- [NTS-over-OCPP](NTS-over-OCPP/README.md) *(Upcoming)*
+- [NTS-over-OCPP](SecureTimeSync/NTS-over-OCPP.md) *(Upcoming)*
 
 
 ### 1.5 Metrological Data Transport (mCBOR)

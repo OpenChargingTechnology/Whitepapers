@@ -487,7 +487,7 @@ Who may send it is who may create a peer: the primary (section 4.1).
 ## 5. New messages
 
 All new messages are new actions, for OCPP 2.1 and for OCPP 1.6 (as vendor extension actions, in
-the way the actions of Secure Time Synchronization section 3.3.5 are). Like every message they may
+the way the actions of Synchronization and Time Server Tests on Demand, section 4, are). Like every message they may
 carry `customData` and `signatures`, which the tables leave out. Under
 [Signed OCPP Messages](../SignedMessages/README.md) they need the permissions `connections:run`
 (`TestConnection`, `CloseConnection`) and `connections:read` (`GetConnections`).
@@ -511,7 +511,7 @@ of the peer, and a response held back that long would hold up every other reques
   implementation: 2 s) to see whether anything is said, and closes the connection with a normal
   close code.
 - **Disabled peers are tested.** That is the point: a peer is added disabled, tested, and enabled
-  when the test went through, as a time server of Secure Time Synchronization section 3.2.7 is.
+  when the test went through, as a time server is by `TestTimeServer` (Synchronization and Time Server Tests on Demand).
 - **A test changes nothing.** It is not the peer's connection: it uses a client of its own, does
   not register, sends nothing from any queue, learns no pin and no host key on first use, and
   leaves no route. A peer that is connected is tested with a second, separate connection; under

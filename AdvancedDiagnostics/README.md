@@ -908,7 +908,7 @@ This tool will test whether the network configuration to access a CSMS is comple
 
 This tool tests whether the configured *Network Time Security (NTS)* time servers are configured correctly (complete, free of contradictions) and whether they can be reached, and reports the *NTP/NTS* time information received.
 
-It is specified as two requests of the [Secure Time Synchronization](../SecureTimeSync/README.md) white paper (section 3.2.7). Both are answered at once, and report their outcome in a *NotifyNetworkTimeResultRequest*:
+It is specified as two requests of the white paper [Synchronization and Time Server Tests on Demand](../SecureTimeSync/SyncNetworkTime.md). Both are answered at once, and report their outcome in a *NotifyNetworkTimeResultRequest*:
 - `TestTimeServer` asks one time server step by step, and says at which stage it failed: name resolution, connection, server authentication, key exchange or time request. It changes nothing the legal time rests on, and can be repeated as often as it helps.
 - `SyncNetworkTime` asks a group of time servers now, and says whether its answers reach the quorum and whether the time is legal time. It is a round of the group with all its consequences: a failed one counts towards `MaxErrors`.
 

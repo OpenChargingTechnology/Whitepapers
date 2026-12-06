@@ -844,7 +844,7 @@ This paper uses the same roles for signed messages:
 | `TriggerMessage` for `StatusNotification` | `state:run` | new resource: the EVSE status reported again |
 | `TriggerMessage` for `SignChargingStationCertificate`, `SignV2GCertificate`, `SignV2G20Certificate`, `SignCombinedCertificate` | `certificates:edit` | a new key and certificate are requested |
 | `TriggerMessage` for any other message | `node:run` | new resource |
-| `SyncNetworkTime`, `TestTimeServer` | `nts:run` | as `syncNTS` on the command line ([Secure Time Synchronization](../SecureTimeSync/README.md), section 3.2.7) |
+| `SyncNetworkTime`, `TestTimeServer` | `nts:run` | as `syncNTS` on the command line ([Synchronization and Time Server Tests on Demand](../SecureTimeSync/SyncNetworkTime.md)) |
 | `RequestStartTransaction`, `RequestStopTransaction` | `session:run` | |
 | `UnlockConnector` | `unlock:run` | new resource of the station |
 | `ChangeAvailability` | `availability:edit` | |

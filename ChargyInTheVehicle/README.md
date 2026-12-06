@@ -149,7 +149,7 @@ The vehicle records the offsets of both station clocks at the start and at the e
 
 ISO 15118-2 has no header timestamp. There the meter's `TMeter` is the only clock the vehicle sees, and only once a `MeterInfo` arrives.
 
-How the station should obtain legally defensible time is the subject of two companion papers: [Secure Time Synchronization for OCPP](../SecureTimeSync/README.md) and [Critical Legal Time Services](../CriticalLegalTimeServices/README.md).
+How the station should obtain legally defensible time is the subject of two companion papers: [Secure Time Synchronization for OCPP](../SecureTimeSync/README.md) and [Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md).
 
 ### 6.2 Building blocks
 
