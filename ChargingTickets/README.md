@@ -705,6 +705,10 @@ believes nothing but signatures, and the composite is why it may believe them fo
 
 ### 10.8 What the station checks
 
+The reference implementation checks with the code the EMSP issues by: `OfflineTicketCheck`
+in WWCP_CoreData (namespace `cloud.charging.open.protocols.WWCP.ChargingTickets`), beside
+the ticket, its conditions, the start and stop request and the status list.
+
 1. It holds a status list of the ticket's `emsp` that is not over (§10.4): now not before its
    `iat`, and before its `exp`.
 2. The ticket is signed by one of the ticket issuers it holds of that EMSP, with that
@@ -947,8 +951,6 @@ M', both halves, the key files and certificate requests - it checks against the 
   roots out with the tickets; not decided.
 - **A signed answer of the station** (§10.7): the station might sign its answer with its key,
   over the SHA-256 of the start request, as the holder's evidence beside the meter's.
-- **Code shared.** The station and the EMSP are to check tickets with the same code; the
-  reference implementation means to move it out of the EMSP into a library both use.
 - **A ticket started on twice** (§10.9): the reference implementation does not yet read CDRs
   of a ticket's id, nor take back an account's tickets when one comes twice.
 - **Required conditions told in the ticket.** Today an app learns what is required from the
