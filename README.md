@@ -52,7 +52,7 @@ Together with proper certificate chain validation and hostname verification, the
 
 SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SFTP)*, and encrypted *TCP Tunneling*. However, its extensible connection protocol also supports additional application-layer protocols through dedicated SSH channels and named subsystems. This makes SSH an interesting alternative transport and authentication framework for private EV charging infrastructure networks, particularly when decentralized trust relationships between known devices are desirable and operating a dedicated X.509 PKI would introduce unnecessary complexity.
 
-- [DNS over SSH](DNS-over-SSH/README.md) (EU RED/CRA)
+- [DNS over SSH](SecureDNS/DNS-over-SSH.md) (EU RED/CRA)
 - [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
 - [NTP over SSH](SecureTimeSync/NTP-over-SSH.md) (EU RED/CRA)
 - [OCPP over SSH](OCPP-over-SSH/README.md) (EU RED/CRA)
@@ -71,8 +71,9 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 ### 1.3 Secure Domain Name Service (DNS)
 
 - [Secure Name Resolution for OCPP v1.6 and v2.x](SecureDNS/README.md) (EU RED/CRA)
-- [DNS over SSH](DNS-over-SSH/README.md) (EU RED/CRA)
-- [DNS-over-OCPP](DNS-over-OCPP/README.md) *(Upcoming)*
+- [DNS over SSH](SecureDNS/DNS-over-SSH.md) (EU RED/CRA)
+- [DNS Client Configuration for OCPP](SecureDNS/DNSClientConfiguration.md): every setting of the DNS client and how name servers are authenticated over TLS, SSH and Multicast DNS (EU RED/CRA)
+- [DNS-over-OCPP](SecureDNS/DNS-over-OCPP.md) *(Upcoming)*
 
 - DNS Service Records for High-Availability *(Upcoming)*
 

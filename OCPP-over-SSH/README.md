@@ -589,7 +589,7 @@ A node of the reference implementation runs one SSH server, and serves on it wha
 | `ocpp@open.charging.cloud` | stations; on a station: commissioning accounts (chapter 8) | Local Controller, CSMS, station |
 | `wwcp@open.charging.cloud` | neighbouring WWCP networking nodes | WWCP_Core has it; no node serves it yet |
 | `ntske/1@open.charging.cloud` | stations and nodes that use its time server | nodes with an NTS server ([NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md), section 8.3): WWCP_Node serves it of an NTS server it is handed. The Local Controller and the CSMS give it to the stations of a login group that says so (section 5.2), but host no NTS server of their own yet |
-| `dns@open.charging.cloud` | stations that have their names over it | no node serves it yet ([DNS-over-SSH](../DNS-over-SSH/README.md)); the Local Controller and the CSMS give it to the stations of a login group that says so (section 5.2) |
+| `dns@open.charging.cloud` | stations that have their names over it | no node serves it yet ([DNS-over-SSH](../SecureDNS/DNS-over-SSH.md)); the Local Controller and the CSMS give it to the stations of a login group that says so (section 5.2) |
 
 ### 7.2 One connection to an SSH peer, and its channels
 
@@ -613,7 +613,7 @@ a probation ran out, the station closes the SSH connection itself.
   channel of the same connection (`SSHConnection` `Shared`), so that it needs no key, pin or account
   of its own for time. Built: the node owns the connection, the key exchange has it made where
   nothing else did, and closes its own channel only (that paper's section 7).
-- **DNS.** [DNS over SSH](../DNS-over-SSH/README.md) does the same for names with `dns@`; not built
+- **DNS.** [DNS over SSH](../SecureDNS/DNS-over-SSH.md) does the same for names with `dns@`; not built
   yet.
 - **SFTP for logs and firmware.** `GetLog` and `UpdateFirmware` name a URL the station uploads to or
   downloads from, today HTTP(S) or FTP(S) with credentials in the URL. An `sftp://` location on the
@@ -662,7 +662,7 @@ Rules for `SetVariablesRequest`:
   stores them as one step. A peer that another request, or the station's own configuration
   interface, added or changed in between is neither lost nor written over.
 - **A time or name server refers to a peer by its address**, with `SSHConnection` `Shared`
-  ([NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 7; [DNS over SSH](../DNS-over-SSH/README.md),
+  ([NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 7; [DNS over SSH](../SecureDNS/DNS-over-SSH.md),
   section 7.1). Where the address is no peer, that server cannot be reached.
 - **Who may write the peers** is the station's signature policy to say, as for every other
   component ([Signed Messages](../SignedMessages/README.md)): `SSHPeerController` belongs to the

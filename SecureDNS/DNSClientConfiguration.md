@@ -19,9 +19,9 @@ OCPP 2.x Device Model and in OCPP 1.6 configuration keys, and above all how each
   to such a host is held to instead.
 
 Why these mechanisms exist, and the protocols themselves, are the subject of other papers:
-[Secure Name Resolution for OCPP](../SecureDNS/README.md) (the threat model, DNS over TLS and
+[Secure Name Resolution for OCPP](README.md) (the threat model, DNS over TLS and
 HTTPS, the strict usage profile, the `DNSClientController` and `DNSServerController` components)
-and [DNS over SSH](../DNS-over-SSH/README.md) (the subsystem, its identities, the transport
+and [DNS over SSH](DNS-over-SSH.md) (the subsystem, its identities, the transport
 `SSH`). This paper does not repeat their reasoning; it says what is configured and how, as built,
 and points to the section that explains it.
 
@@ -80,7 +80,7 @@ and points to the section that explains it.
 
 All configured servers are asked **in parallel**, and the first valid answer is taken. The security
 of name resolution is therefore that of the **weakest** server: one server in clear text undoes
-every pin of the others ([Secure Name Resolution](../SecureDNS/README.md), section 2.4). A set that
+every pin of the others ([Secure Name Resolution](README.md), section 2.4). A set that
 mixes encrypted and unencrypted servers is warned about in the log and on the web interface;
 `encryptedOnly` makes the node ask only the encrypted ones.
 
@@ -126,7 +126,7 @@ server asked over SSH, an `ssh` object for a server asked over TLS.
 ### 4.1 Three questions
 
 At every TLS handshake with a name server, the node asks three questions in this order. A *no* to
-any of them ends the handshake ([Secure Name Resolution](../SecureDNS/README.md), section 2.3):
+any of them ends the handshake ([Secure Name Resolution](README.md), section 2.3):
 
 1. **Is the certificate issued for the server?** For the name or the IP address it is dialled at.
    This check is never relaxed, by no pin and no other setting. A server dialled by its IP address
@@ -153,7 +153,7 @@ pinning it or by being the first to be asked.
 **Groups of root CAs.** A root CA for name servers may be installed with a `certificateGroup`
 (OCPP 2.x *InstallCertificateRequest*, extended by the certificate type
 `NameServerRootCertificate` and the property `certificateGroup`;
-[Secure Name Resolution](../SecureDNS/README.md), section 3.1.3). In the node's store it is then
+[Secure Name Resolution](README.md), section 3.1.3). In the node's store it is then
 also marked `dnsca-<group>`. A server that names a group is anchored at the roots of that group
 **alone**: not at a root of the operating system, not at one installed without a purpose, and not
 at a pinned root outside the group. Root pins narrow that further.
@@ -282,7 +282,7 @@ are the stronger protection.
 ### 5.1 A connection of its own
 
 A server with `"transport": "SSH"` is asked over the subsystem `dns@open.charging.cloud` of
-[DNS over SSH](../DNS-over-SSH/README.md). Its settings are an object `ssh` in its entry - the same
+[DNS over SSH](DNS-over-SSH.md). Its settings are an object `ssh` in its entry - the same
 words a time server whose key exchange goes over SSH uses
 ([NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 7):
 
@@ -306,7 +306,7 @@ words a time server whose key exchange goes over SSH uses
 - **Nothing is learned on first use.** `TrustOnFirstUse` stays `None` for a server over SSH:
   unlike over TLS (section 4.5), a learned host key would narrow nothing, it would be the whole
   check. A host key is pinned by the CSMS, at commissioning, or taken from the `hostKeys` of an
-  `InstallSSHKey` response ([DNS over SSH](../DNS-over-SSH/README.md), section 7.3).
+  `InstallSSHKey` response ([DNS over SSH](DNS-over-SSH.md), section 7.3).
 - **SSHFP records** authenticate nothing here: they would have to be resolved through a resolver
   that is already trusted.
 - `CertificatePins`, `RootPins`, `RootCAs` and `TrustOnFirstUse` do not apply to a server over SSH
@@ -389,8 +389,8 @@ pinned is checked as usual, and a mismatch follows `OnPinMismatch`; nobody is as
 
 ## 8. Changing the configuration safely
 
-The rules of [Secure Name Resolution](../SecureDNS/README.md), section 3.1.3, and of
-[DNS over SSH](../DNS-over-SSH/README.md), section 7.2, in short:
+The rules of [Secure Name Resolution](README.md), section 3.1.3, and of
+[DNS over SSH](DNS-over-SSH.md), section 7.2, in short:
 
 - **Dependent settings in one change.** A pin needs an encrypted transport, `OnPinMismatch` a pin,
   the SSH settings the transport `SSH`. With the *DataConsistencyModel* `ACID` (or `BASE`) of
@@ -573,7 +573,7 @@ Built in the reference implementation, with tests: everything above, unless list
   dialled by its IP address is checked against that address.
 - `DNSServerController.Enabled` and `Priority`: every configured server is asked, all in parallel.
 - **The node's DNS key over OCPP.** `ClientPublicKey[DNS]` is shown, but not enrolled, rotated or
-  aged over OCPP, and has no OCPP 1.6 key ([DNS over SSH](../DNS-over-SSH/README.md), section
+  aged over OCPP, and has no OCPP 1.6 key ([DNS over SSH](DNS-over-SSH.md), section
   10.3).
 - **Discovery of encrypted resolvers** by DHCP or router advertisements (RFC 9463) or by the
   resolver itself (RFC 9462): only configured resolvers are asked.
@@ -595,10 +595,10 @@ Built in the reference implementation, with tests: everything above, unless list
 
 ## 13. Relation to other white papers
 
-- [Secure Name Resolution for OCPP](../SecureDNS/README.md): why name resolution has to be secured,
+- [Secure Name Resolution for OCPP](README.md): why name resolution has to be secured,
   the transports DoT and DoH, the strict profile, and the full definition of `DNSClientController`,
   `DNSServerController` and the OCPP 1.6 keys. This paper follows its definitions.
-- [DNS over SSH](../DNS-over-SSH/README.md): the protocol of the transport `SSH`, the identities on
+- [DNS over SSH](DNS-over-SSH.md): the protocol of the transport `SSH`, the identities on
   both ends, deployment profiles and its additions to the Device Model.
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pins, root groups, `OnPinMismatch` and
