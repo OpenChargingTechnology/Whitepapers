@@ -253,7 +253,7 @@ The security of the whole mechanism stands and falls with the verification of th
 | Pinned host key         | fingerprint in the client configuration, e.g. `SSHHostKeyPins` (section 7) | no | few servers, devices without a real-time clock |
 | SSH host certificate    | one CA key (`@cert-authority`), signed with `ssh-keygen -s` | only with a limited validity; `-V always:forever` is possible | many servers, key rotation without touching the clients |
 | SSHFP record in the DNS | DNSSEC ([RFC 4255](https://datatracker.ietf.org/doc/html/rfc4255), [RFC 6594](https://datatracker.ietf.org/doc/html/rfc6594), [RFC 7479](https://datatracker.ietf.org/doc/html/rfc7479)) | yes, for the validity of the RRSIG records | networks with a DNSSEC infrastructure |
-| Trust on first use      | the first contact | no | laboratories only, never in operation |
+| Trust on first use      | the first contact | no | not offered (section 7) |
 
 For devices without a battery-backed real-time clock, the pinned host key and the host certificate without an expiry date are the only mechanisms without a bootstrapping problem. SSH certificates with a limited validity raise the same question as X.509 certificates.
 
@@ -291,7 +291,14 @@ The NTP Client Controller of section 3.2.4 of the [Secure Time Synchronization](
 | SSHHostKeyFingerprint | optional | ro         | string    | ""            | -                     | The SHA-256 fingerprint of the host key the server showed at its last NTS-KE handshake. |
 
 - **Client keys**: the charging station generates its Ed25519 key pair itself, and the private key never leaves the device. The CSMS reads `SSHClientPublicKey` and enters it into the `authorized_keys` of the NTS-KE server, or has it signed by the operator's SSH user CA.
-- **Pins**: `OnPinMismatch` applies to `SSHHostKeyPins` and `SSHHostCAs` as it does to certificate pins. Whether `TrustOnFirstUse` needs a value `HostKey` of its own is open.
+- **Pins**: `OnPinMismatch` applies to `SSHHostKeyPins` and `SSHHostCAs` as it does to certificate pins.
+- **No trust on first use**: `TrustOnFirstUse` has no value for SSH and stays `None` in the modes `NTSSSH` and `NTPSSH` (section 10.7). A host key is never learned from the first handshake, neither in operation nor in a laboratory.
+  - Over TLS a pin is learned only from a certificate that was accepted already, by its chain to `RootCAs` and by the server's name ([Secure Name Resolution](../SecureDNS/README.md), section 2.3): trust on first use narrows what was checked. A host key without an SSH CA has been checked by nothing at its first contact, so learning it would believe whoever answers first.
+  - A clock cannot be set on probation. [OCPP over SSH](../OCPP-over-SSH/README.md) learns a host key on probation because the station executes nothing before a signed pin set confirms it (its section 10.4). A time server on probation could not be asked before such a confirmation either, and the confirmation carries the very pin a CSMS could have set in the first place. A time once taken from a wrong server is in the secure metrological log, in tariffs and in the checks of certificates, and cannot be taken back.
+  - A station that is to have no pin of its own for time takes `SSHConnection` `Shared` (below): its key exchange uses the host key of the SSH peer, which OCPP may learn on first use, on probation. Until that key is confirmed, the NTS-KE server cannot be reached.
+  - To commission a server, its fingerprint is read on the server with `ssh-keygen -l -f` on its host key, or from the station: the reference implementation logs the host key a refused server showed.
+
+  Name servers over SSH ([DNS over SSH](../DNS-over-SSH/README.md), decision 4 of chapter 12) and file servers ([SFTP for Logfile Uploads and Firmware Downloads](../SFTP-FileTransfers/README.md), section 1.3) follow the same rule.
 - **Fingerprints**: unlike the certificate pins of the Secure Time Synchronization white paper, which hash the whole certificate, an SSH fingerprint is the SHA-256 hash of the public key alone.
 - **A shared connection**: with `SSHConnection` `Shared` the charging station needs no key pair, pin or account of its own for time. It uses those of the one SSH connection it keeps to that SSH peer, which OCPP is a channel of as well ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.2), and `SSHClientPublicKey` is the key of that connection. The connection is the station's, not OCPP's: where nothing made it yet, the key exchange has it made, so a station that starts cold has the time before its first OCPP message. Where the host is no SSH peer of the station, or its host key is on probation, the client cannot reach its NTS-KE server and handles this like any unreachable server. The cookies it holds keep NTP running in the meantime.
 
@@ -454,7 +461,7 @@ A client needs an SSH library with support for subsystems and host key pinning, 
 
 The SSH profile is as secure as the verification of the host key and the negotiated SSH algorithms.
 
-- **Host key verification**: mandatory, against a configured trust anchor: a pin, an SSH CA, or SSHFP with DNSSEC. No trust on first use in operation, and no fallback to an unauthenticated connection.
+- **Host key verification**: mandatory, against a configured trust anchor: a pin, an SSH CA, or SSHFP with DNSSEC. No trust on first use (section 7), and no fallback to an unauthenticated connection.
 - **Terrapin ([CVE-2023-48795](https://terrapin-attack.com))**: the prefix truncation attack on `chacha20-poly1305@openssh.com` and on CBC ciphers with Encrypt-then-MAC is prevented by *strict KEX* (`kex-strict-c-v00@openssh.com` and `kex-strict-s-v00@openssh.com`, [draft-ietf-sshm-strict-kex](https://datatracker.ietf.org/doc/draft-ietf-sshm-strict-kex/), OpenSSH 9.6 and later). The profile requires strict KEX; when the server does not signal it, the client aborts.
 - **Algorithms**: the key exchange prefers `mlkem768x25519-sha256` (the default of OpenSSH since 10.0) or `sntrup761x25519-sha512`, otherwise `curve25519-sha256`. Host keys are `ssh-ed25519` or `ecdsa-sha2-nistp256`. No `ssh-rsa` with SHA-1 and no SHA-1 based key exchange. Further requirements belong in the upcoming [Secure SSH Configuration](../SecureSSHConfiguration/README.md) white paper.
 - **Post-quantum**: a hybrid key exchange only protects the confidentiality of old C2S and S2C keys. A recording decrypted years later allows no retroactive attack on a time synchronization long past. It is desirable, but not critical.
@@ -606,7 +613,7 @@ The problem of a missing internal PKI can partly be solved within TLS as well, a
 - [OCPP over SSH](../OCPP-over-SSH/README.md): the station's SSH connection to an SSH peer, which section 8.3 and `SSHConnection` `Shared` open the subsystem on, and which OCPP is a channel of as well (its section 7.2).
 - [DNS over SSH](../DNS-over-SSH/README.md): the subsystem `dns@open.charging.cloud`, whose byte stream of a two-octet length and a message section 10.3 takes over for NTP, and whose name carries no version for the same reason.
 - [Critical Legal Time Services](../CriticalLegalTimeServices/README.md): the managed networks with trust zones of its section 4.2 are the environment this paper is written for.
-- [Secure Name Resolution for OCPP](../SecureDNS/README.md): pins, `OnPinMismatch` and trust on first use mean the same here. SSHFP records are only as trustworthy as the DNSSEC validation of the name resolution.
+- [Secure Name Resolution for OCPP](../SecureDNS/README.md): pins and `OnPinMismatch` mean the same here; trust on first use, which it has for TLS, is not offered over SSH (section 7). SSHFP records are only as trustworthy as the DNSSEC validation of the name resolution.
 - [Secure SSH Configuration](../SecureSSHConfiguration/README.md) (upcoming): the hardening of the SSH servers and clients of this paper.
 
 
