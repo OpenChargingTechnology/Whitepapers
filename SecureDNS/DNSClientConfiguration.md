@@ -600,6 +600,8 @@ Built in the reference implementation, with tests: everything above, unless list
   `DNSServerController` and the OCPP 1.6 keys. This paper follows its definitions.
 - [DNS over SSH](DNS-over-SSH.md): the protocol of the transport `SSH`, the identities on
   both ends, deployment profiles and its additions to the Device Model.
+- [DNS over OCPP](DNS-over-OCPP.md) *(draft, not built)*: DNS messages inside OCPP, to the node a
+  station is connected to anyway; it proposes a further transport, `OCPP`, of a name server.
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pins, root groups, `OnPinMismatch` and
   trust on first use for time servers.

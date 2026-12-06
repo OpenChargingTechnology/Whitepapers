@@ -73,7 +73,7 @@ SSH is widely known for *Secure Shell (SSH)*, *Secure File Transfer Protocol (SF
 - [Secure Name Resolution for OCPP v1.6 and v2.x](SecureDNS/README.md) (EU RED/CRA)
 - [DNS over SSH](SecureDNS/DNS-over-SSH.md) (EU RED/CRA)
 - [DNS Client Configuration for OCPP](SecureDNS/DNSClientConfiguration.md): every setting of the DNS client and how name servers are authenticated over TLS, SSH and Multicast DNS (EU RED/CRA)
-- [DNS-over-OCPP](SecureDNS/DNS-over-OCPP.md) *(Upcoming)*
+- [DNS over OCPP](SecureDNS/DNS-over-OCPP.md): DNS messages inside OCPP, to the Local Controller or CSMS a station is connected to anyway (EU RED/CRA) *(Draft)*
 
 - DNS Service Records for High-Availability *(Upcoming)*
 

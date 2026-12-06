@@ -187,7 +187,7 @@ Over TLS the same stream sits on TLS instead of the three SSH layers; over TCP o
 | **The framing of OCPP over SSH** (HELLO, WELCOME, BINARY frames) | rejected | DNS has a framing of its own, the two-octet length of DNS over TCP, and negotiates its versions and options inside its messages (EDNS(0)). A handshake would add a round trip, and code to every peer, for nothing it does not have. With the stream of DNS over TCP, a name server serves the subsystem with the code of its TCP listener, and an unmodified one with a relay (appendix B). |
 | **`exec`** of a fixed command | rejected | It mixes the protocol name with a command line of the server, and is harder to filter than a subsystem. |
 | **A channel type of its own** | rejected | Generic SSH clients and libraries can request subsystems, but rarely open custom channel types, and OpenSSH cannot hand them to a program. |
-| **DNS inside OCPP messages** ([DNS-over-OCPP](DNS-over-OCPP.md), upcoming) | complementary | It works over any OCPP transport, WebSocket included. Over SSH, a channel of its own keeps DNS out of the queue of OCPP messages: OCPP 1.6 and 2.0.1 allow one outstanding CALL per direction, and the channel has a flow-control window of its own. |
+| **DNS inside OCPP messages** ([DNS over OCPP](DNS-over-OCPP.md)) | complementary | It works over any OCPP transport, WebSocket included. Over SSH, a channel of its own keeps DNS out of the queue of OCPP messages: OCPP 1.6 and 2.0.1 allow one outstanding CALL per direction, and the channel has a flow-control window of its own. |
 | **The stream of DNS over TCP in a subsystem channel** | **chosen** | Everything DNS over TCP and DNS over TLS specify applies unchanged, and the SSH login is the identity. |
 
 ---
@@ -853,7 +853,7 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 | DNS over TLS, SPKI pin of [RFC 7858, section 4.2](https://datatracker.ietf.org/doc/html/rfc7858#section-4.2) | yes | depends on the client | yes | no | partly; Secure Name Resolution lists the notation as a ToDo |
 | DNS over TLS with raw public keys ([RFC 7250](https://datatracker.ietf.org/doc/html/rfc7250); [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md)) | yes | yes | yes | possible | hardly |
 | DNS over QUIC ([RFC 9250](https://datatracker.ietf.org/doc/html/rfc9250)) | as DNS over TLS | as DNS over TLS | as DNS over TLS | no | partly |
-| DNS inside OCPP ([DNS-over-OCPP](DNS-over-OCPP.md), upcoming) | as the OCPP transport | as the OCPP transport | as the OCPP transport | the OCPP identity | no |
+| DNS inside OCPP ([DNS over OCPP](DNS-over-OCPP.md)) | as the OCPP transport | as the OCPP transport | as the OCPP transport | the OCPP identity | no |
 
 - **Interoperable DNS without a CA**, towards resolvers one does not run, is fastest reached with
   pins of [Secure Name Resolution](README.md).
@@ -1042,7 +1042,7 @@ Three stay open:
   [Critical Legal Time Services](../CriticalLegalTimeServices/README.md): NTS-KE servers are found by
   name, and a station with a wrong clock has to find them before it can check a certificate
   (section 1.3).
-- [DNS-over-OCPP](DNS-over-OCPP.md) (upcoming): DNS inside OCPP messages, over any OCPP
+- [DNS over OCPP](DNS-over-OCPP.md) (draft): DNS inside OCPP messages, over any OCPP
   transport; complementary to a DNS channel beside OCPP (section 2.2).
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md): SSH authenticates a hop, as
   TLS does.
