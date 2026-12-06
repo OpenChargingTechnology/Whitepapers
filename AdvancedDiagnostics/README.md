@@ -928,3 +928,7 @@ The steps of a test are written for people and diagnostic agents to read; what a
 ### QueryDNS
 
 This tool asks the charging station to resolve a name **the way the charging station itself resolves names** - with its own name servers, transports, pins and root CAs, and from its own place in the network - and reports which name server answered, what the charging station made of its certificate and, where it validates DNSSEC, whether the answer is secure. One request and one response, in OCPP v1.6 and v2.x. It is specified in a white paper of its own, [QueryDNS](../SecureDNS/QueryDNS.md), beside [Secure Name Resolution for OCPP](../SecureDNS/README.md).
+
+### QueryModbus
+
+This tool asks the charging station to send one Modbus request - a read or a write of registers - to the meter of one of its EVSEs **the way the charging station itself talks to it** - over its own transport, holding the meter to its own root CAs, pins and host keys, and signed in with the identity of the right SunSpec role or the credentials of the meter's connection - and reports what the meter answered, down to the bytes, whom the station showed it and what the station made of the meter. It can also sign in deliberately with another identity of the station's store, a fresh key nobody knows, or nothing, to prove that a meter refuses what it has to refuse. One request and one response, in OCPP v1.6 and v2.x. It is specified in a white paper of its own, [QueryModbus](../SecureModbus/QueryModbus.md), beside [Secure Modbus](../SecureModbus/README.md).
