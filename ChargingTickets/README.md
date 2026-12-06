@@ -642,15 +642,20 @@ version 2 as it was sent - offline nobody countersigns a start.
 The app sends one CBOR map, `{"ticket": h'the COSE_Sign of the ticket', "start": h'the
 COSE_Sign of the start request'}` - to stop, `{"ticket": h'...', "stop": h'the COSE_Sign of
 the stop request'}`; the station answers `{"started": true}` or
-`{"started": false, "reason": "..."}`, the reason one of
+`{"started": false, "reason": "..."}` - to a stop, `{"stopped": true}` or
+`{"stopped": false, "reason": "..."}` -, the reason one of
 
 `NoStatusList`, `UnknownIssuer`, `BadSignature`, `NotValidNow`, `Revoked`, `AlreadyUsed`,
-`NoLimits`, `ConditionNotMet`, `BadStartRequest`, `BadChallenge`, `Unknown`
+`NoLimits`, `ConditionNotMet`, `BadStartRequest`, `BadChallenge`, `NotCharging`, `Unknown`
 
 \- an app tells its driver what each means; `Unknown` may come with a text beside it. A
 ticket that cannot be read is refused as `BadSignature`, and one whose issuer's certificate
-is over as `UnknownIssuer`. The answer is not signed: what the holder has afterwards is the
-meter's signed start value.
+is over as `UnknownIssuer`. A stop is refused as `BadStartRequest` where this station started
+no charge on the ticket, or the stop request's `start` is not that of its start; as
+`BadSignature` or `BadChallenge` where its signature or challenge is not right; and as
+`NotCharging` where the charge it ends is over already - unplugged, or at its limit -, which
+an app takes as done, not as an error. The answer is not signed: what the holder has
+afterwards is the meter's signed start value.
 
 | | Of the composite | Of ES256 |
 |---|---|---|
