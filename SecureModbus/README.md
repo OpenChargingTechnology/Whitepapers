@@ -130,10 +130,8 @@ role the meter gives its login (section 4.3).
 | The meter is believed by | the server pins of [Modbus/TLS](ModbusTLS.md), section 4 (`pins`: certificate and root pins, `rootGroup`, `onMismatch`, `trustOnFirstUse`), or the key-pin mode with raw public keys and probation ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md)) |
 | Trust on first use | `trustOnFirstUse` as in [Modbus/TLS](ModbusTLS.md), section 4.5 |
 
-*Note:* as built, a `wss://` meter connection is judged with the roots and root groups of the
-service `ocpp` (`ocppca-<group>`), as every connection of the connection store, not with those of
-`meter`. It has been decided to judge connections of the type `EnergyMeter` with the service
-`meter` (section 9.5).
+A `wss://` meter connection is judged with the roots and root groups of the service `meter`
+(`meterca-<group>`), as a meter read over Modbus/TLS is, not with those of `ocpp` (section 9.5).
 
 The connection store, its pins, keys and trust on first use are those of every connection of a
 node and are described in [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md). As
@@ -194,11 +192,11 @@ transport of section 1.
 
 ### 5.3 What is not in the Device Model yet
 
-As built, the pins, root group, `onMismatch` and trust on first use of a meter, the meter's
-certificate status, and the meter connections of section 4 and of [Modbus over SSH](ModbusSSH.md)
-are not reachable over OCPP 2.x, and there are no OCPP 1.6 configuration keys for meters at all.
-The additions have been decided: sections 9.1 (pins and status), 9.6 (OCPP 1.6) and 9.8
-(connections).
+The pins, root group, `onMismatch` and trust on first use of a meter, and the meter's certificate
+status, are in the Device Model (section 9.1). As built, the meter connections of section 4 and of
+[Modbus over SSH](ModbusSSH.md) - their logins, client identities and SSH host keys - are not
+reachable over OCPP 2.x, and there are no OCPP 1.6 configuration keys for meters at all. The
+additions have been decided: sections 9.6 (OCPP 1.6) and 9.8 (connections).
 
 
 ## 6. Status, logs and evidence
@@ -207,12 +205,10 @@ The additions have been decided: sections 9.1 (pins and status), 9.6 (OCPP 1.6) 
 |---|---|
 | Meters page, `/api/v1/configuration/meters` | Per meter: the configured endpoint and identities, what it is held to (`heldTo`), the last judgement of its certificate with every step that refused it (`judgement`), and the certificate and root it is known with and since when (`known`). |
 | `/api/v1/status/meters` | Per meter: the state, the TLS version and cipher suite agreed on, the certificate the meter showed, the SunSpec models found. |
-| `ModbusTLSClientController[evse].State`, `ReadRole`, `WriteRole` | The same, reduced, for the CSMS (section 5). |
+| `ModbusTLSClientController[evse].State`, `ReadRole`, `WriteRole`, `CertificateStatus`, `CertificateFingerprint`, `RootFingerprint`, `KnownSince`, `Problem` | The same, reduced, for the CSMS (sections 5 and 9.1). |
+| Security events | `InvalidEnergyMeterCertificate`, `EnergyMeterPinMismatchTolerated`, `EnergyMeterCertificateChanged`, and `ReconfigurationOfSecurityParameters` for a learned pin, to the CSMS (section 9.3). |
 | Security log | Every refused handshake with its reason; every tolerated or recorded mismatch; every learned pin; every certificate change. |
-| Metrological log | **Everything that is news about a Modbus/TLS meter's certificate**, whatever its pins say: the meter of an EVSE is what a charge is billed by, so who it was is evidence. |
-
-**Not yet reported to the CSMS as security events.** Decided: `InvalidEnergyMeterCertificate`,
-`EnergyMeterPinMismatchTolerated` and `EnergyMeterCertificateChanged` (section 9.3).
+| Metrological log | **Everything that is news about a meter's certificate**, over Modbus/TLS or `wss://`, whatever its pins say: the meter of an EVSE is what a charge is billed by, so who it was is evidence. |
 
 
 ## 7. Examples
@@ -250,32 +246,31 @@ After the first handshake with the meter of EVSE 1, its entry carries
 
 ### 7.2 The same through OCPP 2.x
 
-What OCPP can set today, for EVSE 1:
+For EVSE 1:
 
 ```json
 {
   "setVariableData": [
     { "component": { "name": "ModbusTLSClientController", "instance": "1" },
-      "variable":  { "name": "URL" },           "attributeValue": "mbaps://meter1.station.local.example:802" },
+      "variable":  { "name": "URL" },             "attributeValue": "mbaps://meter1.station.local.example:802" },
     { "component": { "name": "ModbusTLSClientController", "instance": "1" },
-      "variable":  { "name": "Unit" },          "attributeValue": "1" },
+      "variable":  { "name": "Unit" },            "attributeValue": "1" },
     { "component": { "name": "ModbusTLSClientController", "instance": "1" },
-      "variable":  { "name": "ReadIdentity" },  "attributeValue": "3f2a9c1d0b7e6a55" },
+      "variable":  { "name": "ReadIdentity" },    "attributeValue": "3f2a9c1d0b7e6a55" },
     { "component": { "name": "ModbusTLSClientController", "instance": "1" },
-      "variable":  { "name": "WriteIdentity" }, "attributeValue": "8c01e7b2d4a96f13" }
+      "variable":  { "name": "WriteIdentity" },   "attributeValue": "8c01e7b2d4a96f13" },
+    { "component": { "name": "ModbusTLSClientController", "instance": "1" },
+      "variable":  { "name": "RootCAs" },         "attributeValue": "vendor-a" },
+    { "component": { "name": "ModbusTLSClientController", "instance": "1" },
+      "variable":  { "name": "TrustOnFirstUse" }, "attributeValue": "Root" },
+    { "component": { "name": "ModbusTLSClientController", "instance": "1" },
+      "variable":  { "name": "OnPinMismatch" },   "attributeValue": "Refuse" }
   ]
 }
 ```
 
-The root group and trust on first use have to be set on the station's web interface or in its file
-until section 9.1 is built. Then the same request carries them as well:
-
-```json
-    { "component": { "name": "ModbusTLSClientController", "instance": "1" },
-      "variable":  { "name": "RootCAs" },         "attributeValue": "vendor-a" },
-    { "component": { "name": "ModbusTLSClientController", "instance": "1" },
-      "variable":  { "name": "TrustOnFirstUse" }, "attributeValue": "Root" }
-```
+After the first handshake, `RootPins` and `RootFingerprint` read the root the meter's chain ended
+at, and the CSMS has been told so once as `ReconfigurationOfSecurityParameters`.
 
 
 ## 8. Recommended profiles
@@ -299,13 +294,15 @@ In every profile:
 
 ## 9. Implementation status and decisions
 
-Built in the reference implementation, with tests: everything in sections 1 to 8, in [Modbus/TLS](ModbusTLS.md) and in
-[Modbus over SSH](ModbusSSH.md), unless listed here. The following were **decided on 2026-12-06** and are **not built yet**.
+Built in the reference implementation, with tests: everything in sections 1 to 8, in
+[Modbus/TLS](ModbusTLS.md) and in [Modbus over SSH](ModbusSSH.md), unless listed here. The
+following were **decided on 2026-12-06**. G1, G3 and G5 are **built** (WWCP_Node 2ace4f1,
+WWCP_OCPP fa6df4c5, ChargingStation 300b29b); G2, G4, G6, G7 and G8 are **not built yet**.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 
-As for name servers (`DNSServerController`) and time servers, `ModbusTLSClientController[evse]`
-gets:
+*Built*, except where noted below. As for name servers (`DNSServerController`) and time servers,
+`ModbusTLSClientController[evse]` has:
 
 | Variable | Access | Maps to |
 |---|---|---|
@@ -322,11 +319,16 @@ gets:
 
 - They apply to the TLS of the meter, whichever it is: for `mbaps://` they map onto the meter's
   entry in `meters`, for `wss://` onto the `pins` of its `EnergyMeter` connection (see G5 and G8).
+  A meter read over `ws://` or `ssh://` has no certificate to hold: setting them is refused, and a
+  connection in the key-pin mode is held to its keys, not to these.
+- Whatever the configuration file would refuse is refused here as well, and then nothing of the
+  request is written.
 - `OnPinMismatch` is only allowed for a meter that is held to a pin or learns one.
 - A learned pin changes `CertificatePins` or `RootPins` without a request of the CSMS, and is
   reported once as `ReconfigurationOfSecurityParameters`, naming the meter and the pin. A change
-  made on the page or in the file is reported the same way; a change made over OCPP is not reported
-  back.
+  made on the meters page is reported the same way, naming the EVSE and the account; a change made
+  over OCPP is not reported back. *Not built yet:* reporting a change made in the file, or on the
+  Connections page for the connection of a meter read over `wss://`.
 - A CSMS that wants to pin a meter it has not pinned yet reads `CertificateFingerprint` or
   `RootFingerprint` and writes it back as a pin.
 
@@ -347,8 +349,8 @@ an optional `certificateGroup`, parallel to `NameServerRootCertificate` and
 
 ### 9.3 G3 - Security events
 
-The node's judgements of meter certificates (service `meter`) are forwarded to the CSMS, parallel
-to the events of name servers and time servers:
+*Built*, for OCPP 2.x and 1.6. The node's judgements of meter certificates (service `meter`) are
+forwarded to the CSMS, parallel to the events of name servers and time servers:
 
 | Event | When |
 |---|---|
@@ -379,11 +381,12 @@ A CSMS can have the station create a SunSpec client identity:
 
 ### 9.5 G5 - Roots of meters over WebSocket
 
-A connection of the type `EnergyMeter` is judged with the service **`meter`**, not `ocpp`: its
+*Built.* A connection of the type `EnergyMeter` is judged with the service **`meter`**, not `ocpp`: its
 chain has to end at a root of the usage `meter`, and its `rootGroup` names a group `meterca-<group>`.
 One root group then serves a meter whether it is read over Modbus/TLS or over a WebSocket, and a
 root installed for the CSMS never vouches for a meter. The service is chosen per connection type in
-WWCP_Node; every other type stays with `ocpp`.
+WWCP_Node; every other type stays with `ocpp` (`csms` at a Local Controller). What is news about
+such a connection's certificate is written to the metrological log, as for Modbus/TLS.
 
 ### 9.6 G6 - OCPP 1.6 configuration keys
 
@@ -468,14 +471,18 @@ through `ModbusTLSClientController[evse]` as well:
 - Station: [`ChargingStation.Meters.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.Meters.cs)
   (identities, judgement, trust on first use),
   [`ChargingStation.MeterComponents.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterComponents.cs)
-  (the Device Model), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
+  (the Device Model, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
   [`Meters/`](https://github.com/OpenChargingCloud/ChargingStation/tree/master/ChargingStation/Meters)
   (endpoint, Modbus/TLS connection, SunSpec discovery).
-- OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs) in WWCP_OCPP.
+- OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
+  [`DeviceModelBridge.Events.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/DeviceModelBridge.Events.cs)
+  (the security events of G3) in WWCP_OCPP.
 - Node: [`ServerPins.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/ServerPins.cs),
   [`TrustOnFirstUse.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/TrustOnFirstUse.cs),
   [`CertificateRequestProfile.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Certificates/CertificateRequestProfile.cs) (template `modbus-tls`),
   [`WWCPNode.Meters.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Meters.cs) (meters over WebSocket and SSH),
+  [`WWCPNode.Hooks.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Hooks.cs) (`CertificateUsageOf`, G5),
+  [`ConnectionStore.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connections/ConnectionStore.cs) (`TrySetPins`, G1 over `wss://`),
   [`ModbusWireNames.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/ModbusWireNames.cs) (subprotocol and SSH subsystem) in WWCP_Node.
 - Roles: [`Hermod/Modbus/SunSpec`](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/Modbus/SunSpec).
 - The meter: [`ModbusTLSEnergyMeter.MeterReaders.cs`](https://github.com/OpenChargingCloud/ModbusTLSEnergyMeter/blob/master/ModbusTLSEnergyMeter/ModbusTLSEnergyMeter.MeterReaders.cs) (readers over WebSocket and SSH, login groups).

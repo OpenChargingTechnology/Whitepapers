@@ -182,7 +182,7 @@ accepted for a meter of manufacturer B.
 
 | Configuration file (`meters[]`) | OCPP 2.x | Limits |
 |---|---|---|
-| `rootGroup` | `RootCAs` (decided, [Secure Modbus](README.md), section 9.1) | up to 24 letters, digits, `-` or `_` |
+| `rootGroup` | `RootCAs` ([Secure Modbus](README.md), section 9.1) | up to 24 letters, digits, `-` or `_` |
 
 Roots for meters are installed on the certificate page or in the node's certificate API, with the
 usage `meter` and, for a group, the mark `meterca-<group>`. Over OCPP it has been decided to install
@@ -204,8 +204,8 @@ the certificate as long as the key is kept.
 
 | Configuration file (`meters[]`) | OCPP 2.x | Limits |
 |---|---|---|
-| `certificateFingerprint` or `certificateFingerprints` | `CertificatePins` (decided, [Secure Modbus](README.md), section 9.1) | up to 16 |
-| `rootFingerprint` or `rootFingerprints` | `RootPins` (decided, [Secure Modbus](README.md), section 9.1) | up to 16 |
+| `certificateFingerprint` or `certificateFingerprints` | `CertificatePins` ([Secure Modbus](README.md), section 9.1) | up to 16 |
+| `rootFingerprint` or `rootFingerprints` | `RootPins` ([Secure Modbus](README.md), section 9.1) | up to 16 |
 
 The port is part of what is pinned: two meters behind one address (`10.0.0.5:802` and
 `10.0.0.5:803`) are two servers, each with its own pins and its own history.
