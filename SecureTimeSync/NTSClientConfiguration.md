@@ -269,6 +269,17 @@ every purpose included. *DeleteCertificate* takes from a root that serves other 
 only its usage `nts` and its marks; a root installed for every purpose is not deleted for the time
 servers alone (`Failed`, `ForEveryUse`) and has to be deleted where it was installed.
 
+A root the legal time rests on is not taken away from it: deleting it, switching it off or telling
+it it is for something else than `nts` and its groups - by *DeleteCertificate* or on the
+certificate page - is refused where the legal group meets its quorum now and would not without the
+root (`Failed`, `reasonCode` `QuorumLost`; 409 on the page). Where servers would be lost and the
+quorum kept, it goes, and the answer names them (`TimeServersLost`). It is judged without a
+connection: what each server of the legal group showed at its last handshake over TLS is judged
+again as if the root were gone, revocation not asked again. A server not asked since the start
+counts as not believed; a server over SSH, or one whose chain the machine's own roots vouch for,
+owes nothing to a root of the store; a root that stays for other services still anchors a server
+held to it by `rootFingerprint` (section 8).
+
 
 ### 4.3 Pins
 
@@ -534,6 +545,9 @@ The rules of [Secure Time Synchronization](README.md), sections 3.2.5 and 3.3, i
   `MinServers`, lower `MinServers` before disabling servers.
 - **The quorum must be reachable.** A quorum higher than the enabled servers is refused wherever
   it arrives, and a change is checked as the next start would read the file.
+- **The legal time keeps the roots it rests on.** A root CA without which the legal group would
+  believe fewer servers than its quorum, while it meets it now, is not deleted (`QuorumLost`,
+  section 4.2).
 - **A group is removed only while it is switched off**, and a group other than `legal` is switched
   on only with a server.
 - **Conditional updates.** An entry that names the value it expects to replace is `Rejected`
@@ -750,8 +764,7 @@ Built in the reference implementation, with tests: everything above, unless list
   `ntp.reboot.noCertTimeCheck`: the variable is declared but not answered, the keys are not
   supported (section 4.8).
 - **SSHFP records** do not vouch for a host key; only pins and host CAs do.
-- **Deleting a root CA** for time servers is not checked against the servers that rest on it, and a
-  change of the time servers is not checked for reachability.
+- **A change of the time servers** is not checked for reachability.
 - `ClockCtrlr.TimeOffset`, `TimeZone` and `NextTimeOffsetTransitionDateTime` are not answered.
 
 **Where it differs from the papers**
