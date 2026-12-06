@@ -1,6 +1,6 @@
 # DNS over OCPP
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2, Draft**, 2026-12-06
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS client and server), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the message), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (configuration, rights), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 
@@ -44,7 +44,7 @@ TLS, HTTPS or SSH, those keep DNS out of the queue of its OCPP messages.
 9. [Alternatives](#9-alternatives)
 10. [Implementation status and work plan](#10-implementation-status-and-work-plan)
 11. [Test criteria](#11-test-criteria)
-12. [Decisions and open questions](#12-decisions-and-open-questions)
+12. [Decisions](#12-decisions)
 13. [Relation to other white papers](#13-relation-to-other-white-papers)
 
 
@@ -137,7 +137,7 @@ Proposed for OCPP 2.1. Over OCPP 2.0.1 and 1.6 it travels as `DataTransfer` with
 
 | Field | Type | Card. | Description |
 |---|---|---|---|
-| `queries` | DNS message[1..8] | 1..1 | The DNS queries, each a complete DNS message in wire format with its header, without the two-octet length of DNS over TCP. In OCPP-J base64 encoded ([RFC 4648, section 4](https://datatracker.ietf.org/doc/html/rfc4648#section-4)), at most 700 characters; in OCPP-CBOR a byte string, at most 512 octets. |
+| `queries` | DNS message[1..16] | 1..1 | The DNS queries, each a complete DNS message in wire format with its header, without the two-octet length of DNS over TCP. In OCPP-J base64 encoded ([RFC 4648, section 4](https://datatracker.ietf.org/doc/html/rfc4648#section-4)), at most 700 characters; in OCPP-CBOR a byte string, at most 512 octets. |
 | `timeout` | integer, 1..30 | 0..1 | How many seconds the sender waits for the response. Default: 10. The receiver answers within this time, with what it has (section 3.4). |
 | `via` | identifier string[0..48][0..4] | 0..1 | The identities of the nodes that forwarded these queries before, the first one first (section 5.4). Absent from the node that asks for itself. |
 | `customData` | CustomDataType | 0..1 | As in every OCPP 2.x message. |
@@ -162,7 +162,7 @@ Proposed for OCPP 2.1. Over OCPP 2.0.1 and 1.6 it travels as `DataTransfer` with
 
 | Field | Type | Card. | Description |
 |---|---|---|---|
-| `answers` | DNS message[1..8] | 1..1 | One answer for every query, in the order of `queries`, each a complete DNS message in wire format: in OCPP-J base64, in OCPP-CBOR a byte string. |
+| `answers` | DNS message[1..16] | 1..1 | One answer for every query, in the order of `queries`, each a complete DNS message in wire format: in OCPP-J base64, in OCPP-CBOR a byte string. |
 | `customData` | CustomDataType | 0..1 | As in every OCPP 2.x message. |
 
 There is no `status`. **Everything that went wrong with a query is said in DNS**, in its answer's
@@ -179,7 +179,7 @@ name server:
 | The query is a zone transfer | `REFUSED`, extended error `Not Supported` (21) |
 
 A CALLERROR is only for what is not about one query: `NotImplemented` (the message is unknown),
-`FormationViolation` (no `queries`, more than 8, or a value that is no base64), `SecurityError`
+`FormationViolation` (no `queries`, more than 16, or a value that is no base64), `SecurityError`
 (section 3.1, or the sender may not use the message at all, section 5.2), and `InternalError`.
 
 ### 3.4 Time
@@ -293,18 +293,27 @@ validated DNSSEC or got the bit from a resolver it trusts.
 ### 5.2 Who may ask what
 
 `ResolveDNS` is a message like every other, and is let in like every other: by the rights of the
-identity that sends it.
+identity that sends it, in the **general rights of logins** - a rights profile per protocol, whose
+inbound list names the actions a login may ask of the node, checked before the message reaches its
+handler (decision Q6). There is no second list of who may resolve in the section `dns`: who may
+send which message is decided in one place.
 
-- **Off by default.** A node answers `ResolveDNS` only for identities that are granted it; all
-  others get the CALLERROR `SecurityError`, and nothing is resolved.
-- **Names per identity or group.** A grant may be limited to suffixes (`*.cpo.example`,
-  `station.internal`) and record types. A name outside them is answered `REFUSED`, `Prohibited`.
-  A station's grant SHOULD be limited to the names it needs: its time servers, its file servers,
-  the OCSP responders and CRL distribution points of its certificates, the SRV and SVCB records of
-  its CSMS.
-- **Limits per identity**: at most 8 queries per request (section 3.2), a rate of requests (e.g. 10
-  per second, a burst of 20), and a share of the node's upstream queries. Beyond them, `REFUSED`,
-  `Blocked`.
+- **Off by default.** A node answers `ResolveDNS` only when its resolver is switched on
+  (`dns.ocppResolver.enabled`, section 7.6), and then only to logins whose OCPP rights profile
+  allows the action `ResolveDNS`. All others get the CALLERROR `SecurityError` (decision Q7), and
+  nothing is resolved. The profile `full`, which allows every action, allows it as well; the
+  switch keeps a node that never meant to be a resolver from becoming one.
+- **Names and types beside the right.** The profile that allows `ResolveDNS` says beside it which
+  names - suffixes such as `*.cpo.example` and `station.internal` - and which record types its
+  logins may ask for; without such a list, any. A name outside it is answered `REFUSED`,
+  `Prohibited`. A station's profile SHOULD be limited to the names it needs: its time servers, its
+  file servers, the OCSP responders and CRL distribution points of its certificates, the SRV and
+  SVCB records of its CSMS.
+- **Limits beside the right**, per login: at most 16 queries per request (section 3.2), a rate of
+  requests (e.g. 10 per second, a burst of 20), and a share of the node's upstream queries. Beyond
+  them, `REFUSED`, `Blocked`.
+- **The effective right** is, as for every message, the intersection of the login's profile, the
+  role of the peer and, where the message is signed, the signer's role.
 
 ### 5.3 What the node logs
 
@@ -409,9 +418,20 @@ the rule of section 7.2 holds for each.
 
 A server over OCPP is not asked while its connection is down (`NotConnected`); the station's other
 name servers are, as section 2.4 of [Secure Name Resolution](README.md) says. A station whose only
-name server is its OCPP connection resolves from its cache until the connection is back, and SHOULD
-keep answers for up to their time to live **plus** a stale period ([RFC 8767](https://datatracker.ietf.org/doc/html/rfc8767),
-e.g. one day) for exactly this case.
+name server is its OCPP connection resolves from its cache until the connection is back, and keeps
+answers beyond their time to live for exactly this case: *serving stale data*
+([RFC 8767](https://datatracker.ietf.org/doc/html/rfc8767)), as a new variable of the DNS client
+(decision Q11):
+
+| Variable Name | req/opt | Mutability | Data Type | Default Value | Values List / Limits | Description |
+|---|---|---|---|---|---|---|
+| `DNSClientController.ServeStale` | optional | rw | integer | 86400 | 0 … 604800 (s) | How long an answer may still be used after its time to live has run out, when **no** configured name server answers - all of them down, unreachable or refused. `0`: never. A stale answer is handed to the station's services with a time to live of 30 seconds, and the name is asked again as soon as a name server answers. |
+
+- In the configuration file `dns.serveStaleSeconds`, in OCPP 1.6 the key `dns.serveStale`.
+- It is a variable of the DNS client, not of the transport `OCPP`: it helps whenever every name
+  server is out of reach, and matters most where the OCPP connection is the only one.
+- A stale answer never outlives a change of the configuration that removes the name servers it
+  came from.
 
 ### 7.5 OCPP 1.6
 
@@ -423,6 +443,7 @@ extensions:
 | dns.transports | optional | rw | CSL String | "UDP" | "OCPP, TLS" | Takes `OCPP` as well. |
 | dns.servers | optional | rw | CSL String | "" | "CentralSystem, 192.0.2.53" | `CentralSystem` for a server over OCPP. |
 | dns.ocppStatus | optional | r | CSL String | "" | "Accepted, " | See `OCPPStatus`, per server. |
+| dns.serveStale | optional | rw | Integer | 86400 | 3600 | See `DNSClientController.ServeStale` (section 7.4). |
 
 ### 7.6 The node's configuration file *(proposed)*
 
@@ -438,24 +459,36 @@ As a client, a name server over OCPP is one more entry of `dns.servers`
 }
 ```
 
-As a server, a node answers `ResolveDNS` as its section `dns` says:
+As a server, whether a node answers at all, and from which zone of its own, is its section `dns`:
 
 ```json
 "dns": {
   "ocppResolver": {
     "enabled": true,
-    "zone":    { "name": "station.internal", "records": [ "lc1 300 IN A 10.10.0.1" ] },
-    "grants": [
-      { "group": "stations", "names": [ "*.cpo.example", "station.internal" ],
-        "types": [ "A", "AAAA", "SRV", "SVCB", "HTTPS", "TLSA" ],
-        "requestsPerSecond": 10, "burst": 20 }
-    ]
+    "zone":    { "name": "station.internal", "records": [ "lc1 300 IN A 10.10.0.1" ] }
   }
 }
 ```
 
-The names of these keys, and whether a grant is part of the node's general rights for logins
-rather than of the section `dns`, are open (question Q6).
+Who may ask, for which names and types, and how much, is the OCPP rights profile of the logins
+(section 5.2): the action `ResolveDNS` in its inbound list, and its names, types and limits beside
+it, e.g. for the stations of a Local Controller:
+
+```json
+"stations": {
+  "protocol": "OCPP",
+  "inbound":  [ "BootNotification", "Heartbeat", "StatusNotification", "…", "ResolveDNS" ],
+  "resolveDNS": {
+    "names": [ "*.cpo.example", "station.internal" ],
+    "types": [ "A", "AAAA", "SRV", "SVCB", "HTTPS", "TLSA" ],
+    "requestsPerSecond": 10,
+    "burst": 20
+  }
+}
+```
+
+The names of these keys are a proposal; the profile itself is the one the logins file already
+keeps per protocol.
 
 
 ## 8. Security considerations
@@ -488,7 +521,7 @@ the transport.
 
 Signed OCPP messages ([Signed OCPP Messages and Signer Roles](../SignedMessages/README.md)) could
 let a CSMS sign its `ResolveDNS` responses, so that a station behind a gateway knows the CSMS
-answered and not the gateway. Whether that is worth it beside DNSSEC is open (question Q8).
+answered and not the gateway. This is not done now (decision Q8): DNSSEC protects the records end to end.
 
 ### 8.4 Privacy
 
@@ -558,7 +591,9 @@ Nothing yet.
    2.0.1 and 1.6, in JSON and CBOR; `DNSServerController` with the transport `OCPP`, its variables
    and the rules of section 7.2; the key `dns.transports` with `OCPP`.
 3. **WWCP_Node**: the client side (`transport` `OCPP` in `dns.servers`, batching, stale answers)
-   and the server side (`ocppResolver`: zone, grants, limits, logging, forwarding with `via`).
+   and the server side (`ocppResolver`: switch, zone, logging, forwarding with `via`); names,
+   types and limits beside the action `ResolveDNS` in the rights profiles of the logins, shown on
+   the logins page and in the HTTP API as the profiles are.
 4. **Station, Local Controller, CSMS**: the Connections page shows a name server over OCPP, the
    Local Controller answers its stations, the CSMS answers Local Controllers and stations.
 5. **Tests**: the criteria of chapter 11, station against Local Controller against CSMS, over
@@ -574,7 +609,7 @@ Nothing yet.
 | T3 | A name outside the station's grant is answered `REFUSED` with the extended error `Prohibited`; the other queries of the same request are answered. |
 | T4 | An identity without the grant gets `SecurityError`, and nothing is resolved upstream. |
 | T5 | A query with two questions is answered `FORMERR`, an `UPDATE` `NOTIMP`, an `AXFR` `REFUSED`. |
-| T6 | A request with 9 queries, or with a value that is no base64, gets `FormationViolation`. |
+| T6 | A request with 17 queries, or with a value that is no base64, gets `FormationViolation`. |
 | T7 | A name that takes longer than `timeout` is answered `SERVFAIL` in time, and the other queries of the request are answered. |
 | T8 | A Local Controller without name servers forwards to its CSMS with `via` naming the station; a node finding itself in `via` answers `SERVFAIL`; a fifth hop is not made. |
 | T9 | A `ResolveDNS` arriving over a connection the receiver dialled itself gets `SecurityError`. |
@@ -588,23 +623,25 @@ Nothing yet.
 | T17 | A refused query is logged with identity and name; no DNS message appears in the general OCPP message log. |
 
 
-## 12. Decisions and open questions
+## 12. Decisions
 
-| # | Question | Recommendation |
+Decided by Achim Friedland on 2026-12-06. All as recommended in version 0.1, except Q3 (16 queries
+per request instead of 8) and the variable of Q11.
+
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Name of the message: `ResolveDNS`, `DNSQuery`, `ForwardDNS`? *QueryDNS* of Advanced Diagnostics goes the other way and is a diagnostic. | `ResolveDNS`: a verb first, as OCPP names its messages, and distinct from `QueryDNS`. |
+| Q1 | Name of the message: `ResolveDNS`, `DNSQuery` or `ForwardDNS`? *QueryDNS* of Advanced Diagnostics goes the other way and is a diagnostic. | `ResolveDNS`: a verb first, as OCPP names its messages, and distinct from `QueryDNS`. |
 | Q2 | Wire format, or DNS in JSON (RFC 8427)? | Wire format (section 2.2). |
-| Q3 | How many queries per request? | 8, as many as *QueryDNS* takes record types. |
+| Q3 | How many queries per request? | Up to **16** (section 3.2). |
 | Q4 | Only upwards (from the node that dialled), or both ways? | Only upwards (section 3.1). A CSMS that needs a station's view asks with *QueryDNS*. |
-| Q5 | Does a Local Controller forward under its own identity, or route the station's message to the CSMS (OCPP 2.1 `NetworkingNode` routing with `destination`)? | Its own identity, with `via` for logging (section 5.4): the CSMS grants and limits the Local Controller, which grants and limits its stations. Routing would make the CSMS the resolver of every station behind every Local Controller. |
-| Q6 | Are the grants part of the section `dns`, or of the node's general rights of logins (per protocol and message)? | The general rights, with the names and types of a grant beside them: who may send which message is decided in one place. |
-| Q7 | Is `SecurityError` right for an identity without the grant, or should it be an answer `REFUSED` for every query? | `SecurityError`: the message is not allowed at all, as any other message without its right. |
-| Q8 | Should a CSMS sign its responses ([Signed OCPP Messages](../SignedMessages/README.md))? | Not now: DNSSEC protects the records end to end; a signature would protect them only as far as the CSMS's own resolver. |
-| Q9 | Should DNS over OCPP be preferred over DNS over SSH on an `ssh://` connection? | No: the SSH channel has its own flow control (section 6.2). |
-| Q10 | Which EVQI channel class carries `ResolveDNS`? | One of its own, or `Realtime`; never `Control` (section 6.2). |
-| Q11 | Should a station keep stale answers when its only name server is its OCPP connection, and for how long? | Yes, up to one day beyond their time to live (section 7.4); whether the period is a variable of `DNSClientController` is decided with the implementation. |
-| Q12 | Should `NTS-over-OCPP`, the same idea for NTS-KE, share the message model (batches, `timeout`, `via`, grants)? | Yes, where it applies: both carry a protocol of their own inside OCPP to the node the station is connected to anyway. |
-
+| Q5 | Does a Local Controller forward under its own identity, or route the station's message to the CSMS (OCPP 2.1 routing with `destination`)? | Its own identity, with `via` for logging (section 5.4): the CSMS grants and limits the Local Controller, which grants and limits its stations, and caches for them. |
+| Q6 | Are the grants a list of the section `dns`, or part of the node's general rights of logins? | The general rights: the action `ResolveDNS` in the OCPP rights profile of a login, with its names, types and limits beside it (section 5.2). The section `dns` only switches the resolver on and holds its zone (section 7.6). |
+| Q7 | What does an identity get that may not send `ResolveDNS`: the CALLERROR `SecurityError`, or `REFUSED` for every query? | `SecurityError`, as for any other message without its right (section 5.2). |
+| Q8 | Should a CSMS sign its responses ([Signed OCPP Messages](../SignedMessages/README.md))? | Not now: DNSSEC protects the records end to end, a signature only as far as the CSMS's own resolver (section 8.3). |
+| Q9 | Which is preferred on an `ssh://` connection: DNS over SSH on a channel of it, or DNS over OCPP? | DNS over SSH: its channel has its own flow control (section 6.2). |
+| Q10 | Which EVQI channel class carries `ResolveDNS`? | A class of its own, or `Realtime`; never `Control` (section 6.2). |
+| Q11 | May a station use answers past their time to live while no name server answers, and for how long? | Yes: one day by default, as the new variable `DNSClientController.ServeStale` (`0` turns it off; section 7.4). |
+| Q12 | Does NTS-over-OCPP, the same idea for NTS-KE, take over this message model (batches, `timeout`, `via`, rights per login)? | Yes, where it applies. |
 
 ## 13. Relation to other white papers
 
@@ -624,7 +661,7 @@ Nothing yet.
 - [EVQI Transport](../EVQITransport/README.md): channels with their own outstanding CALL, which
   take DNS out of the queue of transactions.
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md): signatures that could
-  authenticate a CSMS's answers through gateways (question Q8).
+  authenticate a CSMS's answers through gateways; not used now (decision Q8).
 - [Secure Time Synchronization](../SecureTimeSync/README.md): the names of NTS-KE servers are among
   the first a station resolves; NTS-over-OCPP (upcoming) carries the key exchange itself.
 
