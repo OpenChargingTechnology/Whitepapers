@@ -17,7 +17,7 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP 354282b (pinned in EMSPCLI bc8c4e4).
+State of the code described: EMSP 0ee14c8 and WWCP_Core 9735f63 (pinned in EMSPCLI 7761b5b).
 
 ---
 
@@ -644,8 +644,10 @@ COSE_Sign of the start request'}`; the station answers `{"started": true}` or
 `NoStatusList`, `UnknownIssuer`, `BadSignature`, `NotValidNow`, `Revoked`, `AlreadyUsed`,
 `NoLimits`, `ConditionNotMet`, `BadStartRequest`, `BadChallenge`, `Unknown`
 
-\- an app tells its driver what each means; `Unknown` may come with a text beside it. The
-answer is not signed: what the holder has afterwards is the meter's signed start value.
+\- an app tells its driver what each means; `Unknown` may come with a text beside it. A
+ticket that cannot be read is refused as `BadSignature`, and one whose issuer's certificate
+is over as `UnknownIssuer`. The answer is not signed: what the holder has afterwards is the
+meter's signed start value.
 
 | | Of the composite | Of ES256 |
 |---|---|---|
@@ -885,7 +887,8 @@ A6617601636578701A6B383E00636961741A6B36EC80637479706C5469636B657453746174757364
 SHA-256 `377E93274BEFFAA3656655797EA09B8060D8E8CA42E3668F41BF5BF5F8E507CE`
 
 The reference implementation checks them in its browser code (`crypto/cose.test.ts`) and in
-its server (`TicketVectorTests`, and `TicketStatusTests` for the fifth). The composite itself -
+WWCP_CoreData, whose format the EMSP and a station read alike (`WWCP_Core_Tests/ChargingTickets`:
+`TicketVectorTests`, and `TicketStatusListTests` for the fifth). The composite itself -
 M', both halves, the key files and certificate requests - it checks against the vectors of RFC
 10073 (`crypto/composite.test.ts`, and Styx's `COSECompositeSignatureTests` and
 `COSECompositeX509Tests`).
