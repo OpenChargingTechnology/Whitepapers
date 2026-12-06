@@ -1,6 +1,6 @@
 # Charging Tickets: Charging on an EMSP's Word, Without Saying Who
 
-**Version 0.2, Draft**, 2026-12-05
+**Version 0.3, Draft**, 2026-12-06
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementation: [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP) (issuer, starts and stops, the browser's side), CBOR and COSE of [Vanaheimr/Styx](https://github.com/Vanaheimr/Styx)
 
 A charging ticket says that whoever holds a key may charge - between two moments, within
@@ -13,10 +13,11 @@ This paper specifies the format of a ticket (version 3, its key of any **signatu
 algorithm** the EMSP accepts - by default the composite of **ML-DSA-44 and Ed25519**, which a
 quantum computer does not break alone; versions 2 and 1 for history), how a driver asks for
 one, how the holder starts and stops a charge with it, how an account key signs its driver
-in without a password, and what each side checks. It ends with test vectors that any
-implementation can check itself against byte for byte.
+in without a password, how a station decides on a ticket **by itself, offline** - with the
+EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
+vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP 94d85db and Styx a6be9f3 (pinned in EMSPCLI 940f213).
+State of the code described: EMSP 8ffae1b (pinned in EMSPCLI 4ddfb31).
 
 ---
 
@@ -32,10 +33,11 @@ State of the code described: EMSP 94d85db and Styx a6be9f3 (pinned in EMSPCLI 94
 7. [What each side checks](#7-what-each-side-checks)
 8. [Privacy](#8-privacy)
 9. [Signing in with an account key](#9-signing-in-with-an-account-key)
-10. [Versions 1, 2 and 3](#10-versions-1-2-and-3)
-11. [Test vectors](#11-test-vectors)
-12. [Open questions](#12-open-questions)
-13. [References](#13-references)
+10. [Offline at the station](#10-offline-at-the-station)
+11. [Versions 1, 2 and 3](#11-versions-1-2-and-3)
+12. [Test vectors](#12-test-vectors)
+13. [Open questions](#13-open-questions)
+14. [References](#14-references)
 
 ---
 
@@ -64,6 +66,11 @@ State of the code described: EMSP 94d85db and Styx a6be9f3 (pinned in EMSPCLI 94
   accept requests of version 1 for a transition, behind a switch.
 - An account key also **signs its driver in**, without a password: the EMSP gives a
   challenge, the account key signs it, and the answer opens a session (§9).
+- A station may decide on a ticket **by itself, offline** (§10). It holds the EMSP's ticket
+  issuers and a **status list** of the tickets taken back, which the EMSP signs and which is
+  believed for a day; whoever carries it to the station carries it unchanged. Without a list
+  that is not over, a station starts nothing by itself. Offline, a ticket needs **limits**,
+  and the start request a **challenge** of the station; both come over **NFC or BLE**.
 
 ---
 
@@ -167,7 +174,7 @@ key it is checked with; a signature that names another is refused.
 | Key | Type | Required | Meaning |
 |---|---|---|---|
 | `typ` | text | yes | `"ChargingTicket"` |
-| `v` | unsigned | yes | `3`; `2` or `1` for a ticket of those versions (§10) |
+| `v` | unsigned | yes | `3`; `2` or `1` for a ticket of those versions (§11) |
 | `id` | bytes (16) | yes | chosen at random by the driver's app; unique at the EMSP |
 | `emsp` | text | yes | the EMSP as its party: country code, `*`, party id |
 | `key` | COSE_Key | yes | the ticket's public key, of an algorithm the EMSP accepts (§2.2); in version 2 and 1 on P-256 |
@@ -196,7 +203,7 @@ holder said it would not.
 
 What is signed are the bytes as they came: a reader checks the signatures over those bytes,
 and never over the payload written anew. An implementation that writes a payload differently
-from the browser is still checked right; the test vectors (§11) are there so that it writes
+from the browser is still checked right; the test vectors (§12) are there so that it writes
 the same.
 
 ### 3.3 The signatures
@@ -340,7 +347,8 @@ the SHA-256 of the start as the EMSP countersigned it (`"start"`) instead of an 
 STOP_SESSION of the session reported for that authorization reference.
 
 The start and stop requests stay at version 1: versions 2 and 3 of the ticket change nothing in
-them. They are signed with the ticket key's algorithm, and countersigned with the issuer's.
+them. They are signed with the ticket key's algorithm, and countersigned with the issuer's. A
+start request to a station offline is of version 2, with the station's challenge (§10.6).
 
 ### 6.3 The token
 
@@ -364,6 +372,9 @@ is over.
 | conditions: required | ✓ | - | - |
 | conditions: held at the EVSE | - | ✓ | ✓ (offline) |
 | nonce once, clock within five minutes | - | ✓ | where it starts itself |
+| a status list of the EMSP, not over; the ticket not on it | - | - (its own register) | ✓ (offline, §10.8) |
+| limits given | - | - | ✓ (offline) |
+| the station's challenge | - | - | ✓ (offline) |
 
 ---
 
@@ -428,7 +439,202 @@ cookies, the account.
 
 ---
 
-## 10. Versions 1, 2 and 3
+## 10. Offline at the station
+
+A station that decides on a ticket by itself - because it does not reach its CSMS, or because
+the phone does not reach the EMSP - has to know beforehand what the EMSP would tell it at the
+start: whose tickets it believes, and which of them were taken back. This section says what an
+EMSP gives for that, what a station holds and checks, how a ticket reaches it, and who carries
+which risk. It builds on the draft of the reference implementation's app,
+[Charging with a ticket shown at the station](https://github.com/OpenChargingCloud/Smartphone/blob/master/docs/ChargingWithATicketAtTheStation.md),
+which goes further into the app's side.
+
+### 10.1 Who is offline
+
+| | The phone | The station | Who decides on the ticket |
+|---|---|---|---|
+| **1** | offline | reaches its CSMS | the CSMS, asking the EMSP in real time - as a start through the EMSP |
+| **2** | online, or not | does not reach its CSMS | the station alone |
+| **3** | offline | does not reach its CSMS | the station alone |
+
+Cases 2 and 3 are this section. A phone that is offline cannot get a ticket at the station: it
+keeps a few, fetched beforehand (§5), with their keys.
+
+### 10.2 What the EMSP gives
+
+| | Route of the reference implementation | Who may ask |
+|---|---|---|
+| **its ticket issuers** - the certificate of each, its algorithm, the `kid` its signatures name, which of them signs now | `GET /api/v1/tickets/issuers` | anybody: they are public keys |
+| **the status list** of its tickets (§10.3), as `application/cose` | `GET /api/v1/tickets/status` | anybody: it is signed |
+
+```
+{
+  "emsp":           "DE*GDF",
+  "statusLifetime": 86400,
+  "issuers": [ { "algorithm": "ML-DSA-44-Ed25519", "kid": "<SHA-256 of the certificate, hex>",
+                 "signs": true, "subject": "...", "notAfter": "...", "pem": "-----BEGIN ..." } ]
+}
+```
+
+Whether these issuers are the EMSP's, a CPO does not learn from the EMSP alone: it learns it
+where it learns of the EMSP - its OCPI peering, or a roaming network that attests the EMSP and
+its keys. A station believes them because its CSMS gave them to it.
+
+### 10.3 The status list
+
+```
+{3: "application/ticket-status+cbor"}
+{
+  "typ":     "TicketStatus",
+  "v":       1,
+  "emsp":    "DE*GDF",
+  "iat":     1798761600,                        ; signed at
+  "exp":     1798848000,                        ; believed until
+  "revoked": [ h'16 bytes', h'16 bytes', ... ]  ; the ids of the tickets taken back
+}
+```
+
+A COSE_Sign signed once, by the ticket issuer that signs tickets now: `{1: alg, 4: kid}`.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `typ` | text | `"TicketStatus"` |
+| `v` | unsigned | `1` |
+| `emsp` | text | the EMSP as its party |
+| `iat` | unsigned | when it was signed, in seconds since 1970 |
+| `exp` | unsigned | until when it is believed; after `iat` |
+| `revoked` | array of bytes (16) | the ids of the tickets taken back that are not over, sorted byte for byte, each once; possibly empty |
+
+- A ticket leaves the list once it is over: it is refused for that anyhow.
+- `exp` is `iat` and the EMSP's **status lifetime**: a day in the reference implementation,
+  `contracts.ticketStatusHours` between 1 and 168 hours.
+- The EMSP signs the list anew once a ticket is taken back, and once half its lifetime is
+  over: whoever asks gets a list good for half the lifetime at least. Every list is signed
+  later than the one before, by a second at least.
+- What takes a ticket back: its driver, the EMSP's operator; suspending an account takes back
+  all of its tickets; and taking back an **account key takes back the tickets it asked for**
+  that are not over - a phone lost with its account key is lost with their keys.
+- It goes from the EMSP to the CPO, its CSMS and the station **unchanged**. None of them can
+  take a ticket off it without breaking the signature; what any of them can do is hold a
+  newer list back - which the lifetime bounds.
+- Size: 17 bytes for each ticket taken back, and one signature. Ten thousand tickets taken
+  back and not over are some 170 KB.
+
+### 10.4 What the station holds
+
+- the ticket issuers of every EMSP whose tickets it starts on by itself;
+- of each such EMSP, the status list with the latest `iat` it was given - a list with an
+  earlier or the same `iat` does not replace it;
+- the ids of the tickets it started on, until each is over.
+
+**Without a list that is not over, nothing.** Where it holds no status list of an EMSP, or
+the one it holds is over by its clock, a station starts no charge on that EMSP's tickets by
+itself. A station that has been offline for longer than the status lifetime takes no ticket
+until it is online again; the EMSP's risk ends there.
+
+Its **clock**: a station offline keeps time as it can. It never takes now as earlier than the
+`iat` of the newest list it holds - a clock that went back does not make a list young again.
+
+How a station gets them from its CSMS is not yet said by OCPP (§13): the certificates as
+PEM, the list as the bytes the EMSP signed.
+
+### 10.5 Which station
+
+The app has to know which station it talks to before it hands a ticket over: a start request
+names one EVSE, and whoever gets it started elsewhere charges at its holder's cost. Over NFC
+the distance - a few centimetres - says much; over BLE anything in range can claim an EVSE.
+So the station answers the app's nonce with a **challenge** of its own, 16 random bytes, with
+its EVSEs and its clock, signed by a **station key** that the station's proof attests. A phone
+that is offline checks the signature afterwards. Which key that is, and who attests it, is not
+settled (§13).
+
+### 10.6 The start request, offline
+
+```
+{3: "application/start-request+cbor"}
+{
+  "typ":       "StartRequest",
+  "v":         2,
+  "ticket":    h'SHA-256 of the ticket, as the EMSP issued it',
+  "evse":      "DE*GEF*E2*1",
+  "at":        1798765200,
+  "nonce":     h'16 random bytes',
+  "challenge": h'the 16 bytes of the station'
+}
+```
+
+Version 2 of the start request is version 1 and the station's `challenge`, which it requires:
+the request is one this station asked for just now, and of no use anywhere else - without its
+clock being right. It is signed by the ticket key alone; no EMSP countersigns it. A stop
+request to a station offline is the same, `"typ": "StopRequest"`, with a new challenge.
+
+### 10.7 NFC and BLE
+
+The app sends one CBOR map, `{"ticket": h'the COSE_Sign of the ticket', "start": h'the
+COSE_Sign of the start request'}`; the station answers `{"started": true}` or
+`{"started": false, "reason": "..."}`.
+
+| | Of the composite | Of ES256 |
+|---|---|---|
+| the ticket | some 6.6 KB | some 0.5 KB |
+| the start request | some 2.7 KB | some 0.2 KB |
+| together | **some 9.3 KB** | some 0.7 KB |
+
+- **NFC:** the phone acts as a card (host card emulation), with an application of its own (an
+  AID) at the station's reader. 9.3 KB are 37 short APDUs, chained as ISO 7816-4 says, or a
+  few extended ones where the reader takes them: about a second at the reader's 424 kbit/s.
+  The app tells its driver to hold the phone still until the station answers.
+- **BLE:** a GATT service of the station; the app writes the map in pieces of the ATT MTU.
+  With an MTU of 247 it is under a second, with the 23 of BLE 4.0 a few seconds.
+- **No QR code**: one holds 2953 bytes at the most.
+
+The full ticket goes to the station, with both signatures of the composite: a station offline
+believes nothing but signatures, and the composite is why it may believe them for long.
+
+### 10.8 What the station checks
+
+1. It holds a status list of the ticket's `emsp` that is not over (§10.4).
+2. The ticket is signed by one of the ticket issuers it holds of that EMSP, with that
+   issuer's algorithm, and by its own key (§3.3); version, `typ` and every field as in §3.
+3. It is good now: `nbf` before, `exp` after.
+4. Its id is not on the status list, and not among the tickets this station started on.
+5. It has **limits**: a ticket without them is a promise without end, and is not started
+   offline. They are within what the station's operator takes of that EMSP.
+6. Its conditions hold at this EVSE (§4.4); a condition it does not know is refused.
+7. The start request is of version 2, its `ticket` the SHA-256 of this ticket, its `evse` one
+   of the station's own, its `challenge` the one the station just gave, and it is signed by
+   the ticket's key.
+
+It starts the transaction with the ticket's id - 32 hexadecimal characters - as its idToken,
+keeps the ticket's limits as the transaction's, and keeps the ticket and the start request with
+the transaction: they are its evidence that the EMSP promised to pay and that the holder asked
+for this start at this EVSE.
+
+### 10.9 Afterwards
+
+Once the station is online again, it reports the transaction, marked as started offline, with
+the ticket and the start request. The CPO sends the CDR to the EMSP, its token the ticket's id.
+The EMSP knows whose ticket that is, and bills the account.
+
+A ticket started on twice - at two stations offline, both before they learned of the other -
+shows at the EMSP as two CDRs of one ticket. The app never does that: the ticket key was copied.
+The EMSP pays both, as the ticket promised, and takes back the account's other tickets.
+
+### 10.10 Who carries which risk
+
+| Who | The risk | What bounds it |
+|---|---|---|
+| **EMSP** | a start on a ticket taken back, at a station that does not yet hold the list that says so; a ticket started on twice | the limits of a ticket, how many tickets a phone holds, how long a ticket is good, the status lifetime |
+| **CPO** | a start on a ticket it did not check right, or of an EMSP whose issuers it does not hold | its station refuses it |
+| **Driver** | a lost phone, with its tickets and their keys | taking back its account key, which takes back its tickets; the app's lock |
+
+A day of status lifetime and three tickets of 20 kWh on a phone: once the phone is reported
+lost, its tickets charge at most 60 kWh more, and only within that day, and only at stations
+offline since before.
+
+---
+
+## 11. Versions 1, 2 and 3
 
 | Version | Conditions | Ticket key |
 |---|---|---|
@@ -452,7 +658,7 @@ and ES256 second, a ticket its issuer on P-256 signed before stays good.
 
 ---
 
-## 11. Test vectors
+## 12. Test vectors
 
 The key of the first three is the public test key of RFC 6979, A.2.5 (P-256) - known to
 everyone, so these tickets can never be good:
@@ -530,23 +736,35 @@ Everything else is the bytes of the third vector, unchanged.
 
 SHA-256 `421C802B2D93F9D47388BC15648F350CD2490BEC0FD54FD892410030369B64D3`
 
+**5. A status list** (§10.3) - of `emsp` `"DE*GDF"`, `iat` 2027-01-01T00:00:00Z (1798761600),
+`exp` a day later (1798848000), two tickets taken back: `000102030405060708090A0B0C0D0E0F` and
+`0F0E0D0C0B0A09080706050403020100`, in that order whatever order they were taken back in.
+
+```
+A6617601636578701A6B383E00636961741A6B36EC80637479706C5469636B657453746174757364656D7370
+6644452A474446677265766F6B65648250000102030405060708090A0B0C0D0E0F500F0E0D0C0B0A0908
+0706050403020100
+```
+
+SHA-256 `377E93274BEFFAA3656655797EA09B8060D8E8CA42E3668F41BF5BF5F8E507CE`
+
 The reference implementation checks them in its browser code (`crypto/cose.test.ts`) and in
-its server (`TicketVectorTests`). The composite itself - M', both halves, the key files and
-certificate requests - it checks against the vectors of RFC 10073 (`crypto/composite.test.ts`,
-and Styx's `COSECompositeSignatureTests` and `COSECompositeX509Tests`).
+its server (`TicketVectorTests`, and `TicketStatusTests` for the fifth). The composite itself -
+M', both halves, the key files and certificate requests - it checks against the vectors of RFC
+10073 (`crypto/composite.test.ts`, and Styx's `COSECompositeSignatureTests` and
+`COSECompositeX509Tests`).
 
 ---
 
-## 11. Open questions
+## 13. Open questions
 
 - **More conditions.** Times of day, a tariff, a power class. Each would be a new key - and
   so, by §4.1, refused by every reader that does not know it yet. That is meant: a ticket
   that relies on a new condition does not charge where it is not understood. Whether a new
   condition needs version 4 or only an addition to this table is not decided.
-- **The size of a composite ticket.** Some 6.5 KB do not fit into one QR code (2953 bytes at
-  the most) nor into most NFC tags. A station that reads tickets offline needs another way:
-  a ticket fetched by its hash, a ticket of ES256 beside it for that path, or a signature
-  that is smaller - none is decided.
+- **The size of a composite ticket.** Some 6.5 KB do not fit into a QR code. Offline they go
+  over NFC or BLE in full (§10.7); whether readers that take only short APDUs are fast enough
+  in practice is to be measured.
 - **ML-DSA-44 or more.** ML-DSA-44 is NIST's category 2; ML-DSA-65 (category 3) is the same
   composite with larger keys and signatures. Tickets live for days, not years: 44 was chosen
   for their size.
@@ -555,16 +773,27 @@ and Styx's `COSECompositeSignatureTests` and `COSECompositeX509Tests`).
 - **Passkeys.** A sign-in with WebAuthn would keep the key in the platform's authenticator -
   but authenticators sign with ES256 or Ed25519 alone today, so the account key stays in the
   app, and composite.
-- **Start and stop requests offline.** A station that checks tickets itself, without asking
-  the EMSP, needs the same checks (§7); how it reports the charge afterwards is the subject of
-  another paper.
+- **OCPP for a station offline.** OCPP has no message that gives a station the ticket
+  issuers of an EMSP or its status list, nor an idToken type for a ticket's id, nor a way to
+  report a transaction with the ticket and the start request it was started on. They belong
+  in OCPP - or, until then, in an extension of the reference implementation's OCPP.
+- **OCPI for the status list.** A CPO asks the EMSP's API today; a module of OCPI - or the
+  EMSP pushing a new list - would carry it over the peering that already authenticates both.
+  Likewise the CDR: it has no field for the ticket and the start request.
+- **A long list.** Every list holds every ticket taken back that is not over. Where that grows
+  large, a list of what changed since the one before would be smaller.
+- **The station key** (§10.5): WWCP_POI attests the keys of a station's meters, which sign
+  measurements and nothing else; a key of the station itself would be new. And the AID of the
+  NFC application and the UUIDs of the BLE service are to be chosen.
+- **A ticket started on twice** (§10.9): the reference implementation does not yet read CDRs
+  of a ticket's id, nor take back an account's tickets when one comes twice.
 - **Required conditions told in the ticket.** Today an app learns what is required from the
   EMSP's API. A CPO cannot tell from a ticket whether its conditions were the driver's choice
   or the EMSP's - and need not.
 
 ---
 
-## 12. References
+## 14. References
 
 - RFC 8949: Concise Binary Object Representation (CBOR)
 - RFC 9052, RFC 9053: CBOR Object Signing and Encryption (COSE)
@@ -575,5 +804,10 @@ and Styx's `COSECompositeSignatureTests` and `COSECompositeX509Tests`).
 - FIPS 204: Module-Lattice-Based Digital Signature Standard (ML-DSA)
 - RFC 8032: Edwards-Curve Digital Signature Algorithm (Ed25519)
 - RFC 6979: Deterministic ECDSA, Appendix A.2.5 (the test key)
-- OCPI 2.2.1 and 2.3.0: START_SESSION, STOP_SESSION, the authorization reference
+- OCPI 2.2.1 and 2.3.0: START_SESSION, STOP_SESSION, the authorization reference, CDRs
+- OCPP 2.0.1 and 2.1: the idToken, the Local Authorization List, transactions started offline
+- ISO/IEC 7816-4: APDUs, command chaining; Android host card emulation
+- Bluetooth Core Specification: GATT, the ATT MTU
+- [Charging with a ticket shown at the station](https://github.com/OpenChargingCloud/Smartphone/blob/master/docs/ChargingWithATicketAtTheStation.md),
+  the draft of the reference implementation's app
 - [Roles and Rights of Connections](../ConnectionRolesAndRights/README.md)
