@@ -255,7 +255,7 @@ A CSMS that does not know this paper knows only the standard component `ClockCtr
 | NtpSource | `manual`: the servers are those of the legal group, not ones received via DHCP. |
 | NtpServerUri | The enabled clients of the legal group, by position (see below). |
 | TimeAdjustmentReportingThreshold | The threshold of section 2.2: a correction of the clock, or a measured offset, equal to or greater than this many seconds is logged in the metrological log and reported as the security event `SettingSystemTime` (section 3.2.6). |
-| TimeOffset, TimeZone, NextTimeOffsetTransitionDateTime | Local time; not affected by this paper. |
+| TimeOffset, TimeZone, NextTimeOffsetTransitionDateTime | Local time; not affected by this paper. The reference implementation keeps it apart from the time groups ([NTS Client Configuration](NTSClientConfiguration.md), section 2.3). |
 
 **Writing `NtpServerUri`.** In OCPP the instance of `NtpServerUri` is a single digit, the NTP priority (1 = highest). A group, however, asks the clients of one `Priority` together, and their answers must reach the quorum `MinServers` on their own (section 3.2.3). A priority of its own for every server would make sets of one server, which never reach a quorum of two. The instance therefore stands for the position in the order in which the legal group asks its clients: by `Priority`, then in the order of `Clients`.
 

@@ -134,9 +134,28 @@ without authentication is refused for the legal group (section 7).
 | `ClockCtrlr.NtpSource` (read only) | - | Always `manual`. |
 | `ClockCtrlr.TimeSource` | - | `NTP,RealTimeClock` while the node checks its time, `RealTimeClock` otherwise. A write is accepted only where it says what is in effect. |
 | `ClockCtrlr.DateTime` (read only) | - | The clock. |
+| `ClockCtrlr.TimeZone` | - | The local time zone, by its IANA name such as `Europe/Berlin`. A name the machine does not know is refused, and a Windows name with the IANA name it means. |
+| `ClockCtrlr.TimeOffset` | - | The offset of the local time from UTC, `-12:00` to `+14:00`. |
+| `ClockCtrlr.TimeOffset[NextTransition]` | - | The offset after the next transition. |
+| `ClockCtrlr.NextTimeOffsetTransitionDateTime` | - | When the next transition is, in UTC. |
 
 A CSMS that knows nothing of these papers still sees, and can change, the legal group through
 `NtpServerUri`.
+
+**The local time** is the node's own section `localTime` of the configuration file, not one of
+a group: what the display of a charging station and the node's web pages show times in. The clock
+stays UTC, and so do the logs.
+
+- **A time zone leads.** Where `TimeZone` is set, the node says the offsets and the next transition
+  from it, and a write of them is accepted only where it says the same. To set them by hand,
+  `TimeZone` is emptied first, in the same request or before it.
+- **Without a time zone** the offsets and the transition are set by hand. At the transition the node
+  takes the offset after it as `TimeOffset`, and empties `TimeOffset[NextTransition]` and
+  `NextTimeOffsetTransitionDateTime`.
+- **Nothing set**, all four read `""`: the display shows the machine's own time zone, and the web
+  pages the browser's.
+
+There is no OCPP 1.6 key for the local time. The node's NTS page edits it.
 
 
 ## 3. Time servers and modes
@@ -786,7 +805,6 @@ Built in the reference implementation, with tests: everything above, unless list
   allow, and the key is not supported.
 - **SSHFP records** do not vouch for a host key; only pins and host CAs do.
 - **A change of the time servers** is not checked for reachability.
-- `ClockCtrlr.TimeOffset`, `TimeZone` and `NextTimeOffsetTransitionDateTime` are not answered.
 
 **Where it differs from the papers**
 
