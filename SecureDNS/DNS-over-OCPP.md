@@ -628,17 +628,47 @@ Built on 2026-12-06: Hermod cdaa3c24 (pull request 433), WWCP_OCPP deb6603a and 
   - `ResolveDNS` and `DataTransfer` answered and refused over 2.1 and 1.6.
   - No DNS in the message log.
 
+Built next, on 2026-12-07: WWCP_Node 155561b and WWCP_OCPP f9878df4, pinned in ChargingStationCLI
+0a592d5; ChargingStation 32d2134, pushed and pinned once the station's master builds again.
+
+- **WWCP_Node**: over an `ssh://` connection, a name server over OCPP is asked
+  [DNS over SSH](DNS-over-SSH.md) on a channel of that connection (section 6.2, decision Q9): the
+  shared SSH connection of the host, one query after the other, each with its two-byte length. Where
+  the far end refuses the subsystem `dns@open.charging.cloud`, the node asks with `ResolveDNS`
+  and does not try the channel again for 15 minutes. A connection on probation is asked neither way.
+- **WWCP_OCPP**: until its back end has accepted it, a node asks nothing over that connection: it
+  sends nothing of its own but its `BootNotification` (OCPP 2.1, B02), so its other name servers
+  are asked meanwhile. A connection that registers nothing asks as it is.
+- **Station**: it answers `ResolveDNS` and the `DataTransfer` of DNS through its resolver
+  (`dns.ocppResolver`, off by default), from the nodes it serves; over a connection it dialled
+  itself, a request is refused.
+- **Tests**, end to end in the station's suite: a station against a CSMS over `ws://` and over
+  `ssh://`:
+  - T1, T2: `A` and `AAAA` in one `ResolveDNS`, answered by the resolver of another node;
+  - T3: a name outside the profile's names is refused and logged with the identity and the name;
+  - T4: a resolver that is off answers `Refused`;
+  - T9: a `ResolveDNS` from the CSMS to the station gets `SecurityError`;
+  - T11: with `EncryptedOnly`, nothing over `ws://`, and over `ssh://` it is asked;
+  - T12: nothing over an `ssh://` connection on probation;
+  - T15: the same over OCPP 1.6 as `DataTransfer`;
+  - T17: no DNS message in the OCPP message log;
+  - over `ssh://`, DNS over SSH is preferred, and `ResolveDNS` is asked where the far end refuses
+    it;
+  - nothing is asked before the CSMS has accepted the station.
+
 ### 10.3 Work plan
 
 What is left:
 
-1. **Station, Local Controller, CSMS**:
-   - the Local Controller answers its stations, and the CSMS answers Local Controllers and stations
-     (`OCPPConnecting.ServeResolveDNS` where their nodes are made);
-   - on an `ssh://` connection, DNS over SSH is preferred to DNS over OCPP (decision Q9).
+1. **Local Controller, CSMS**: the Local Controller answers its stations, and the CSMS answers Local
+   Controllers and stations (`OCPPConnecting.ServeResolveDNS` where their nodes are made).
 2. **Tests**:
-   - the criteria of chapter 11, end to end, station against Local Controller against CSMS, over
-     `wss://` and over `ssh://`;
+   - end to end over `wss://`;
+   - T8 through a Local Controller: forwarding with `via` and the fifth hop not made. Today only
+     a node finding itself in `via` is tested;
+   - T10: the pre-flight leaves a name server over OCPP out for the name its own connection is
+     dialled by, but no test shows `CSMSUnreachable` for it yet;
+   - T13: stale answers are tested in Hermod's client, not yet with a connection that goes down;
    - test vectors checked against a DNS library (section 3.5).
 
 
