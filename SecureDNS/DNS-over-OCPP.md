@@ -659,6 +659,15 @@ Built next, on 2026-12-07: WWCP_Node 155561b and WWCP_OCPP f9878df4, pinned in C
   certificate issued by a CA the station keeps as a root for its OCPP connections:
   - T1, T2, T9 and T15 over `wss://` as over `ws://`;
   - T11: with `EncryptedOnly`, a name server over a `wss://` connection is asked.
+- **T10 and T13 end to end** (ChargingStation 3951246):
+  - T10: the station is connected to its CSMS by name. A change from the CSMS after which a name
+    server over that very connection would be the only one is `Rejected` with `CSMSUnreachable`;
+    beside the other name server the same change is taken. A dry run with the server over OCPP
+    alone resolves another name of the zone over the connection, but not the name the connection
+    is made by;
+  - T13: while the connection is down, the station answers from its cache, an answer past its time
+    to live included, and asks nobody over the connection; a name the cache does not have is asked
+    of its other name servers.
 
 ### 10.3 Work plan
 
@@ -669,10 +678,12 @@ What is left:
 2. **Tests**:
    - T8 through a Local Controller: forwarding with `via` and the fifth hop not made. Today only
      a node finding itself in `via` is tested;
-   - T10: the pre-flight leaves a name server over OCPP out for the name its own connection is
-     dialled by, but no test shows `CSMSUnreachable` for it yet;
-   - T13: stale answers are tested in Hermod's client, not yet with a connection that goes down;
    - test vectors checked against a DNS library (section 3.5).
+3. **A dry run during a request of the CSMS**: while a node handles a request that came in over a
+   connection, it reads nothing more from that connection until it has answered. A dry run of a
+   change made by `SetVariables` (section 7.2) therefore gets no answer from a name server over
+   that connection, and waits for it until its time is up, ten seconds: the names asked there count
+   as not resolving, now as after the change.
 
 
 ## 11. Test criteria
