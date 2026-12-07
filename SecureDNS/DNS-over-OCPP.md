@@ -401,6 +401,12 @@ The rules of [Secure Name Resolution](README.md), section 3.1.3, apply, and thes
   of the connection it runs over. A change after which the name of a CSMS connection would only
   resolve through that very connection is `Rejected` with `reasonCode` `CSMSUnreachable`, although
   the name resolves now: it would not after the next reconnect.
+- **Not over the connection of the request.** While a station answers a `SetVariablesRequest`, it
+  reads nothing more from the connection the request came over until it has answered. The dry run
+  of the change therefore does not ask a name server over OCPP on that connection - the connection
+  whose next hop is the last hop of the request's network path -, now or after the change: it would
+  only be waited for until the time of the dry run is up. What only such a server would resolve
+  counts as not resolving, now as after the change, so it is not a loss that refuses the change.
 
 ### 7.3 The name of the CSMS
 
@@ -680,10 +686,10 @@ What is left:
      a node finding itself in `via` is tested;
    - test vectors checked against a DNS library (section 3.5).
 3. **A dry run during a request of the CSMS**: while a node handles a request that came in over a
-   connection, it reads nothing more from that connection until it has answered. A dry run of a
-   change made by `SetVariables` (section 7.2) therefore gets no answer from a name server over
-   that connection, and waits for it until its time is up, ten seconds: the names asked there count
-   as not resolving, now as after the change.
+   connection, it reads nothing more from that connection until it has answered. The dry run of a
+   change made by `SetVariables` leaves a name server over OCPP on that connection out (section
+   7.2; WWCP_Node 45b6db4, WWCP_OCPP ad27f1dd, ChargingStation 4fb93a5). A `DeleteCertificate` of a root a name server is held to makes a dry run as well,
+   and still asks over that connection: until its time is up, ten seconds.
 
 
 ## 11. Test criteria
