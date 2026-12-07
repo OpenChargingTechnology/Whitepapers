@@ -655,6 +655,10 @@ Built next, on 2026-12-07: WWCP_Node 155561b and WWCP_OCPP f9878df4, pinned in C
   - over `ssh://`, DNS over SSH is preferred, and `ResolveDNS` is asked where the far end refuses
     it;
   - nothing is asked before the CSMS has accepted the station.
+- **Tests over `wss://`** (ChargingStation f767ed5, pinned with the station): the CSMS shows a
+  certificate issued by a CA the station keeps as a root for its OCPP connections:
+  - T1, T2, T9 and T15 over `wss://` as over `ws://`;
+  - T11: with `EncryptedOnly`, a name server over a `wss://` connection is asked.
 
 ### 10.3 Work plan
 
@@ -663,7 +667,6 @@ What is left:
 1. **Local Controller, CSMS**: the Local Controller answers its stations, and the CSMS answers Local
    Controllers and stations (`OCPPConnecting.ServeResolveDNS` where their nodes are made).
 2. **Tests**:
-   - end to end over `wss://`;
    - T8 through a Local Controller: forwarding with `via` and the fifth hop not made. Today only
      a node finding itself in `via` is tested;
    - T10: the pre-flight leaves a name server over OCPP out for the name its own connection is
