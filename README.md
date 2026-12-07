@@ -144,6 +144,7 @@ The goal is not merely to secure communication channels and implicitly trust wha
 - [OCPP 2.x Firmware Updates with Software Separation](FirmwareUpdateSeparation/README.md) (EU RED/CRA, EU MID)
 - [ISO 15118 via OCPP 2.1](ISO15118ViaOCPP/README.md) (EU RED/CRA)
 - [The ISO 15118 Tunnel](ISO15118ViaOCPP/ISO15118Tunnel.md) (EU RED/CRA, EU NIS2, GDPR)
+- [Certificate Enrollment over OCPP](CertificateEnrollment/README.md): `EnrollCertificate`, one request for every key a station or Local Controller holds - its client and server certificates, Modbus/TLS identities, the credentials of log and firmware servers, key-agreement certificates and SSH keys - with JSON-LD extensions per use case (EU RED/CRA) *(Draft)*
 
 
 *Upcoming:*

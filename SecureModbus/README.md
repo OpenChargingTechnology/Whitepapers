@@ -16,7 +16,7 @@ ways a station reads its meters, and how each is configured:
 | **Secure Modbus** (this paper) | the transports side by side, plain Modbus/TCP and Modbus over a WebSocket, the meters of a station, the OCPP 2.x Device Model `ModbusTLSClientController`, status and evidence, examples, recommended profiles, and the decisions taken for what is not built yet |
 | [Modbus/TLS](ModbusTLS.md) | SunSpec roles in TLS client certificates, the station's client identities, which one reads and which one writes, and how a meter is authenticated: root CAs, root groups, certificate, root and key pins, trust on first use |
 | [Modbus over SSH](ModbusSSH.md) | the SSH subsystem `modbus@open.charging.cloud`, how the station signs in, host key pins and trust on first use with probation, and a role given to a login instead of a certificate |
-| [QueryModbus](QueryModbus.md) | a diagnostic request of a CSMS: the station sends one Modbus read or write to the meter of an EVSE as it talks to it, or signed in deliberately otherwise, and reports what came back (draft, not built yet) |
+| [QueryModbus](QueryModbus.md) | a diagnostic request of a CSMS: the station sends one Modbus read or write to the meter of an EVSE as it talks to it, or signed in deliberately otherwise, and reports what came back (draft; built in the reference implementation) |
 
 The papers are a **configuration reference** of what is built in the reference implementation,
 plus the decisions taken on 2026-12-06 for what is not built yet (section 9).
@@ -194,10 +194,10 @@ transport of section 1.
 ### 5.3 What is not in the Device Model yet
 
 The pins, root group, `onMismatch` and trust on first use of a meter, and the meter's certificate
-status, are in the Device Model (section 9.1). As built, the meter connections of section 4 and of
-[Modbus over SSH](ModbusSSH.md) - their logins, client identities and SSH host keys - are not
-reachable over OCPP 2.x, and there are no OCPP 1.6 configuration keys for meters at all. The
-additions have been decided: sections 9.6 (OCPP 1.6) and 9.8 (connections).
+status, are in the Device Model (section 9.1), and so are the meter connections of section 4 and of
+[Modbus over SSH](ModbusSSH.md) - their logins, credentials, client identities and SSH host keys
+(section 9.8). There are no OCPP 1.6 configuration keys for meters yet; they have been decided
+(section 9.6).
 
 
 ## 6. Status, logs and evidence
@@ -297,9 +297,9 @@ In every profile:
 
 Built in the reference implementation, with tests: everything in sections 1 to 8, in
 [Modbus/TLS](ModbusTLS.md) and in [Modbus over SSH](ModbusSSH.md), unless listed here. The
-following were **decided on 2026-12-06**. G1, G3 and G5 are **built** (WWCP_Node 2ace4f1 and
-5312ee5, WWCP_OCPP fa6df4c5, ChargingStation 300b29b and 78b8b70); G2, G4, G6, G7 and G8 are
-**not built yet**.
+following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (WWCP_Node
+2ace4f1, 5312ee5, 72fbcd96a639bdc5a757c02bca9b0a6434baf367 and 40615740cb2011839d7dfaa956867e3c3e158d60, WWCP_OCPP fa6df4c5, a9d19898c27dabc68c433bb81002858eb9d37331 and bbefe4d2db8d388c329dc8dc6f3bee7f18bf073b, ChargingStation
+300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4, G6 and G7 are **not built yet**.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 
@@ -343,16 +343,33 @@ following were **decided on 2026-12-06**. G1, G3 and G5 are **built** (WWCP_Node
 
 ### 9.2 G2 - Installing meter roots over OCPP
 
-`InstallCertificateRequest` takes the new certificate type **`EnergyMeterRootCertificate`**, with
-an optional `certificateGroup`, parallel to `NameServerRootCertificate` and
-`NetworkTimeRootCertificate`:
+*Built.* `InstallCertificateRequest` takes the new certificate type
+**`EnergyMeterRootCertificate`**, with an optional `certificateGroup`, parallel to
+`NameServerRootCertificate` and `NetworkTimeRootCertificate` - in OCPP 2.x, and in OCPP 1.6 by
+the security extension:
 
 - The root is stored as a TLS root with the usage `meter`; with a group it is also marked
-  `meterca-<group>`, which `RootCAs` (G1) names.
-- `GetInstalledCertificateIds` lists it under that type; `DeleteCertificate` removes it only after
-  the same check as a change of the configuration: a root that the chain of a configured meter ends
-  at, and no other root vouches for, is refused with a reason. Once a root is gone, the meters
-  believed through it are connected anew.
+  `meterca-<group>`, which `RootCAs` (G1) names. Every installation and deletion is written into
+  the metrological log with the CSMS that asked: these roots decide which meters a charge is
+  billed by.
+- `GetInstalledCertificateIds` lists it under that type, together with the roots kept for every
+  use. `DeleteCertificate` removes it only where no configured meter would lose its trust: what
+  each meter showed at its last TLS handshake is judged again without a connection, as if the
+  root were gone, and a meter believed now that would not be believed then keeps the root -
+  `Failed` with the reason code `EnergyMeterUntrusted`, naming the meter ("EVSE 1
+  (10.0.0.5:802)"). Another root of the same name and key vouches as well. This is the check the
+  roots of the legal time get ([NTS Client Configuration](../SecureTimeSync/NTSClientConfiguration.md),
+  section 8), without a quorum: one meter is enough.
+- A meter not connected to since the start owes nothing to a root: what it would show is not
+  known, and a deletion is not refused on a guess. A root kept for every use is not deleted for the
+  meters alone (`ForEveryUse`); one kept for another service as well loses `meter` and its marks
+  and stays for that. A certificate listed under several types - a root of meters and of time
+  servers - is deleted from all of them, as `DeleteCertificate` names a certificate, not a type.
+- Once a root is gone - deleted, switched off, or no longer for `meter` - a meter that would no
+  longer be believed with what it showed is connected anew and judged against the store as it is
+  then: over Modbus/TLS by the station, over `wss://` by the node.
+- *Not built:* the certificate page does not ask the meters before a root is deleted or changed
+  there; the meter is connected anew afterwards, and refused.
 - The **client roots of a meter** ([Modbus/TLS](ModbusTLS.md), section 5.1) are the meter's business, not the station's, and are
   not part of this.
 
@@ -374,19 +391,26 @@ the same verdict at the next connection; a meter read once a second must not flo
 
 ### 9.4 G4 - Meter identities over OCPP
 
-A CSMS can have the station create a SunSpec client identity:
+A CSMS has the station create a SunSpec client identity with **`EnrollCertificate`**, a generic
+request for every key a station or Local Controller holds, specified in
+[Certificate Enrollment over OCPP](../CertificateEnrollment/README.md) (decided by Achim on
+2026-12-06, not built yet):
 
-- `SignCertificateRequest` with the certificate type **`ModbusTLSClientCertificate`** and the
-  SunSpec role (one of the four mandatory roles of [Modbus/TLS](ModbusTLS.md), section 1).
+- `EnrollCertificateRequest` with the certificate type **`ModbusTLSClientCertificate`** and the
+  critical extension `modbus-tls`: the SunSpec role (one of the four mandatory roles of
+  [Modbus/TLS](ModbusTLS.md), section 1), the EVSEs whose meters will use it, and whether it
+  becomes their `ReadIdentity`, their `WriteIdentity` or both. The response names the id the
+  identity will have.
 - The station creates the key, which never leaves it, and a CSR with the role extension, as the
-  template `modbus-tls` makes it.
-- `CertificateSignedRequest` with the same certificate type returns the certificate and its
+  template `modbus-tls` makes it, and sends it in `SignCertificateRequest` with the same type and
+  `requestId`.
+- `CertificateSignedRequest` with that type and `requestId` returns the certificate and its
   intermediates. The station takes it only when the certificate carries the role extension with the
-  role that was asked for; a CA that dropped the extension is answered `Rejected` with that reason.
-- The new identity then appears in `Identities` and can be named by `ReadIdentity` or
-  `WriteIdentity`. `SignCertificateRequest` answers with the id the identity will have.
-- Renewal works as for the station's own certificate: a new request for the same role, and the new
-  identity replaces the old one under the meters that named it once it is valid.
+  role that was asked for; a CA that dropped the extension is answered `Rejected`
+  (`MissingExtension`).
+- The new identity then appears in `Identities`; the meters named take it once it is valid, and a
+  meter that refuses it goes back to the identity it had.
+- Renewal is a new request for the same role and meters, with `replaces` naming the identity before.
 
 ### 9.5 G5 - Roots of meters over WebSocket
 
@@ -440,7 +464,7 @@ A Local Controller reads meters as well - at a grid connection point, or of a ch
 
 ### 9.8 G8 - Meter connections over OCPP
 
-The `EnergyMeter` connection of a meter read over `ws://`, `wss://` or `ssh://` is configured
+*Built.* The `EnergyMeter` connection of a meter read over `ws://`, `wss://` or `ssh://` is configured
 through `ModbusTLSClientController[evse]` as well:
 
 | Variable | Access | Meaning |
@@ -470,8 +494,20 @@ through `ModbusTLSClientController[evse]` as well:
   request is answered with that.
 - **Confirming a host key** under `Ask` is writing it into `SSHHostKeyPins`, as an administrator on
   the page does.
-- **Host key events** of the connection store (a refused or tolerated host key, a changed host key)
-  are sent as for other SSH connections.
+- **Host key events** are those of the connection to a CSMS, sent as the station's own: a refused
+  host key and a mismatch let through by `Record` as `InvalidCsmsHostKey`, a host key learned on
+  first use as `CsmsHostKeyLearned`, one written down under `Ask` as
+  `CsmsHostKeyAwaitingConfirmation`, and a meter without strict key exchange as
+  `InvalidSSHAlgorithms`; each once for the same news, however often the meter is tried. There is
+  no event of its own for a changed host key: a host key that matches no pin is one of the above.
+- **Credentials of the meter's own.** A password and a one-time password secret are not set
+  together, and over a WebSocket the connection proves itself one way, not two - credentials or a
+  client certificate. Credentials another connection shares are not changed: the meter gets its
+  own, and its own that it no longer needs are removed. A changed secret connects the meter anew.
+- **Pointing a meter at a switched-off connection** switches it on again.
+- *Not built:* a probation clock for host keys of meters learned on first use (they are written
+  down, not confirmed or dropped after `SSHProbationTime`), and the OCPP 1.6 keys, which come with
+  G6.
 - `Password` and `TOTPSecret` are `WriteOnly`: they are never read back, and the Device Model page
   shows them to no one.
 
@@ -480,18 +516,22 @@ through `ModbusTLSClientController[evse]` as well:
 - Station: [`ChargingStation.Meters.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.Meters.cs)
   (identities, judgement, trust on first use),
   [`ChargingStation.MeterComponents.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterComponents.cs)
-  (the Device Model, G1), [`ChargingStation.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterPinChanges.cs)
+  (the Device Model, G1), [`ChargingStation.MeterConnections.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterConnections.cs)
+  (the meter connections, G8), [`ChargingStation.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterPinChanges.cs)
   (changes told to the CSMS, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
   [`Meters/`](https://github.com/OpenChargingCloud/ChargingStation/tree/master/ChargingStation/Meters)
   (endpoint, Modbus/TLS connection, SunSpec discovery).
 - OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
   [`DeviceModelBridge.Events.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/DeviceModelBridge.Events.cs)
-  (the security events of G3) in WWCP_OCPP.
+  (the security events of G3),
+  [`MeterRootCertificates.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/MeterRootCertificates.cs)
+  (`EnergyMeterRootCertificate`, G2) in WWCP_OCPP.
 - Node: [`ServerPins.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/ServerPins.cs),
   [`TrustOnFirstUse.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/TrustOnFirstUse.cs),
   [`CertificateRequestProfile.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Certificates/CertificateRequestProfile.cs) (template `modbus-tls`),
-  [`WWCPNode.Meters.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Meters.cs) (meters over WebSocket and SSH),
+  [`WWCPNode.Meters.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Meters.cs) (meters over WebSocket and SSH, their host key events, G8),
   [`WWCPNode.Hooks.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Hooks.cs) (`CertificateUsageOf`, G5),
+  [`WWCPNode.MeterRoots.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.MeterRoots.cs) (which meters a root is kept for, G2),
   [`ConnectionStore.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connections/ConnectionStore.cs) (`TrySetPins` and `OnServerPinsChanged`, G1 over `wss://`),
   [`ModbusWireNames.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/ModbusWireNames.cs) (subprotocol and SSH subsystem) in WWCP_Node.
 - Roles: [`Hermod/Modbus/SunSpec`](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/Modbus/SunSpec).

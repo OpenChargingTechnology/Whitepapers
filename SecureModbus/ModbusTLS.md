@@ -78,7 +78,7 @@ meter identity when its certificate carries one of the four mandatory SunSpec ro
 |---|---|
 | **Signing request on the station** | The certificate page or `POST` to the node's certificate API, with the template `modbus-tls` ("Modbus/TLS client (SunSpec)") and the role. The station creates the key, which never leaves it, and a CSR that already carries the role extension. The CA has to **copy the extension into the certificate**; not every CA does that unasked. The signed certificate is then imported against the request, with its intermediates. |
 | **Import** | A PKCS#12 file with certificate, key and intermediates, made elsewhere. |
-| **Over OCPP** | Decided, not built yet: `SignCertificateRequest` with the certificate type `ModbusTLSClientCertificate` and the role ([Secure Modbus](README.md), section 9.4). |
+| **Over OCPP** | Decided, not built yet: `EnrollCertificateRequest` with the certificate type `ModbusTLSClientCertificate` and the role in the extension `modbus-tls` ([Secure Modbus](README.md), section 9.4; [Certificate Enrollment over OCPP](../CertificateEnrollment/README.md)). |
 
 The store keeps any number of identities, each with its validity, switched on or off. An identity
 whose certificate is not valid now, or which is switched off, is not shown to any meter.
@@ -185,9 +185,9 @@ accepted for a meter of manufacturer B.
 | `rootGroup` | `RootCAs` ([Secure Modbus](README.md), section 9.1) | up to 24 letters, digits, `-` or `_` |
 
 Roots for meters are installed on the certificate page or in the node's certificate API, with the
-usage `meter` and, for a group, the mark `meterca-<group>`. Over OCPP it has been decided to install
-them as `EnergyMeterRootCertificate` with a `certificateGroup` ([Secure Modbus](README.md),
-section 9.2).
+usage `meter` and, for a group, the mark `meterca-<group>`. Over OCPP a CSMS installs them as
+`EnergyMeterRootCertificate` with a `certificateGroup`, and does not delete the root a meter is
+believed through ([Secure Modbus](README.md), section 9.2).
 
 ### 4.3 Pins
 
