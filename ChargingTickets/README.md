@@ -17,7 +17,7 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP fa777a0 and WWCP_Core 5b36bea6 (pinned in EMSPCLI 28c1899).
+State of the code described: EMSP 593abed and WWCP_Core 5b36bea6 (pinned in EMSPCLI d6fdee6).
 
 ---
 
@@ -735,15 +735,22 @@ enforces them while charging, and keeps the ticket and the start request with th
 transaction: they are its evidence that the EMSP promised to pay and that the holder asked
 for this start at this EVSE.
 
-Under **OCPP 1.6** the idTag is a CiString20: it is the first 20 hexadecimal characters of the
-id, 80 bits. Every check, the evidence kept and the CDR use the full id; the idTag only names
-the transaction.
+Under **OCPP 1.6** the idTag is a CiString20, too short for the id. Here the reference
+implementation departs from OCPP on purpose: its idTag is `<emsp>*<id>` - the EMSP as in the
+`additionalInfo` of 2.1, then all 32 hexadecimal characters of the id, lower case, 39
+characters in all, e.g. `DE*GDF*3f2a91c04b7d4e18a6c2d0f9b1e87a55` -, in `Authorize`,
+`StartTransaction` and `StopTransaction` alike. The first 20 hexadecimal characters alone,
+80 bits, cannot be told from the UID of a card of 10 bytes and name no EMSP: a first start
+with them was refused as `Invalid`, and brought neither a CDR nor a report of a double use.
+A CSMS still takes the 20 characters where a station sends them. Every check, the evidence
+kept and the CDR use the full id.
 
 ### 10.9 Afterwards
 
 Once the station is online again, it reports the transaction, started offline, with the
 ticket and the start request (§10.11). The CPO sends the CDR to the EMSP, its token of the type
-`APP_USER`, its `uid` and `contract_id` the ticket's full id. The EMSP knows whose ticket that
+`APP_USER`, its `uid` and `contract_id` the ticket's full id - or the idTag `<emsp>*<id>` of
+a station of OCPP 1.6 (§10.8). The EMSP knows whose ticket that
 is, and bills the account; where a CDR came with a shortened id after all, it goes by the
 ticket.
 
@@ -786,9 +793,12 @@ The station reports a transaction started offline in **OCPP 2.1** as a `Transact
 `Started`, with `offline = true`, the idToken `{"idToken": "<id>", "type": "ChargingTicket"}`
 with the EMSP in its `additionalInfo` (`{"additionalIdToken": "DE*GDF", "type": "EMSP"}`), the
 limits in `transactionInfo.transactionLimit`, and the ticket and the start request in its
-`customData` - in this event alone, not in every update. Under **OCPP 1.6** the
-`StartTransaction` names the shortened idTag (§10.8); how a 1.6 station gets the issuers and
-the list, and how its evidence follows, is open (§13).
+`customData` - in this event alone, not in every update. Under **OCPP 1.6** the station
+names the idTag `<emsp>*<id>` (§10.8). The CSMS answers its `StartTransaction` with
+`Accepted`, and its `Authorize` with `Accepted` - or `Blocked` for a ticket already started
+on -, each with an `expiryDate` of now, so that the station does not keep the ticket in its
+cache like a card; a card of a roaming partner stays a card. How a 1.6 station gets the
+issuers and the list, and how its evidence follows, is open (§13).
 
 ---
 
@@ -934,10 +944,11 @@ M', both halves, the key files and certificate requests - it checks against the 
   app, and composite.
 - **OCPP for a station offline.** The messages of §10.11, the idToken type `ChargingTicket`
   and the evidence in `customData` are the reference implementation's; they belong in OCPP
-  itself. OCPP 1.6 has room for 80 bits of the id alone, and no `customData`: a station of
-  1.6 might get the issuers and the list as the same messages in an extension of 1.6, or by
-  DataTransfer, and send its evidence by a DataTransfer right after `StartTransaction`, with
-  its transactionId. Not decided.
+  itself. OCPP 1.6 has no `customData`, and its idTag of 20 characters no room for the id:
+  the idTag `<emsp>*<id>` of 39 characters (§10.8) departs from CiString20 on purpose, and is
+  decided. A station of 1.6 might get the issuers and the list as the same messages in an
+  extension of 1.6, or by DataTransfer, and send its evidence by a DataTransfer right after
+  `StartTransaction`, with its transactionId. Not decided.
 - **The phone offline, the station online** (§10.1, case 1): the CSMS might ask the EMSP over
   OCPI `POST tokens/{uid}/authorize`, the uid the ticket's id, and the EMSP check the ticket
   and a start request of version 2. Not decided.
