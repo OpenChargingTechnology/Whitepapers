@@ -299,7 +299,7 @@ Built in the reference implementation, with tests: everything in sections 1 to 8
 [Modbus/TLS](ModbusTLS.md) and in [Modbus over SSH](ModbusSSH.md), unless listed here. The
 following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (WWCP_Node
 2ace4f1, 5312ee5, 72fbcd96a639bdc5a757c02bca9b0a6434baf367 and 40615740cb2011839d7dfaa956867e3c3e158d60, WWCP_OCPP fa6df4c5, a9d19898c27dabc68c433bb81002858eb9d37331 and bbefe4d2db8d388c329dc8dc6f3bee7f18bf073b, ChargingStation
-300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4, G6 and G7 are **not built yet**.
+300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4 is **built** with `EnrollCertificate` (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5); G6 and G7 are **not built yet**.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 
@@ -394,7 +394,7 @@ the same verdict at the next connection; a meter read once a second must not flo
 A CSMS has the station create a SunSpec client identity with **`EnrollCertificate`**, a generic
 request for every key a station or Local Controller holds, specified in
 [Certificate Enrollment over OCPP](../CertificateEnrollment/README.md) (decided by Achim on
-2026-12-06, not built yet):
+2026-12-06, built in WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa and ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5):
 
 - `EnrollCertificateRequest` with the certificate type **`ModbusTLSClientCertificate`** and the
   critical extension `modbus-tls`: the SunSpec role (one of the four mandatory roles of

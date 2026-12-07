@@ -36,7 +36,15 @@ a new use case is a new context, not a new message.
 Secure Modbus: *a new, generic and extensible request that deprecates the old `TriggerMessage`
 procedure, for the station's WebSocket client certificate, for client certificates of external
 services such as Modbus/TLS, and for server certificates such as the Local Controller's WebSocket
-server*. The questions of chapter 9 were decided by Achim on 2026-12-06; nothing is built yet.
+server*. The questions of chapter 9 were decided by Achim on 2026-12-06.
+
+*Built* (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5): the messages of chapters 3 and 4 in OCPP 2.1
+and as a message of their own in OCPP 1.6 (section 7.1), the pending keys of section 8.3, the
+Device Model and the keys of OCPP 1.6 of section 7.4, and at the station the certificate types
+`ModbusTLSClientCertificate`, `ChargingStationCertificate` and `SSHKey`. *Not built yet*:
+`ServerCertificate`, the four types of log and firmware servers (section 6.3), `ClientCertificate`,
+`KeyAgreementCertificate`, the Local Controller (section 7.2) and the mapping of the old trigger
+(section 7.3).
 
 ## Contents
 
