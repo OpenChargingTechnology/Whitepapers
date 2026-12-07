@@ -407,6 +407,9 @@ The rules of [Secure Name Resolution](README.md), section 3.1.3, apply, and thes
   whose next hop is the last hop of the request's network path -, now or after the change: it would
   only be waited for until the time of the dry run is up. What only such a server would resolve
   counts as not resolving, now as after the change, so it is not a loss that refuses the change.
+  The same for a `DeleteCertificateRequest` of a root for name servers: whether the names still
+  resolve without it ([Secure Name Resolution](README.md), section 3.1.3) is a dry run as well,
+  and it asks nothing over the connection of the request either.
 
 ### 7.3 The name of the CSMS
 
@@ -674,6 +677,13 @@ Built next, on 2026-12-07: WWCP_Node 155561b and WWCP_OCPP f9878df4, pinned in C
   - T13: while the connection is down, the station answers from its cache, an answer past its time
     to live included, and asks nobody over the connection; a name the cache does not have is asked
     of its other name servers.
+- **Dry runs during a request of the CSMS** (section 7.2): while a node handles a request that
+  came in over a connection, it reads nothing more from that connection until it has answered.
+  So neither the dry run of a `SetVariables` of the DNS controllers (WWCP_Node 45b6db4,
+  WWCP_OCPP ad27f1dd, ChargingStation 4fb93a5) nor the check of a `DeleteCertificate` of a root
+  for name servers (WWCP_OCPP b6744e23, ChargingStation 4c5b4d5) asks a name server over OCPP on
+  that connection, under OCPP 2.1 as under 1.6. Both are answered at once, where they waited for
+  that server until the ten seconds of the dry run were up.
 
 ### 10.3 Work plan
 
@@ -685,11 +695,6 @@ What is left:
    - T8 through a Local Controller: forwarding with `via` and the fifth hop not made. Today only
      a node finding itself in `via` is tested;
    - test vectors checked against a DNS library (section 3.5).
-3. **A dry run during a request of the CSMS**: while a node handles a request that came in over a
-   connection, it reads nothing more from that connection until it has answered. The dry run of a
-   change made by `SetVariables` leaves a name server over OCPP on that connection out (section
-   7.2; WWCP_Node 45b6db4, WWCP_OCPP ad27f1dd, ChargingStation 4fb93a5). A `DeleteCertificate` of a root a name server is held to makes a dry run as well,
-   and still asks over that connection: until its time is up, ten seconds.
 
 
 ## 11. Test criteria
