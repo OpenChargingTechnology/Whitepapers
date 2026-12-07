@@ -586,7 +586,10 @@ channel that is already open.
   would let a Local Controller or CSMS push changes of records to its stations, e.g. of the HTTPS
   and SRV records [EVQI Transport](../EVQITransport/README.md) section 5 discovers its endpoints by.
   They work over TLS as over SSH, and have a white paper of their own beside this one,
-  [DNS Push Notifications for OCPP](DNS-Push.md) (decision 10).
+  [DNS Push Notifications for OCPP](DNS-Push.md) (decision 10). A zone can publish its push
+  servers over SSH by the SRV service `_dns-push-ssh._tcp`, which the
+  [Internet-Draft](draft-friedland-dns-over-ssh.md) specifies (its section 3.8) beside RFC 8765's
+  `_dns-push-tls._tcp`.
 - **Zone transfers.** A Local Controller could keep the zone of its station network as a secondary
   of a primary at the CPO, over the same stream as zone transfers over TLS
   ([RFC 9103](https://datatracker.ietf.org/doc/html/rfc9103)), authenticated by SSH instead of TLS.

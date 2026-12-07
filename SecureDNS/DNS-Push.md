@@ -1,6 +1,6 @@
 # DNS Push Notifications for OCPP
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3, Draft**, 2026-12-07
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations, push client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the push server of a Local Controller or a CSMS), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
@@ -33,8 +33,9 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
 - **A mapping onto the Device Model** of [Secure Name Resolution](README.md): variables of
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
-*Status*: this is a proposal for discussion, version 0.2. Its eight questions are decided (chapter
-12). Nothing of it is built: Hermod has no DNS Stateful Operations yet (chapter 10).
+*Status*: this is a proposal for discussion, version 0.3. Its nine questions are decided (chapter
+12). Hermod has DNS Stateful Operations and the push server; the push client, the discovery of
+section 4.4, the push proxy and the station's side are not built yet (chapter 10).
 
 
 ## Contents
@@ -153,7 +154,8 @@ DNS Push Notifications are four DSO TLVs:
   Controller cannot reach the zone's servers, and an SRV record for the push server is one more
   record that must be trusted before the push channel is.
 - **TLS only.** A station network authenticated by SSH (DNS over SSH, OCPP over SSH) or by its OCPP
-  connection alone has no TLS server for names.
+  connection alone has no TLS server for names, and RFC 8765 defines no SRV service to find a push
+  server over SSH by.
 - **One session per zone.** A station that depends on names in three zones would keep three more
   connections open, besides OCPP.
 
@@ -181,7 +183,8 @@ TLS, SSH, or OCPP                or OCPP, upwards
 |---|---|---|
 | The messages of RFC 8765, unchanged, on every transport | **taken** | Hermod writes and parses one set of messages; the same conformance tests hold for every transport. |
 | A push message of OCPP's own, in JSON (`NotifyEndpointsChanged`) | rejected | It would describe one use - endpoints - and need a new message for each next one. DNS already has the records, the TTLs and the signatures. |
-| Discovery of the push server by `_dns-push-tls._tcp` | rejected for stations, kept for Local Controllers and CSMS | A station subscribes at the name servers it is configured with (section 6.1). A Local Controller or CSMS on the Internet may use RFC 8765 discovery upwards. |
+| Discovery of the push server by `_dns-push-tls._tcp` | rejected for stations, kept for Local Controllers and CSMS | A station subscribes at the name servers it is configured with (section 6.1). A Local Controller or CSMS on the Internet may use RFC 8765 discovery upwards (section 4.4). |
+| Discovery of a push server over SSH by an SRV service of its own, `_dns-push-ssh._tcp` | **taken**, for the same nodes as `_dns-push-tls._tcp` | A zone whose push servers are reached over SSH can publish them as RFC 8765 publishes those over TLS (section 4.4, decision Q9). |
 | The Local Controller as a proxy that subscribes once for all its stations | **taken** | One subscription or one query per TTL upwards instead of one per station; stations need no way to the zone's servers (section 5.3). |
 | Push of whole zones (zone transfer to stations) | rejected | A station needs a handful of names, not a zone; IXFR to thousands of stations is a load no one needs. |
 | Push over UDP | impossible | DSO needs a session (RFC 8490, section 5.1). |
@@ -256,6 +259,35 @@ the message arrived.
   station's outstanding CALL to end (DNS over OCPP, section 6.1). A server collects the changes
   that arrive meanwhile and sends them together.
 
+### 4.4 Discovery of a push server
+
+A station does not discover push servers: it subscribes at the name servers it is configured with
+(section 3.3). A Local Controller or a CSMS that subscribes upwards (section 5.3) may find the push
+servers of a zone by SRV records of two services:
+
+| Service | Transport | Port of the record | Defined in |
+|---|---|---|---|
+| `_dns-push-tls._tcp.<zone>` | DNS Push over TLS | 5352 by default | RFC 8765, section 6.1 |
+| `_dns-push-ssh._tcp.<zone>` | DNS Push in the channel `dns@open.charging.cloud` (`dns` once registered) | the SSH server's, 22 by default | [DNS over SSH, Internet-Draft](draft-friedland-dns-over-ssh.md), section 3.8 |
+
+- **The zone apex** is found by asking for the SOA record of the name, as RFC 8765 says; the SRV
+  records of a service are asked for below it, and their targets tried in the order of their
+  priorities and weights.
+- **TLS or SSH** is the node's configuration (`discover`, section 7.5), not the SRV records': their
+  priorities order the targets of one service, never the two services against each other.
+- **The host key** of an SSH target is authenticated as every SSH name server's is: by a pin or an
+  SSH host certificate authority configured for the zone, or by the target's SSHFP records where
+  the node validated them itself with DNSSEC. An SSHFP record that is not validated is never used:
+  whoever can forge the SRV record can forge it as well.
+- **The login** at an SSH target comes from the node's configuration for the zone: an SRV record
+  names no account. Without one, the SSH targets of the zone are not used.
+- **The certificate** of a TLS target is checked against the target name, as RFC 8765 requires.
+- **Fallback.** A target that refuses the channel, or answers `DSOTYPENI` or `NOTIMP`, is skipped.
+  With no target left, the node asks again at the end of the TTL (section 5.3).
+
+A push server needs nothing new to be found by `_dns-push-ssh._tcp`: whoever runs the zone
+publishes the records, and the server serves push in the channel as section 4.2 says (decision Q9).
+
 
 ## 5. The push server on a Local Controller or a CSMS
 
@@ -287,8 +319,9 @@ For a name outside its own zone, a Local Controller holds **one upstream subscri
 upstream cache entry per name and type**, for all its stations together:
 
 - **Upstream pushes.** Where its own name server for the name accepts a subscription (DSO over TLS
-  or SSH, or `SubscribeDNS` over its OCPP connection to the CSMS), the Local Controller subscribes
-  there once, and passes every `PUSH` it gets on to its subscribed stations.
+  or SSH, or `SubscribeDNS` over its OCPP connection to the CSMS), or a push server of the zone it
+  found by section 4.4 does, the Local Controller subscribes there once, and passes every `PUSH`
+  it gets on to its subscribed stations.
 - **Upstream does not push.** Otherwise it asks again when the records' TTL has run out, compares
   the answer with what it has, and pushes the difference: records that are new are added, records
   that are gone are removed with the TTL `0xFFFFFFFF`. The polling is done once for the station
@@ -400,7 +433,15 @@ with the list semantics of the other `dns.<n>.*` keys
   "push": {
     "enabled":          true,
     "maxSubscriptions": 32,
-    "upstream":         "subscribe"
+    "upstream":         "subscribe",
+    "discover":         [ "ssh", "tls" ],
+    "zones": {
+      "example.org": {
+        "login":       "lc-0815",
+        "key":         "keys/lc-0815",
+        "hostKeyPins": [ "SHA256:..." ]
+      }
+    }
   }
 }
 ```
@@ -411,6 +452,13 @@ with the list semantics of the other `dns.<n>.*` keys
 - `upstream`: `subscribe` - subscribe upwards where the node's name server accepts it, otherwise
   ask again at TTL end; `poll` - always ask again at TTL end; `none` - push only the node's own
   zone.
+- `discover`: the SRV services the node looks up for a zone (section 4.4), in the order it
+  prefers them: `tls` for `_dns-push-tls._tcp`, `ssh` for `_dns-push-ssh._tcp`. Empty or absent:
+  no discovery; the node subscribes only at the name servers it is configured with.
+- `zones`: per zone, the login and key for its SSH targets, and the host key pins (`hostKeyPins`)
+  or SSH host certificate authorities (`hostCAs`) they are authenticated by. Where neither is
+  given, only SSHFP records validated with DNSSEC authenticate a target; where no login is given,
+  the zone's SSH targets are not used.
 
 
 ## 8. Security considerations
@@ -473,14 +521,26 @@ server. `PushStatus` and `DNSPushRefused` let an operator see it.
 
 ### 10.2 What is built
 
-Nothing. `DNSOpcode` in Hermod knows `QUERY`, `NOTIFY` and `UPDATE`, not `DSO`.
+In Hermod, as of 2026-12-07:
+
+| What | Where |
+|---|---|
+| The DSO message and its TLVs Keepalive, Retry Delay and Encryption Padding | [Vanaheimr/Hermod#429](https://github.com/Vanaheimr/Hermod/pull/429) |
+| DSO sessions on the server, on TCP, TLS and the SSH channel: establishment, timers, Retry Delay when the server stops | [Vanaheimr/Hermod#432](https://github.com/Vanaheimr/Hermod/pull/432) |
+| DSO sessions on the client, in `DNSTCPClient` and `DNSTLSClient` | [Vanaheimr/Hermod#443](https://github.com/Vanaheimr/Hermod/pull/443) |
+| A zone that tells what changes in it (`IDNSZoneChangeNotifier`) | [Vanaheimr/Hermod#446](https://github.com/Vanaheimr/Hermod/pull/446) |
+| The push server: `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`, over TLS and the SSH channel, over plain TCP only by option | [Vanaheimr/Hermod#451](https://github.com/Vanaheimr/Hermod/pull/451) |
+
+Not built: the push client, the discovery of section 4.4, the push proxy, and everything outside
+Hermod.
 
 ### 10.3 Work plan
 
 1. Hermod: DSO - opcode 6, the TLVs Keepalive, Retry Delay and Encryption Padding, session
-   establishment and its timers, on the framed stream of TCP, TLS and SSH.
-2. Hermod: DNS Push - `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`; a client that keeps
-   subscriptions in its cache; a server that serves a zone's changes.
+   establishment and its timers, on the framed stream of TCP, TLS and SSH. *Built.*
+2. Hermod: DNS Push - `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`; a server that serves a
+   zone's changes (*built*); a client that keeps subscriptions in its cache, over TLS and the SSH
+   channel; the discovery of section 4.4 by both SRV services.
 3. Hermod: the push proxy (section 5.3) beside `ForwardingDNSRequestHandler`.
 4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`.
 5. WWCP_OCPP: the variables of chapter 7, the station's reactions of section 6.2, and
@@ -509,11 +569,14 @@ Nothing. `DNSOpcode` in Hermod knows `QUERY`, `NOTIFY` and `UPDATE`, not `DSO`.
 | T13 | `SubscribeDNS` over OCPP 2.1, a change, `PushDNS`. | As T1 and T2, with the DSO messages in the OCPP messages. |
 | T14 | `SubscribeDNS` over OCPP 1.6 as `DataTransfer`. | As T13. |
 | T15 | A server under load. | Retry Delay TLV; the station tries again after it, and resolves by TTL meanwhile. |
+| T16 | A Local Controller with `discover` `["ssh"]` and a login for the zone subscribes upwards to a name of a zone that publishes `_dns-push-ssh._tcp` and signed SSHFP records of the target. | It dials the SRV target at the record's port, authenticates the host key by the validated SSHFP record, opens the channel with the zone's login and subscribes. |
+| T17 | As T16, but the SSHFP record does not validate, and no pin or host CA is configured. | The target is not used; the Local Controller asks again at TTL end. |
+| T18 | A zone publishes both services, the SSH targets with the better SRV priority; `discover` is `["tls", "ssh"]`. | The TLS targets are tried first; the SSH targets only when no TLS target accepts. |
 
 
 ## 12. Decisions
 
-Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
+Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1; Q9 on 2026-12-07.
 
 | # | Question | Decision |
 |---|---|---|
@@ -525,6 +588,7 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
 | Q6 | Default of `PushMoveSpread`? | 600 s. |
 | Q7 | Default of `DNSServerController.Push`? | `false` for now; `true` once the reference implementation's Local Controller serves push. |
 | Q8 | An Internet-Draft for DSO and DNS Push over SSH, together with the one of DNS over SSH (its decision 11)? | Yes, as a section of that draft: the SSH part is the subsystem, and DSO in it needs no definition of its own. |
+| Q9 | An SRV service `_dns-push-ssh._tcp` for push servers over SSH, beside RFC 8765's `_dns-push-tls._tcp`? | Yes: specified in the Internet-Draft of DNS over SSH (its section 3.8) and used where `_dns-push-tls._tcp` is (section 4.4). Host keys by pin, host CA, or SSHFP validated with DNSSEC; the login from the configuration; TLS or SSH chosen by the configuration, not by SRV priorities. |
 
 
 ## 13. Relation to other white papers
@@ -535,7 +599,8 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
 - [Secure Name Resolution for OCPP](README.md): the name servers, their authentication and
   `DNSServerController`, which this paper adds `Push` to.
 - [DNS over SSH](DNS-over-SSH.md): the channel DSO runs in on SSH (section 6.6 there); its decision
-  10 gave DNS Push this paper.
+  10 gave DNS Push this paper. Its [Internet-Draft](draft-friedland-dns-over-ssh.md) specifies
+  `_dns-push-ssh._tcp` (section 3.8 there).
 - [DNS over OCPP](DNS-over-OCPP.md): `ResolveDNS`, its rights and its wire format, which
   `SubscribeDNS` and `PushDNS` follow; `ServeStale`, which a station falls back to when it loses a
   subscription.
@@ -554,6 +619,9 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
 ## References
 
 - [RFC 1996: A Mechanism for Prompt Notification of Zone Changes (DNS NOTIFY)](https://datatracker.ietf.org/doc/html/rfc1996)
+- [RFC 2782: A DNS RR for specifying the location of services (DNS SRV)](https://datatracker.ietf.org/doc/html/rfc2782)
+- [RFC 4035: Protocol Modifications for the DNS Security Extensions](https://datatracker.ietf.org/doc/html/rfc4035)
+- [RFC 4255: Using DNS to Securely Publish Secure Shell (SSH) Key Fingerprints](https://datatracker.ietf.org/doc/html/rfc4255)
 - [RFC 6698: The DNS-Based Authentication of Named Entities (DANE) Transport Layer Security (TLS) Protocol: TLSA](https://datatracker.ietf.org/doc/html/rfc6698)
 - [RFC 6762: Multicast DNS](https://datatracker.ietf.org/doc/html/rfc6762)
 - [RFC 8490: DNS Stateful Operations](https://datatracker.ietf.org/doc/html/rfc8490)

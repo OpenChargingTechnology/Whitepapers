@@ -1,6 +1,6 @@
 # DNS over the Secure Shell (SSH) Connection Protocol
 
-**Internet-Draft** draft-friedland-dns-over-ssh-00, 2026-12-06 (not yet submitted)
+**Internet-Draft** draft-friedland-dns-over-ssh-00, 2026-12-07 (not yet submitted)
 Intended status: Experimental · Expires: 2027-06-09
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · white paper: [DNS over SSH](DNS-over-SSH.md) · reference implementation: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS)
@@ -28,7 +28,8 @@ pinned or certified, which needs neither a certificate issued for the name or ad
 is dialled at nor a correct clock, and the client is authenticated by its SSH login. Several
 services, such as DNS, time and an application protocol, can share one SSH connection as channels
 of it. DNS Stateful Operations and DNS Push Notifications work in the subsystem as they do over TCP
-and TLS.
+and TLS, and a zone can publish its push servers over SSH by the SRV service
+`_dns-push-ssh._tcp`.
 
 
 ## 1. Introduction
@@ -71,7 +72,8 @@ subsystem, and every rule of DNS over TCP [RFC7766] applies.
 
 - It does not replace DNS over TLS, HTTPS or QUIC where a Web PKI certificate is available.
 - It does not define how a client learns that a server offers the subsystem: the client is
-  configured with the server, its port and the means to authenticate its host key.
+  configured with the server, its port and the means to authenticate its host key. The one
+  exception is a push server, which a zone can publish by an SRV record (Section 3.8).
 - It does not use SSH port forwarding (Section 9.3).
 
 
@@ -186,11 +188,48 @@ channel as over TCP and TLS. The DSO session is the channel: its end ends the se
 
 DNS Push Notifications [RFC8765] MAY be used in the channel. They are specified for TLS; the
 channel meets the same requirements with the authentication of Section 4: a client MUST NOT accept
-`PUSH` messages on a channel whose server it has not authenticated as Section 4.1 requires. The
-discovery of a push server through the SRV service `_dns-push-tls._tcp` finds servers over TLS
-only; this document defines no SRV service for SSH. A client subscribes at the server it is
-configured with and already talks to over the channel, and treats an answer of `DSOTYPENI` or
-`NOTIMP` as "push not offered" and keeps resolving as before.
+`PUSH` messages on a channel whose server it has not authenticated as Section 4.1 requires. A
+client subscribes at the server it is configured with and already talks to over the channel, or
+at a push server it found by Section 3.8, and treats an answer of `DSOTYPENI` or `NOTIMP` as "push
+not offered" and keeps resolving as before.
+
+### 3.8. Discovering Push Servers over SSH
+
+[RFC8765, Section 6.1] lets a zone publish its push servers by SRV records [RFC2782] of the
+service `_dns-push-tls._tcp`, which finds servers over TLS only. A zone MAY publish push servers
+that serve DNS Push Notifications in this subsystem by SRV records of the service
+`_dns-push-ssh._tcp`, in the same way:
+
+```
+_dns-push-ssh._tcp.example.org.  3600  IN  SRV  0 1 22 push.example.org.
+```
+
+- **Finding them.** A client finds the zone apex of the name it wants to subscribe to as
+  [RFC8765, Section 6.1] describes, by a query for the SOA record of the name, and then asks for
+  the SRV records of `_dns-push-ssh._tcp.<zone>`. It orders and tries their targets as [RFC2782]
+  says. The port of a record is the port of the SSH server; the subsystem is `dns`, or its private
+  name until it is registered (Section 3.1).
+- **TLS or SSH.** Whether a client looks for `_dns-push-tls._tcp`, `_dns-push-ssh._tcp` or both,
+  and which of them it prefers, is its configuration. The priorities and weights of SRV records
+  order the targets of one service, never the two services against each other. A zone MAY
+  publish both, and one server MAY serve both.
+- **The host key.** An SRV record names a host, not a key. The client MUST authenticate the host
+  key of a target as Section 4.1 requires before it opens the subsystem, with the target name as
+  the name the server is dialled at. Where it is configured with no pin and no certificate
+  authority for the target, it MAY use the SSHFP records [RFC4255] of the target name, as Section
+  4.1 allows them.
+- **The SRV records** decide where a client sends its subscriptions, and a client SHOULD validate
+  them, and the SOA record before them, as it validates SSHFP records. An SRV record that is not
+  validated can at worst send the client to another server whose host key it can authenticate.
+- **The login.** An SRV record names no account. The login and key a client uses at a push
+  server it found are its configuration, per zone or per target. A client without one MAY try
+  `none` (Section 4.2) where it is configured to, and otherwise does not use the target.
+- **No push offered.** A target that refuses the subsystem, or answers a `SUBSCRIBE` with
+  `DSOTYPENI` or `NOTIMP`, is treated as one that does not offer push, and the client tries the
+  next one.
+
+A server needs nothing beyond Section 3.7 to be found this way: the records are the zone
+operator's.
 
 
 ## 4. Authentication
@@ -207,11 +246,18 @@ A client MUST authenticate the server's host key before it opens the subsystem, 
   at the client's time where the certificate limits its validity.
 - **The authentication of the SSH connection** the channel is opened on, where that connection was
   established for other purposes and authenticated by one of the above (Section 4.3).
+- **An SSHFP record** [RFC4255] of the name the server is dialled at, that the client validated
+  itself as Secure [RFC4035, Section 4.3], from a trust anchor it is configured with. This is meant
+  for push servers found by Section 3.8. A resolver the client depends on for its names SHOULD be
+  authenticated by a pin or a certificate instead: validation needs names before that resolver
+  can answer them.
 
-A client MUST NOT authenticate a resolver's host key by an SSHFP record [RFC4255] obtained through
-that resolver: it would vouch for itself. A host key that nothing vouches for is not trusted, and
-the server is not used. A client SHOULD NOT trust a host key on first use for a resolver: the
-resolver on probation would answer the very names the client needs to confirm it.
+A client MUST NOT authenticate a host key by an SSHFP record it has not validated itself: obtained
+through the server it is about to authenticate, it would vouch for itself, and obtained through any
+other resolver, it is only as trustworthy as that resolver's path. A host key that nothing vouches
+for is not trusted, and the server is not used. A client SHOULD NOT trust a host key on first use
+for a resolver: the resolver on probation would answer the very names the client needs to confirm
+it.
 
 This is the strict usage profile of [RFC8310]; DNS over SSH has no opportunistic profile. Of the
 profiles of DNS over TLS it is closest to the out-of-band key-pinned profile of [RFC7858, Section
@@ -291,7 +337,8 @@ query.
 - **Configuration.** A client is configured per server with: the address and port, the login, its
   key, and the host key pins or host certificate authorities of Section 4.1. A URI of the form
   `ssh://<login>@<address>:<port>` with the subsystem implied is a convenient notation; this
-  document does not register a URI scheme.
+  document does not register a URI scheme. For push servers found by Section 3.8, the login, the
+  key and the trust anchors or host certificate authorities are configured per zone instead.
 - **Key rotation.** A server that changes its host key is pinned with the old and the new key until
   every client has the new pin; an SSH host certificate avoids touching clients at all.
 
@@ -345,7 +392,9 @@ requires is one.
 
 The transport of a server is configured, not negotiated: nothing switches from SSH to TLS, TCP or
 UDP by itself. A client that asks servers over different transports in parallel has the security
-of the weakest of them.
+of the weakest of them. Likewise, a client that discovers push servers by both SRV services
+(Section 3.8) has the security of the weaker of the two authentications it is configured with: an
+attacker who suppresses the records of one service gains no more than the other allows.
 
 ### 8.7. Confinement
 
@@ -388,6 +437,22 @@ Review [RFC9519]:
 
 Until then, implementations use the private name `dns@open.charging.cloud` (Section 3.1).
 
+IANA is further requested to register the following service name in the "Service Name and
+Transport Protocol Port Number Registry" [RFC6335], without a port number:
+
+| Field | Value |
+|---|---|
+| Service Name | dns-push-ssh |
+| Transport Protocol | tcp |
+| Assignee | the author of this document |
+| Contact | the author of this document |
+| Description | DNS Push Notifications in the SSH subsystem `dns` |
+| Reference | this document, Section 3.8 |
+| Port Number | none |
+
+The node name `_tcp` it is used under is registered already in the "Underscored and Globally
+Scoped DNS Node Names" registry [RFC8552].
+
 
 ## 11. References
 
@@ -397,6 +462,8 @@ Until then, implementations use the private name `dns@open.charging.cloud` (Sect
   RFC 1035, November 1987.
 - **[RFC2119]** Bradner, S., "Key words for use in RFCs to Indicate Requirement Levels", BCP 14,
   RFC 2119, March 1997.
+- **[RFC2782]** Gulbrandsen, A., Vixie, P., and L. Esibov, "A DNS RR for specifying the location of
+  services (DNS SRV)", RFC 2782, February 2000.
 - **[RFC4035]** Arends, R., Austein, R., Larson, M., Massey, D., and S. Rose, "Protocol
   Modifications for the DNS Security Extensions", RFC 4035, March 2005.
 - **[RFC4251]** Ylonen, T. and C. Lonvick, Ed., "The Secure Shell (SSH) Protocol Architecture",
@@ -407,6 +474,11 @@ Until then, implementations use the private name `dns@open.charging.cloud` (Sect
   RFC 4253, January 2006.
 - **[RFC4254]** Ylonen, T. and C. Lonvick, Ed., "The Secure Shell (SSH) Connection Protocol",
   RFC 4254, January 2006.
+- **[RFC4255]** Schlyter, J. and W. Griffin, "Using DNS to Securely Publish Secure Shell (SSH) Key
+  Fingerprints", RFC 4255, January 2006.
+- **[RFC6335]** Cotton, M., Eggert, L., Touch, J., Westerlund, M., and S. Cheshire, "Internet
+  Assigned Numbers Authority (IANA) Procedures for the Management of the Service Name and Transport
+  Protocol Port Number Registry", BCP 165, RFC 6335, August 2011.
 - **[RFC7766]** Dickinson, J., Dickinson, S., Bellis, R., Mankin, A., and D. Wessels, "DNS
   Transport over TCP - Implementation Requirements", RFC 7766, March 2016.
 - **[RFC7858]** Hu, Z., Zhu, L., Heidemann, J., Mankin, A., Wessels, D., and P. Hoffman,
@@ -415,6 +487,9 @@ Until then, implementations use the private name `dns@open.charging.cloud` (Sect
   RFC 8174, May 2017.
 - **[RFC8310]** Dickinson, S., Gillmor, D., and T. Reddy, "Usage Profiles for DNS over TLS and DNS
   over DTLS", RFC 8310, March 2018.
+- **[RFC8552]** Crocker, D., "Scoped Interpretation of DNS Resource Records through "Underscored"
+  Naming of Attribute Leaves", BCP 222, RFC 8552, March 2019.
+- **[RFC8765]** Pusateri, T. and S. Cheshire, "DNS Push Notifications", RFC 8765, June 2020.
 - **[RFC9519]** Yee, P., "Update to the IANA SSH Protocol Parameters Registry Requirements",
   RFC 9519, January 2024.
 - **[SSH-STRICT-KEX]** "SSH Strict KEX extension", Work in Progress, Internet-Draft,
@@ -424,8 +499,6 @@ Until then, implementations use the private name `dns@open.charging.cloud` (Sect
 
 - **[RFC4033]** Arends, R., Austein, R., Larson, M., Massey, D., and S. Rose, "DNS Security
   Introduction and Requirements", RFC 4033, March 2005.
-- **[RFC4255]** Schlyter, J. and W. Griffin, "Using DNS to Securely Publish Secure Shell (SSH) Key
-  Fingerprints", RFC 4255, January 2006.
 - **[RFC6891]** Damas, J., Graff, M., and P. Vixie, "Extension Mechanisms for DNS (EDNS(0))",
   STD 75, RFC 6891, April 2013.
 - **[RFC7828]** Wouters, P., Abley, J., Dickinson, S., and R. Bellis, "The edns-tcp-keepalive EDNS0
@@ -442,7 +515,6 @@ Until then, implementations use the private name `dns@open.charging.cloud` (Sect
 - **[RFC8484]** Hoffman, P. and P. McManus, "DNS Queries over HTTPS (DoH)", RFC 8484, October 2018.
 - **[RFC8490]** Bellis, R., Cheshire, S., Dickinson, J., Dickinson, S., Lemon, T., and T. Pusateri,
   "DNS Stateful Operations", RFC 8490, March 2019.
-- **[RFC8765]** Pusateri, T. and S. Cheshire, "DNS Push Notifications", RFC 8765, June 2020.
 - **[RFC8915]** Franke, D., Sibold, D., Teichel, K., Dansarie, M., and R. Sundblad, "Network Time
   Security for the Network Time Protocol", RFC 8915, September 2020.
 - **[RFC9250]** Huitema, C., Dickinson, S., and A. Mankin, "DNS over Dedicated QUIC Connections",
@@ -535,8 +607,9 @@ an SSH packet before encryption: message number 98, the channel, `string "subsys
 - **Hermod** (GraphDefined GmbH, <https://github.com/Vanaheimr/Hermod>): an SSH stack, a DNS client
   that asks over the subsystem, pipelined on one channel, on an SSH connection of its own or on one
   it is handed and never closes; a DNS server that serves the subsystem on a channel of an SSH
-  server with the exit statuses of Section 3.6, and a forwarding request handler. Uses the private
-  name of Section 3.1.
+  server with the exit statuses of Section 3.6, and a forwarding request handler. The server
+  serves DNS Stateful Operations and DNS Push Notifications in the subsystem (Section 3.7); a push
+  client and the discovery of Section 3.8 are in progress. Uses the private name of Section 3.1.
 - **WWCP_Node** (<https://github.com/OpenChargingCloud/WWCP_Node>): host key pins and SSH host
   certificate authorities per name server, no trust on first use; a node that serves the
   subsystem to the logins of a station network on its shared SSH listener and forwards their
@@ -595,7 +668,9 @@ padded by BIND to 468 octets, the views per client, and the idle timeout BIND an
 
 - **-00** (2026-12-06): first version, from section 3 and chapters 4, 5 and 8 of [DNS-SSH-WP]
   version 0.3, with DNS Stateful Operations and DNS Push Notifications in the channel (Section
-  3.7).
+  3.7). Amended on 2026-12-07, before submission: the SRV service `_dns-push-ssh._tcp` (Sections
+  3.8 and 10), and SSHFP records that the client validated itself as a way to authenticate a host
+  key (Section 4.1).
 
 
 ## License
