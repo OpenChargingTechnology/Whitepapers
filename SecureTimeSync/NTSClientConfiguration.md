@@ -589,6 +589,20 @@ The rules of [Secure Time Synchronization](README.md), sections 3.2.5 and 3.3, i
 - **The legal time keeps the roots it rests on.** A root CA without which the legal group would
   believe fewer servers than its quorum, while it meets it now, is not deleted (`QuorumLost`,
   section 4.2).
+- **The legal time keeps servers it finds by name.** Before a change of the legal group is put into
+  effect, the names of its servers are resolved, with the name resolution in effect. A change after
+  which fewer of its servers would be found by name than its quorum, while enough are found now, is
+  refused (`QuorumLost`; 409 on the web interface). A change that loses servers by name and keeps
+  the quorum is made, and says which servers in every entry (`TimeServersLost`), in the log and on
+  the web interface. A server is found by the name it is dialled by: the host of its key exchange
+  over NTS, its own host otherwise. One given by its address, and one on the connection shared with
+  an SSH peer, need no name. Only names are asked, not whether a server answers on its port or with
+  its certificate. A change that switches the legal group off is not asked, and neither is one while
+  the legal group does not find its quorum by name now, so that a broken configuration can be
+  repaired. Over OCPP no name server is asked over the connection the request came over, which the
+  station reads nothing more from until it has answered ([DNS over OCPP](../SecureDNS/DNS-over-OCPP.md),
+  section 7.2). In OCPP 1.6 such a refusal is `Rejected`, and may hold up a list changed one key at
+  a time.
 - **A group is removed only while it is switched off**, and a group other than `legal` is switched
   on only with a server.
 - **Conditional updates.** An entry that names the value it expects to replace is `Rejected`
@@ -613,7 +627,7 @@ The rules of [Secure Time Synchronization](README.md), sections 3.2.5 and 3.3, i
 What a change of the time servers does to **name resolution** is checked on the other side: a change
 of the name servers after which none of the NTS-KE servers of the legal group would resolve is
 refused ([DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md), section 8). A change of
-the time servers themselves is not checked for reachability.
+the time servers themselves is checked by their names (above).
 
 
 ## 9. Security events and monitoring
@@ -804,7 +818,8 @@ Built in the reference implementation, with tests: everything above, unless list
 - **`ntp.reboot.allowJumps`** of OCPP 1.6: the node never steps its clock, so there is no jump to
   allow, and the key is not supported.
 - **SSHFP records** do not vouch for a host key; only pins and host CAs do.
-- **A change of the time servers** is not checked for reachability.
+- **A handshake with each changed time server** before a change is put into effect. A change of the
+  time servers is checked by their names only (section 8).
 
 **Where it differs from the papers**
 
