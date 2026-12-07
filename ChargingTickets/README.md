@@ -17,7 +17,8 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP 593abed and WWCP_Core 5b36bea6 (pinned in EMSPCLI d6fdee6).
+State of the code described: EMSP 593abed and WWCP_Core 5b36bea6 (pinned in EMSPCLI d6fdee6),
+CSMS f128056 (pinned in CSMSCLI 7b183aa).
 
 ---
 
@@ -749,10 +750,10 @@ kept and the CDR use the full id.
 
 Once the station is online again, it reports the transaction, started offline, with the
 ticket and the start request (§10.11). The CPO sends the CDR to the EMSP, its token of the type
-`APP_USER`, its `uid` and `contract_id` the ticket's full id - or the idTag `<emsp>*<id>` of
-a station of OCPP 1.6 (§10.8). The EMSP knows whose ticket that
-is, and bills the account; where a CDR came with a shortened id after all, it goes by the
-ticket.
+`APP_USER`, its `uid` and `contract_id` the ticket's full id - also for a station of OCPP
+1.6, whose idTag `<emsp>*<id>` (§10.8) the CSMS takes apart; the EMSP takes the idTag as
+well. The EMSP knows whose ticket that is, and bills the account; where a CDR came with a
+shortened id after all, it goes by the ticket.
 
 A ticket started on twice - at two stations offline, both before they learned of the other -
 shows at the EMSP as two CDRs of one ticket. The app never does that: the ticket key was copied.
@@ -795,8 +796,10 @@ with the EMSP in its `additionalInfo` (`{"additionalIdToken": "DE*GDF", "type": 
 limits in `transactionInfo.transactionLimit`, and the ticket and the start request in its
 `customData` - in this event alone, not in every update. Under **OCPP 1.6** the station
 names the idTag `<emsp>*<id>` (§10.8). The CSMS answers its `StartTransaction` with
-`Accepted`, and its `Authorize` with `Accepted` - or `Blocked` for a ticket already started
-on -, each with an `expiryDate` of now, so that the station does not keep the ticket in its
+`Accepted` - a second start is a double use (§10.9) -, and its `Authorize` with `Accepted`, or
+`Blocked` for a ticket already started on, elsewhere or here and ended; a transaction of the
+same station that still runs on it does not count, for the ticket is shown again to stop it.
+Both answers carry an `expiryDate` of now, so that the station does not keep the ticket in its
 cache like a card; a card of a roaming partner stays a card. How a 1.6 station gets the
 issuers and the list, and how its evidence follows, is open (§13).
 
