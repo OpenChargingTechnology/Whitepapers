@@ -227,7 +227,7 @@ never fetches it.
 | `@context` (below `https://open.charging.cloud/context/pki/`) | For | Properties |
 |---|---|---|
 | `modbus-tls` | `ModbusTLSClientCertificate` | `role`: one of the four mandatory SunSpec roles (the role extension `1.3.6.1.4.1.50316.802.1` asked for in the CSR); `evses`: the EVSEs whose meters will use it, 0..*; `use`: `read`, `write` or `both` - which of `ReadIdentity` and `WriteIdentity` it becomes once it is valid. |
-| `server` | `ServerCertificate` | `listeners`: which of the node's servers show it - `ocpp` (the WebSocket server of a Local Controller, a station's OCPP server door), `https` (its pages), `ntske`, `dns`; `ports`, 0..*. |
+| `server` | `ServerCertificate` | `listeners`: which of the node's servers show it - `ocpp` (the WebSocket server of a Local Controller, a station's OCPP server door), `https` (its pages), `ntske`, `dns`; `ports`, 0..*; `validFrom`, `validUntil`: the start and the end of the new key (section 6.2), each 0..1. |
 | `client` | `ClientCertificate` | `service`: the service the certificate is shown to, by the names of the node's certificate usages - `mqtt`, `openadr`, …; `connections`: the ids of the node's connections that show it, 0..*. |
 | `key-storage` | every type | `secureElement`: `required`, `preferred` (the default) or `none`. With `required` and no secure element: `Rejected`, `NoSecureKeyStorage`. |
 | `key-usage` | every type | `keyUsages` and `extendedKeyUsages` beyond what the type brings, by their X.509 names (`nonRepudiation`, `codeSigning`, …), as the node's templates write them. |
@@ -300,12 +300,17 @@ must not cost a node the one that did:
   the extension take it as `ReadIdentity` or `WriteIdentity` once it is valid, and the next
   handshake uses it. A meter that refuses it goes back to the identity it had (Secure Modbus,
   section 9.4).
-- **`ServerCertificate`**: the named listeners show it to new connections once it is valid;
-  connections that are up stay up.
+- **`ServerCertificate`**: the new key is added to the named listeners beside the keys they have,
+  with the start and the end of the `server` extension - none, where it gives none. A listener
+  holds two, three or more keys and shows the newest one that is already valid; nothing else is
+  switched, ended or taken out (decided by Achim on 2026-12-07; [Key Pins
+  Specification](../EVQITransport/KeyPinsSpecification.md), section 9). Connections that are up
+  stay up.
 - **`ClientCertificate`**: as `ChargingStationCertificate`, for the named connections.
 
 The identity replaced is kept until the new one has been used once, and is taken out on the node's
-pages or by `DeleteCertificate`.
+pages or by `DeleteCertificate`. A server key is not replaced at all: it stays until its end, and
+is taken out the same way.
 
 ### 6.3 Log and firmware servers
 

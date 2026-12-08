@@ -489,14 +489,20 @@ such stations exist.
 
 ### 5.5 Pin sets and rollover
 
-An endpoint holds up to **four** pins: the current key, the announced next key, and room for a
-transition. Rollover of a Local Controller key:
+An endpoint holds up to **four** pins: room for every key of the Local Controller that has not
+ended. The Local Controller holds two, three or more keys, each with an optional start and end
+(decided by Achim on 2026-12-07), and presents the newest one that is already valid - there is no
+"next" key and no switch. Rollover of a Local Controller key:
 
-1. The Local Controller generates the next key in advance and reports both pins (section 7.4).
-2. The CSMS adds the next pin to every station of the site.
-3. The CSMS sees, by `GetVariables` or a `Delta` monitor on `ServerKeyPins`, when every station
-   has it, and tells the Local Controller to switch.
-4. After a grace period the CSMS removes the old pin.
+1. A new key is added to the Local Controller with a start ahead, and it reports its pins with
+   their starts and ends (section 7.4).
+2. The CSMS adds the new pin to every station of the site.
+3. The CSMS sees, by `GetVariables` or a `Delta` monitor on `ServerKeyPins`, whether every station
+   has it before the start, and moves the start later where one does not.
+4. At its start the Local Controller presents the new key by itself.
+5. The CSMS sets the end of the old key, and removes the old pin once that has passed.
+
+The details are in the [specification](KeyPinsSpecification.md), sections 7.2, 9 and 10.3.
 
 The Local Controller reports the creation date of its key. A key policy (e.g. one year) is the
 CPO's; the CSMS warns about old keys.
@@ -826,9 +832,13 @@ OCPP 1.6 has one connection and no slots. Configuration keys, as in the time syn
 - **At the CSMS:** the Local Controller's login is marked as one (`localControllers <login> on`,
   a switch on the page of the station logins, `"localController": true` over the API). Until it
   is, what it forwards of its stations is dropped, and the CSMS's log says how to mark it.
-- *As built:* `EVQICtrlr[TLSServer]` has `KeyPins` (current first, then the next), `NextKeyPin`,
-  `KeyCreated`, `RawPublicKeys`, and `ActiveKeyPin`, which the CSMS writes to switch the Local
-  Controller to its announced next key (section 5.5, step 3).
+- *As built until 2026-12-07:* `EVQICtrlr[TLSServer]` has `KeyPins` (current first, then the
+  next), `NextKeyPin`, `KeyCreated`, `RawPublicKeys`, and `ActiveKeyPin`, which the CSMS writes to
+  switch the Local Controller to its announced next key. Replaced by Achim's decision of
+  2026-12-07: keys with a start and an end, `KeyValidFrom[<pin>]` and `KeyValidUntil[<pin>]`
+  writable, `ActiveKeyPin` read only ([specification](KeyPinsSpecification.md), section 7.2);
+  built in WWCP_Node `269ccaad6` and WWCP_OCPP `ead17adabb`. The Local Controller answers with
+  the variables above until it moves to them.
 
 ### 7.5 Security events and logging
 

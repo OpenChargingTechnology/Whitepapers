@@ -1,6 +1,6 @@
 # EVQI Transport: Key Pins and TLS 1.3 Raw Public Keys - Specification
 
-**Version 0.1, Draft**, 2026-11-13
+**Version 0.2, Draft**, 2026-12-07
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers)
 
 This is the specification that belongs to
@@ -425,19 +425,25 @@ Of a Local Controller, towards its CSMS, for the key of its station port:
 
 | Variable | Type | Mutability | Meaning |
 |---|---|---|---|
-| `KeyPins` | string | ReadOnly | the pin of the current key, then of the announced next one |
-| `ActiveKeyPin` | string | ReadWrite | the pin of the key presented now. Writing the pin of the announced next key switches to it |
-| `NextKeyPin` | string | ReadOnly | the pin of the announced next key, or "" |
-| `KeyCreated` | dateTime | ReadOnly | when the current key was made |
+| `KeyPins` | string | ReadOnly | the pins of every key of the port that has not ended (section 9, rule 1), comma separated: the one presented now first, then by their start, the latest first |
+| `ActiveKeyPin` | string | ReadOnly | the pin of the key presented now: the newest key that is already valid (section 9, rule 1) |
+| `KeyValidFrom[<pin>]` | dateTime | ReadWrite | from when the key with that pin may be presented; "" for from when it was made |
+| `KeyValidUntil[<pin>]` | dateTime | ReadWrite | until when it may be presented; "" for no end |
+| `KeyCreated[<pin>]` | dateTime | ReadOnly | when the key with that pin was made; without an instance, of the key presented now |
 | `RawPublicKeys` | OptionList | ReadOnly | `Off`, `On`: whether the port presents its key raw to a client that offers it |
 
-Writing `ActiveKeyPin`:
+The instance of `KeyValidFrom`, `KeyValidUntil` and `KeyCreated` is a key pin as `KeyPins` writes
+it. Writing a start or an end:
 
 | Value written | Answer | Effect |
 |---|---|---|
-| the pin of the current key | `Accepted` | none |
-| the pin of the announced next key | `Accepted` | the next key is presented from the next handshake on; no connection is dropped |
-| another pin, or no key pin | `Rejected`, `InvalidValue` | none |
+| a time, or "" - leaving the key's end after its start | `Accepted` | taken from the next handshake on; no connection is dropped |
+| an end not after the start, or no time | `Rejected`, `InvalidValue` | none |
+| a window that leaves the port no key valid now | `Rejected`, `NoValidKey` | none |
+| an instance that is no key of the port | `UnknownVariable` | none |
+
+Nothing else moves a key: there is no switch, and no key is presented, ended or taken out because
+another one was made or presented.
 
 ---
 
@@ -470,8 +476,19 @@ characters.
 
 ## 9. A node that is dialled: the Local Controller's station port
 
-1. The node has one TLS server key per port, and may hold one **next** key, announced before it is
-   used. It presents the same key
+1. The node holds **one or more** TLS server keys per port - two, three or more where its operator
+   wants them - each with an optional **start** and **end**. A key is **valid** at a moment between
+   its start (from when it was made, where it has none) and its end (none, where it has none). A
+   handshake presents the **newest key that is already valid**: of the keys valid now, and that the
+   port can present to that client, the one with the latest start. A key whose start lies ahead is
+   not presented before it; a key whose end has passed is not presented again, and is kept until
+   it is taken out. Nothing is switched, ended or taken out because another key was made or is
+   presented: keys are added on the node's pages, its command line, or by `EnrollCertificate`
+   with the certificate type `ServerCertificate` ([Certificate Enrollment over
+   OCPP](../CertificateEnrollment/README.md)), and their starts and ends written there or as in
+   section 7.2. Where no key of a port is valid, the port presents the key whose end passed last
+   and the node logs an error each hour, rather than stop speaking TLS because a date passed.
+   The node presents the key
    - raw, when the client offers `RawPublicKey` and the port's setting allows it (section 4.3);
    - otherwise in a certificate: one a certificate authority issued for that key, or a
      self-signed **carrier certificate** made from it.
@@ -520,11 +537,12 @@ names. In addition:
 On a `KeyPinLearned` of a station that came through the Local Controller the station is noted
 behind, the CSMS, after it answered the notification:
 
-1. reads `ActiveKeyPin` and `NextKeyPin` of `EVQICtrlr[TLSServer]` of the Local Controller;
+1. reads `KeyPins` of `EVQICtrlr[TLSServer]` of the Local Controller;
 2. asks the station for a `GetReport` of `TLSClientController`, and finds the endpoint: the one
    the event names;
-3. sends the station a pin set (section 6) for that endpoint with the Local Controller's current
-   pin, and its next one if it has one, and the version **one above** the version the station
+3. sends the station a pin set (section 6) for that endpoint with the pins of `KeyPins` - every
+   key of the Local Controller that has not ended, at most four, the one presented now among
+   them - and the version **one above** the version the station
    reported;
 4. takes the pin set for delivered when both entries are answered `Accepted`.
 
@@ -533,12 +551,16 @@ pin the station says it learned.
 
 ### 10.3 Rollover of a Local Controller's key
 
-1. The Local Controller announces a next key. Without one the CSMS does not begin.
-2. The CSMS sends every station behind it a pin set with the current and the next pin.
-3. It reads `ServerKeyPins` of every station. Where one does not hold the next pin, it stops and
-   switches nothing.
-4. It writes the next pin to `ActiveKeyPin` of the Local Controller (section 7.2).
-5. After a grace period it sends every station a pin set with the new pin alone.
+1. A new key is added to the Local Controller with a start ahead: by `EnrollCertificate` with
+   `validFrom` in its `server` extension, or by its operator. The CSMS finds it in `KeyPins` and
+   reads its start in `KeyValidFrom[<pin>]`.
+2. The CSMS sends every station behind it a pin set with the pins of `KeyPins`.
+3. It reads `ServerKeyPins` of every station. Where one does not hold the new pin, it writes a
+   later `KeyValidFrom[<pin>]` before the start is reached.
+4. At its start the Local Controller presents the new key by itself: it is the newest key valid.
+   Nothing is switched.
+5. The CSMS writes `KeyValidUntil[<pin>]` of the old key, and once that has passed sends every
+   station a pin set without the old pin.
 
 Each pin set has the version one above the last the station took.
 
@@ -616,7 +638,8 @@ WebSockets; a connection without raw public keys stays on .NET's `SslStream`.
 | 4.8 | Built and tested over QUIC. Over TCP there is no resumption and no 0-RTT with raw public keys |
 | 6.2 | `RawPublicKeys = Require` was refused (`NotSupported`) by every node until work package K7; with it (WWCP_OCPP `dd939b01`) an endpoint that requires raw public keys is dialled and the value is taken |
 | 6.3 | Pin set signers on P-384 and P-521 are accepted when written down and cannot verify: P-256 only |
-| 7.2 | `RawPublicKeys` of `EVQICtrlr[TLSServer]` is always `Off`: the Local Controller's station port does not present its key raw yet, and takes no raw station keys. A write of `ActiveKeyPin` asks for no right of its own beyond the rule of section 9, 4 |
+| 7.2 | `RawPublicKeys` of `EVQICtrlr[TLSServer]` is always `Off`: the Local Controller's station port does not present its key raw yet, and takes no raw station keys. A write of `KeyValidFrom` or `KeyValidUntil` asks for no right of its own beyond the rule of section 9, 4 |
+| 7.2, 9 | Keys with a start and an end (version 0.2) are built in WWCP_Node `269ccaad6` and WWCP_OCPP `ead17adabb`: the node's store, the choice of the key presented, its JSON API, its page and the `serverKeys` command, and `KeyValidFrom`, `KeyValidUntil` and `KeyCreated` per key in `EVQICtrlr[TLSServer]` for a source that gives them. The Local Controller does not give them yet: it answers with the switch of version 0.1 - `NextKeyPin`, and `ActiveKeyPin` writable - in which a next key is a key without a start yet and the switch gives it the start now |
 | 8 | `InvalidCsmsCertificate` can be reported again for the same pin after a new dial |
 | 9 | Raw client keys reach a WebSocket server over HTTP/1.1 and HTTP/2, not over HTTP/3 |
 | 10.4 | A CSMS has no setting of its own yet to present its key raw; the end-to-end tests of K7 use a server of the tests in its place |
@@ -645,8 +668,8 @@ is `3f9a1c0e5b7d2a44`.
        "techInfo": "Key pin 6a1f…9b2e of endpoint '3f9a1c0e5b7d2a44' (wss://192.168.10.5/ocpp/CS001) learned on first use, on probation" }]
    ```
 
-3. The CSMS reads `EVQICtrlr[TLSServer].ActiveKeyPin` of the Local Controller: `6a1f…9b2e`, no next
-   key. It asks the station for a report of `TLSClientController` and finds
+3. The CSMS reads `EVQICtrlr[TLSServer].KeyPins` of the Local Controller: `6a1f…9b2e` alone. It
+   asks the station for a report of `TLSClientController` and finds
    `ServerKeyPinsVersion = 0`.
 4. The CSMS sends the station:
 
