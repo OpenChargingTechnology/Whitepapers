@@ -34,8 +34,8 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
 *Status*: this is a proposal for discussion, version 0.3. Its nine questions are decided (chapter
-12). Hermod has DNS Stateful Operations and the push server; the push client, the discovery of
-section 4.4, the push proxy and the station's side are not built yet (chapter 10).
+12). Hermod has DNS Stateful Operations, the push server, the push client and the discovery of
+section 4.4; the push proxy and the station's side are not built yet (chapter 10).
 
 
 ## Contents
@@ -521,7 +521,7 @@ server. `PushStatus` and `DNSPushRefused` let an operator see it.
 
 ### 10.2 What is built
 
-In Hermod, as of 2026-12-07:
+In Hermod, as of 2026-12-09:
 
 | What | Where |
 |---|---|
@@ -530,8 +530,12 @@ In Hermod, as of 2026-12-07:
 | DSO sessions on the client, in `DNSTCPClient` and `DNSTLSClient` | [Vanaheimr/Hermod#443](https://github.com/Vanaheimr/Hermod/pull/443) |
 | A zone that tells what changes in it (`IDNSZoneChangeNotifier`) | [Vanaheimr/Hermod#446](https://github.com/Vanaheimr/Hermod/pull/446) |
 | The push server: `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`, over TLS and the SSH channel, over plain TCP only by option | [Vanaheimr/Hermod#451](https://github.com/Vanaheimr/Hermod/pull/451) |
+| The push client (`DNSPushClient`), over TLS, the SSH channel and plain TCP: subscriptions kept across lost sessions, retries by Retry Delay and backoff, records aging after a loss (RFC 8765 section 6.3.1) | [Vanaheimr/Hermod#455](https://github.com/Vanaheimr/Hermod/pull/455) |
+| A session aborted between two messages ends with a reset, not a graceful close (RFC 8490 section 5.3) | [Vanaheimr/Hermod#457](https://github.com/Vanaheimr/Hermod/pull/457) |
+| The discovery of section 4.4 by `_dns-push-tls._tcp` and `_dns-push-ssh._tcp`, TLS or SSH in the order of the configuration, SSH only with a login from it; polling by TTL where no push server takes the subscription (RFC 8765 section 6.8); the DNS client answers pushed names from what was pushed, not for a client that validates DNSSEC (section 6.4) | [Vanaheimr/Hermod#460](https://github.com/Vanaheimr/Hermod/pull/460) |
 
-Not built: the push client, the discovery of section 4.4, the push proxy, and everything outside
+Not built: the subscription at the configured resolver before discovery (RFC 8765 section 6.1,
+decision Q3), DANE for the push server's certificate, the push proxy, and everything outside
 Hermod.
 
 ### 10.3 Work plan
@@ -539,8 +543,9 @@ Hermod.
 1. Hermod: DSO - opcode 6, the TLVs Keepalive, Retry Delay and Encryption Padding, session
    establishment and its timers, on the framed stream of TCP, TLS and SSH. *Built.*
 2. Hermod: DNS Push - `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`; a server that serves a
-   zone's changes (*built*); a client that keeps subscriptions in its cache, over TLS and the SSH
-   channel; the discovery of section 4.4 by both SRV services.
+   zone's changes; a client that keeps subscriptions in its cache, over TLS and the SSH channel;
+   the discovery of section 4.4 by both SRV services. *Built*, except the subscription at the
+   configured resolver before discovery.
 3. Hermod: the push proxy (section 5.3) beside `ForwardingDNSRequestHandler`.
 4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`.
 5. WWCP_OCPP: the variables of chapter 7, the station's reactions of section 6.2, and
