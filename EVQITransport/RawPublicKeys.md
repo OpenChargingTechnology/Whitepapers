@@ -837,8 +837,8 @@ OCPP 1.6 has one connection and no slots. Configuration keys, as in the time syn
   switch the Local Controller to its announced next key. Replaced by Achim's decision of
   2026-12-07: keys with a start and an end, `KeyValidFrom[<pin>]` and `KeyValidUntil[<pin>]`
   writable, `ActiveKeyPin` read only ([specification](KeyPinsSpecification.md), section 7.2);
-  built in WWCP_Node `269ccaad6` and WWCP_OCPP `ead17adabb`. The Local Controller answers with
-  the variables above until it moves to them.
+  built in WWCP_Node `269ccaad6` and WWCP_OCPP `ead17adabb`, and in the Local Controller since
+  LocalController `a90abd3ad3` (LocalControllerCLI `1bebead844`).
 
 ### 7.5 Security events and logging
 

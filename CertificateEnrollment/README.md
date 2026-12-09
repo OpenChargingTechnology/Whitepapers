@@ -41,8 +41,10 @@ server*. The questions of chapter 9 were decided by Achim on 2026-12-06.
 *Built* (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5): the messages of chapters 3 and 4 in OCPP 2.1
 and as a message of their own in OCPP 1.6 (section 7.1), the pending keys of section 8.3, the
 Device Model and the keys of OCPP 1.6 of section 7.4, and at the station the certificate types
-`ModbusTLSClientCertificate`, `ChargingStationCertificate` and `SSHKey`. *Not built yet*:
-`ServerCertificate`, the four types of log and firmware servers (section 6.3), `ClientCertificate`,
+`ModbusTLSClientCertificate`, `ChargingStationCertificate` and `SSHKey`. `ServerCertificate`
+at the station, for its OCPP server door and its pages (section 6.2), in WWCP_Node
+a8446be0c16c247987712051aa03ade930c9af0c and ChargingStation 152ca447af044c4cce7f2145236f619cc89821d4. *Not built yet*:
+the four types of log and firmware servers (section 6.3), `ClientCertificate`,
 `KeyAgreementCertificate`, the Local Controller (section 7.2) and the mapping of the old trigger
 (section 7.3).
 
@@ -306,6 +308,19 @@ must not cost a node the one that did:
   switched, ended or taken out (decided by Achim on 2026-12-07; [Key Pins
   Specification](../EVQITransport/KeyPinsSpecification.md), section 9). Connections that are up
   stay up.
+
+  The key is made at once, with no start yet, so that its key pin is among those of the listener
+  from the moment the request is accepted, and a CSMS that pins it can do so before it is shown;
+  its signing request is signed with it. The certificate that comes for it must be that of this
+  key and say `serverAuth`, or it is rejected and the key goes on waiting. Only then does the key
+  take the start and the end of the extension - from then on where it gives no start. A signing
+  request the CSMS refuses, or an enrollment given up or replaced, takes the key away again.
+
+  A charging station takes one listener per request - `ocpp`, its OCPP server door, or `https`,
+  its pages - since a server key belongs to one listener; a CSMS that wants the same names on both
+  asks twice. `ports` may name only the port of that listener. `ntske` and `dns` are not served
+  by a station and are refused with `InvalidExtension`, as are a start or an end that is not a time
+  of RFC 3339, an end before the start, and a request without `subjectAltNames`.
 - **`ClientCertificate`**: as `ChargingStationCertificate`, for the named connections.
 
 The identity replaced is kept until the new one has been used once, and is taken out on the node's
