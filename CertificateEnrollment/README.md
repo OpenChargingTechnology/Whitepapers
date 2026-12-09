@@ -43,8 +43,11 @@ and as a message of their own in OCPP 1.6 (section 7.1), the pending keys of sec
 Device Model and the keys of OCPP 1.6 of section 7.4, and at the station the certificate types
 `ModbusTLSClientCertificate`, `ChargingStationCertificate` and `SSHKey`. `ServerCertificate`
 at the station, for its OCPP server door and its pages (section 6.2), in WWCP_Node
-a8446be0c16c247987712051aa03ade930c9af0c and ChargingStation 152ca447af044c4cce7f2145236f619cc89821d4. *Not built yet*:
-the four types of log and firmware servers (section 6.3), `ClientCertificate`,
+a8446be0c16c247987712051aa03ade930c9af0c and ChargingStation 152ca447af044c4cce7f2145236f619cc89821d4. The four types of log
+and firmware servers (section 6.3) at the station in WWCP_Node 7fa0f2efbdb617877d8631a7bc9b4a2d77b420b1, WWCP_OCPP
+72d4b0f21a34441e46e63f1bee5eae3d4d6d7dad and ChargingStation 686be12a9fc44c89927b229ab91e47f371e06248, the client
+certificates over `https://` only. *Not built yet*: the client certificates over `ftps://` (Hermod
+has no FTP client), `ClientCertificate`,
 `KeyAgreementCertificate`, the Local Controller (section 7.2) and the mapping of the old trigger
 (section 7.3).
 
@@ -340,6 +343,14 @@ is taken out the same way.
   one second, until a transfer has worked with the new one.
 
 A transfer that is running finishes with the credential it started with.
+
+At the station (ChargingStation 686be12a9fc44c89927b229ab91e47f371e06248), the hosts of the `file-server` extension are
+compared with the host name of each TLS handshake, so that a server a download is redirected to is
+shown the certificate only where it is named too. A second attempt with the certificate replaced is
+made where the transfer can begin anew: an upload from content that can be read again, a download
+that has written nothing yet. A refusal of the new certificate is not told apart from a lost
+connection: the handshake fails, the connection ends right after it, or the server answers 401 or
+403. `ftps://` is not spoken: the station's file transfers have no FTP client.
 
 ## 7. OCPP 1.6, Local Controllers, and the old trigger
 

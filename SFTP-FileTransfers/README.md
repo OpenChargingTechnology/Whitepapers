@@ -779,7 +779,7 @@ at a charging station against a CSMS over SSH; the suites around the tests are g
 | The station sends a key by itself | only on a `TriggerMessage`; a CSMS reads it in `FileTransferPublicKeys` otherwise | when a login is added (section 9.2) |
 | The CSMS | does not enter a key at a file server, and does not send `SSHKeySigned` with a peer and a login | section 9.2 |
 | `SignSSHKey` over OCPP 1.6 and 2.0.1 | the messages exist for OCPP 2.1 only | as `DataTransfer` (section 9.2) |
-| Rotation | a login has one key, and no pending one; there is no `FileTransferPendingPublicKeys`, and no state `Rotating` | section 9.3 |
+| Rotation | built at the station by `EnrollCertificate` of a `LogUploadSSHKey` or a `FirmwareDownloadSSHKey` (WWCP_Node `7fa0f2ef`, WWCP_OCPP `72d4b0f2`, ChargingStation `686be12a`); a CSMS cannot withdraw a next key, a key nobody confirmed is replaced by the next one outright | section 9.3 |
 | The one `SFTP` key | the station still makes and rotates it, and nothing signs in with it; `SignSSHKey:SFTP` rotates it while there is no file server | not used (section 9.1) |
 | Station-wide variables | the time-outs and the download limit are properties of the node and of the bridge, and no variables | section 8.2 |
 | `FileTransferProtocols` | the station nodes of WWCP_OCPP list `HTTPS` | lists `SFTP` (section 8.2) |
