@@ -46,10 +46,12 @@ at the station, for its OCPP server door and its pages (section 6.2), in WWCP_No
 a8446be0c16c247987712051aa03ade930c9af0c and ChargingStation 152ca447af044c4cce7f2145236f619cc89821d4. The four types of log
 and firmware servers (section 6.3) at the station in WWCP_Node 7fa0f2efbdb617877d8631a7bc9b4a2d77b420b1, WWCP_OCPP
 72d4b0f21a34441e46e63f1bee5eae3d4d6d7dad and ChargingStation 686be12a9fc44c89927b229ab91e47f371e06248, the client
-certificates over `https://` only. *Not built yet*: the client certificates over `ftps://` (Hermod
-has no FTP client), `ClientCertificate`,
-`KeyAgreementCertificate`, the Local Controller (section 7.2) and the mapping of the old trigger
-(section 7.3).
+certificates over `https://` only. `ServerCertificate` at the Local Controller, for the WebSocket
+server its stations connect to (sections 6.2 and 7.2), in WWCP_OCPP
+86b865d06d529a672f9be4f7a35d2d521df90c98 and LocalController 7182c0cba9356fdc5aa9c31f42565c27c242f8cd.
+*Not built yet*: the client certificates over `ftps://` (Hermod has no FTP client),
+`ClientCertificate`, `KeyAgreementCertificate`, the other certificate types at the Local Controller
+(section 7.2) and the mapping of the old trigger (section 7.3).
 
 ## Contents
 
@@ -324,6 +326,11 @@ must not cost a node the one that did:
   asks twice. `ports` may name only the port of that listener. `ntske` and `dns` are not served
   by a station and are refused with `InvalidExtension`, as are a start or an end that is not a time
   of RFC 3339, an end before the start, and a request without `subjectAltNames`.
+
+  A Local Controller holds server keys on the WebSocket server its stations connect to alone: it
+  takes the listener `ocpp`, and `ports` may name only the port of that server. `https`, its pages,
+  is refused with `InvalidExtension` along with `ntske` and `dns`, and so is all the rest that a
+  station refuses.
 - **`ClientCertificate`**: as `ChargingStationCertificate`, for the named connections.
 
 The identity replaced is kept until the new one has been used once, and is taken out on the node's
