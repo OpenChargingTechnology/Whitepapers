@@ -482,6 +482,15 @@ SSH uses ([DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md), se
   key used under `Record` is written into the metrological log. Refused or used, a host key nothing
   vouches for is told to the CSMS as `InvalidTimeServerHostKey`, and a server believed with another
   host key than before as `TimeServerHostKeyChanged` (section 9).
+- **Host certificates are remembered, as certificates over TLS are** (section 4.6). A server
+  believed by a host certificate of one of its CAs is remembered with that certificate, across
+  restarts. The first one, every other one after it and one signed by another CA are written into
+  the metrological log, and another one than before is told as `TimeServerHostCertificateChanged`
+  (section 9), even where the CA still vouches for it.
+- **A change of what a server is held to is evidence.** A change of the host keys or the CAs of a
+  server over SSH - on the NTS page of the web interface, which edits the whole `ssh` block of a
+  server, in the configuration file or by a CSMS - is written into the metrological log, naming
+  who made it (Achim, 2026-12-09).
 - **Strict KEX is required.** A server that does not signal strict KEX (OpenSSH 9.6 and later), the
   protection against Terrapin ([CVE-2023-48795](https://terrapin-attack.com)), is refused before it
   shows its host key, and told as `InvalidSSHAlgorithms`. A server that does not take the node's key

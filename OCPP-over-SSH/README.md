@@ -892,6 +892,7 @@ Response: `status` `Accepted`, or `Rejected` with `NotFound`; `keys`, each with 
 | `CsmsHostKeyLearned` | yes | A host key was learned on first use and is on probation. TechInfo: the fingerprint and the slot. |
 | `FailedToAuthenticateAtCsms` | no | (existing) The server did not take the station's key or password. |
 | `InvalidSSHAlgorithms` | yes | The server offered only algorithms the station must not use, or no strict KEX (section 11.2); the analogue of `InvalidTLSCipherSuite`. |
+| `CsmsHostCertificateChanged` | no | The server of an `ssh://` profile was believed with another host certificate of one of its CAs than before: renewed, or signed by another CA. TechInfo: the slot, the certificate, its CA and the one before. The first host certificate is written into the station's log only. |
 | `ReconfigurationOfSecurityParameters` | no | (existing) A pin, a CA, `OnPinMismatch` or one of the station's own keys changed. |
 | `MaintenanceLoginAccepted`, `MaintenanceLoginFailed` | yes | (existing) A commissioning tool signed in or failed to (chapter 8). |
 
@@ -1170,6 +1171,13 @@ mismatch and key learned on first use is logged on the side that saw it, with th
 fingerprint, the source and the rule that decided. On the station the security events of section
 9.2 report them to the CSMS.
 
+*Reference implementation*: the first host certificate a server is believed with, every other one
+after it and one signed by another CA, and every change of the host keys or CAs a connection is
+held to - on the Connections page, in the configuration file, at the console or by a signed pin
+set of a CSMS -, go into the station's secure metrological log, naming who made the change; a
+change by anybody but a CSMS is told as `ReconfigurationOfSecurityParameters` as well (Achim,
+2026-12-09).
+
 ---
 
 ## 12. Implementation status
@@ -1235,7 +1243,7 @@ What decisions 2 to 15 asked for was built and pushed on 2026-11-10, Hermod's pa
 | PINGs of the station | every 30 s, fixed | every `OCPPCommCtrlr.WebSocketPingInterval`, which the station does not map yet (section 6.1) |
 | Slots | the instances of `SSHClientController` are named after the station's connections, which has no configuration slots | named after the slot (section 9.2) |
 | `SetNetworkProfile` | the test nodes answer `Accepted` and apply nothing; no `customData` is read | section 9.2 |
-| `HostCAs`, host certificates | not checked by the station; no variable | section 10.4 |
+| `HostCAs`, host certificates | checked by the station. The CAs of a connection stand among its host keys as `@cert-authority SHA256:<base64>`, as OpenSSH's `known_hosts` writes them, so `HostKeyPins` and a signed pin set carry them; no variable `HostCAs` of its own. A host certificate of such a CA for the host name of the URL, valid now, is believed as a pinned key is; a connection held to a CA learns nothing on first use | sections 9.2, 10.4 |
 | Client certificates | an `SSHKeySigned` certificate is kept and shown, not used to sign in | section 10.5 |
 | SSH peers | `SSHPeerController` is built for OCPP 2.1, with the configuration keys of OCPP 1.6 (section 9.5) and peers in the node's configuration file as well. The peer of an `ssh://` profile keeps its pins in that profile's `SSHClientController` instance, and is no instance of `SSHPeerController`. A host that is a peer already is dialled alone for an `ssh://` profile to it, so OCPP does not share a peer of `SSHPeerController` yet | one kind of peer, which an `ssh://` profile refers to (sections 7.2, 7.3) |
 | Probation | the gate refuses every request but a pin set, and nothing but OCPP goes over the connection to a host held to no pinned key (section 7.2; NTS-over-SSH, section 8.3); the other messages the station sends of its own accord are not held back | section 10.4 |

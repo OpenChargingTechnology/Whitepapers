@@ -696,12 +696,18 @@ CSMS or Local Controller never holds the key that opens OCPP. A name server with
 |---|---|---|
 | `InvalidNameServerHostKey` | yes | A name server over SSH showed a host key that neither a pin nor a CA vouches for, or an invalid host certificate; the analogue of `InvalidNameServerCertificate` of Secure Name Resolution and of `InvalidCsmsHostKey` of OCPP over SSH. TechInfo: the server, e.g. `ssh://192.0.2.53:22`, and the fingerprint shown. Sent once per change of the verdict, not at every attempt. |
 | `NameServerHostKeyChanged` | no | A name server was believed with another host key than before, e.g. the second key of its pin set. |
+| `NameServerHostCertificateChanged` | no | A name server was believed with another host certificate of a CA in `SSHHostCAs` than before: renewed, or signed by another CA. TechInfo: the certificate, its CA and the one before. The first host certificate is written into the metrological log only, as is every one after it and the change of a CA. |
 | `NameServerAuthenticationFailed` | no | A name server did not take the station's key. |
 | `InvalidSSHAlgorithms` | yes | (OCPP over SSH, section 9.4) A name server offered only algorithms the station must not use, or no strict KEX. TechInfo names the server. |
 | `ReconfigurationOfSecurityParameters` | no | (existing) The DNS configuration, a pin or the station's DNS key changed. |
 
 Like those of [Secure Name Resolution](README.md) section 3.1.4, they wait in a queue
 kept on disk while the CSMS is out of reach: with name resolution broken is when they matter.
+
+*Reference implementation*: a change of the host keys or CAs a name server over SSH is held to -
+on the DNS page of the web interface, whose SSH dialog edits the whole `ssh` block of a server,
+in the configuration file or by a CSMS - is written into the metrological log, naming who made it
+(Achim, 2026-12-09).
 
 ### 7.5 OCPP 1.6
 
