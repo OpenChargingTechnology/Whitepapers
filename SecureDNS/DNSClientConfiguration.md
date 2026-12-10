@@ -70,10 +70,11 @@ and points to the section that explains it.
 | `maxRetries` | `MaxRetries` | `dns.maxRetries` | 1 | How often a server that did not answer, or answered `SERVFAIL`, is asked again. |
 | `recursionDesired` | `RecursionDesired` | `dns.recursionDesired` | `Set` | The RD bit: `true`/`Set`, `false`/`Unset`, `null`/`Default` (left to the server). |
 | `useCache` | `UseCache` | `dns.useCache` | `true` | Whether answers are cached for their time to live. |
+| `serveStaleSeconds` | `ServeStale` | `dns.serveStale` | 86400 s | How long an answer may still be used after its time to live has run out, while no name server answers at all (RFC 8767). 0 to 604800 s; `0`: never ([DNS over OCPP](DNS-over-OCPP.md), section 7.4). |
 | `dnssecOK` | `DNSSECOK` | `dns.dnssecOK` | `false` | Whether the DO bit is set, i.e. whether DNSSEC signatures are asked for. |
 | `followCNAMEs` | `FollowCNAMEs` | `dns.followCNAMEs` | `true` | Whether CNAME and DNAME chains are followed. |
 | `maxCNAMEFollows` | `MaxCNAMEFollows` | `dns.maxCNAMEFollows` | 8 | How far. |
-| `encryptedOnly` | `EncryptedOnly` | `dns.encryptedOnly` | `false` | Whether only servers asked over TLS, HTTPS or SSH are asked (section 8). |
+| `encryptedOnly` | `EncryptedOnly` | `dns.encryptedOnly` | `false` | Whether only servers asked over TLS, HTTPS or SSH, or over an encrypted OCPP connection, are asked (section 8). |
 | `multicast` | `Multicast*` | `dns.multicast.*` | off | Multicast DNS for names under `.local` (section 7). |
 | - | `MaxServers` (ro) | - | 16 | The most name servers a node takes. |
 | - | `UDPPayloadSize`, `ClientSubnet` (ro) | - | fixed at start | The EDNS(0) payload size and client subnet sent. |
@@ -110,8 +111,9 @@ A server may also be written as a plain string, `"192.0.2.53"`, meaning UDP on p
 | `HTTPS` (DNS over HTTPS, RFC 8484, POST) | yes | 443 | its X.509 certificate | 4 |
 | `HTTPS_GET` (DNS over HTTPS, GET) | yes | 443 | its X.509 certificate | 4 |
 | `SSH` (DNS over SSH) | yes | 22 | its host key | 5 |
+| `OCPP` (DNS over OCPP) | as its OCPP connection | - | its OCPP connection | 3 |
 
-The OCPP 2.x `valuesList` of `Transport` is `UDP`, `TCP`, `TLS`, `HTTPS`, `HTTPS_GET`, `SSH`. The
+The OCPP 2.x `valuesList` of `Transport` is `UDP`, `TCP`, `TLS`, `HTTPS`, `HTTPS_GET`, `SSH`, `OCPP`. The
 configuration file also takes the further transports of Hermod by their names (`HTTPS_Binary`,
 `HTTPS_JSON`, and `HTTP`, `HTTP_Binary`, `HTTP_JSON` without encryption, for tests); every `HTTPS*`
 transport is authenticated as `HTTPS` is, every `HTTP*` transport counts as clear text.
@@ -119,6 +121,20 @@ transport is authenticated as `HTTPS` is, every `HTTP*` transport counts as clea
 Which settings a server takes depends on its transport. A setting that does not apply to it is
 **refused**, never silently ignored: a pin for a server asked over UDP, a certificate pin for a
 server asked over SSH, an `ssh` object for a server asked over TLS.
+
+**Over OCPP.** A name server asked with `ResolveDNS` over one of the node's OCPP connections
+([DNS over OCPP](DNS-over-OCPP.md)) names that connection in the place of an address and a port:
+
+```json
+{ "id": "lc", "transport": "OCPP", "ocpp": { "connection": "lc1", "timeoutSeconds": 5 } }
+```
+
+`ocpp.connection` is the id of the connection on the Connections page, `CentralSystem` over
+OCPP 1.6; `ocpp.timeoutSeconds` is the `timeout` of its requests, 1 to 30 s, 10 by default
+(`OCPPTimeout`). An address, a port, pins, root CAs, `trustOnFirstUse`, `onMismatch` and `ssh`
+are refused: the server is held to what its connection is held to. The outcome of its last request
+is `OCPPStatus` (`dns.ocppStatus` in OCPP 1.6). Whether the node itself answers the nodes below it
+over OCPP is `dns.ocppResolver` ([DNS over OCPP](DNS-over-OCPP.md), section 7.6).
 
 
 ## 4. Name servers over TLS and HTTPS
@@ -586,6 +602,7 @@ Built in the reference implementation, with tests: everything above, unless list
 - Configuration: [`DNSConfiguration.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/DNSConfiguration.cs),
   [`ServerPins.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/ServerPins.cs),
   [`NTSServerSSH.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/NTSServerSSH.cs) (the `ssh` object),
+  [`DNSOverOCPP.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/DNSOverOCPP.cs) (the `ocpp` object),
   [`MulticastDNSConfiguration.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/MulticastDNSConfiguration.cs) in WWCP_Node.
 - OCPP: [`DNSDeviceModel.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/DNSDeviceModel.cs)
   with its `.Writing.cs` and `.Keys16.cs`, and the components
@@ -600,8 +617,8 @@ Built in the reference implementation, with tests: everything above, unless list
   `DNSServerController` and the OCPP 1.6 keys. This paper follows its definitions.
 - [DNS over SSH](DNS-over-SSH.md): the protocol of the transport `SSH`, the identities on
   both ends, deployment profiles and its additions to the Device Model.
-- [DNS over OCPP](DNS-over-OCPP.md) *(draft, not built)*: DNS messages inside OCPP, to the node a
-  station is connected to anyway; it proposes a further transport, `OCPP`, of a name server.
+- [DNS over OCPP](DNS-over-OCPP.md): DNS messages inside OCPP, to the node a station is connected
+  to anyway, and the transport `OCPP` of a name server (section 3).
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pins, root groups, `OnPinMismatch` and
   trust on first use for time servers; [NTS Client Configuration for

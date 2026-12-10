@@ -1083,7 +1083,7 @@ Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and versi
   [Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md): NTS-KE servers are found by
   name, and a station with a wrong clock has to find them before it can check a certificate
   (section 1.3).
-- [DNS over OCPP](DNS-over-OCPP.md) (draft): DNS inside OCPP messages, over any OCPP
+- [DNS over OCPP](DNS-over-OCPP.md): DNS inside OCPP messages, over any OCPP
   transport; complementary to a DNS channel beside OCPP (section 2.2).
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md): SSH authenticates a hop, as
   TLS does.

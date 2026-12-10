@@ -212,16 +212,16 @@ OCPP-J 2.1:
 [3, "19223201", {
   "answers": [
     "AACBgAABAAEAAAABBG50czEDY3BvB2V4YW1wbGUAAAEAAcAMAAEAAQAADhAABMAAAnsAACkQAAAAAAAAAA==",
-    "AACBgAABAAAAAQABBG50czEDY3BvB2V4YW1wbGUAABwAAcARAAYAAQAADhAAPQNuczEDY3BvB2V4YW1wbGUACmhvc3RtYXN0ZXIDY3BvB2V4YW1wbGUAeMQlmQAAHCAAAA4QABJ1AAAADhAAACkQAAAAAAAAAA=="
+    "AACBgAABAAAAAQABBG50czEDY3BvB2V4YW1wbGUAABwAAcARAAYAAQAADhAAJwNuczHAEQpob3N0bWFzdGVywBF4xCWZAAAcIAAADhAAEnUAAAAOEAAAKRAAAAAAAAAA"
   ]
 }]
 ```
 
 Both queries have the DNS ID 0, the RD bit, one question and an OPT record offering 4096 octets
 (45 octets each, unpadded here for brevity). The first answer (61 octets) has the address
-`192.0.2.123` for `nts1.cpo.example`, with a time to live of 3600 seconds; the second (118 octets)
+`192.0.2.123` for `nts1.cpo.example`, with a time to live of 3600 seconds; the second (96 octets)
 has no `AAAA` record for it: `NOERROR` with no answers, and the SOA of `cpo.example` in the
-authority section. Over OCPP 2.0.1 and 1.6 the same request is
+authority section, its names compressed as a name server writes them. Over OCPP 2.0.1 and 1.6 the same request is
 
 ```json
 [2, "19223201", "DataTransfer", {
@@ -231,9 +231,10 @@ authority section. Over OCPP 2.0.1 and 1.6 the same request is
 }]
 ```
 
-*(The messages were built by hand from RFC 1035 and RFC 6891 and are not yet checked against a DNS
-library; test vectors so checked are part of the work plan, as [DNS over SSH](DNS-over-SSH.md) has
-them in its appendix A.)*
+These are test vectors. The four DNS messages were checked with dnspython 2.7.0: it reads each of
+them as described here, and writes the same octets from the same question and records. In the
+reference implementation they are read and the queries written by Hermod, in the tests of
+WWCP_OCPP (`ResolveDNSPaperExampleTests`).
 
 
 ## 4. Identity and authentication
@@ -457,7 +458,7 @@ extensions:
 | dns.ocppStatus | optional | r | CSL String | "" | "Accepted, " | See `OCPPStatus`, per server. |
 | dns.serveStale | optional | rw | Integer | 86400 | 3600 | See `DNSClientController.ServeStale` (section 7.4). |
 
-### 7.6 The node's configuration file *(proposed)*
+### 7.6 The node's configuration file
 
 As a client, a name server over OCPP is one more entry of `dns.servers`
 ([DNS Client Configuration](DNSClientConfiguration.md), section 3):
@@ -499,8 +500,7 @@ it, e.g. for the stations of a Local Controller:
 }
 ```
 
-The names of these keys are a proposal; the profile itself is the one the logins file already
-keeps per protocol.
+The profile is the one the logins file keeps per protocol.
 
 
 ## 8. Security considerations
@@ -699,10 +699,14 @@ Built next, on 2026-12-07: WWCP_Node 155561b and WWCP_OCPP f9878df4, pinned in C
   controller is answered `SERVFAIL` without asking the CSMS; one that came through two nodes is
   asked onwards with three in `via`, one that came through three would need a fifth hop and is
   answered `SERVFAIL`.
+- **Test vectors** (WWCP_OCPP 0a1a8148): the messages of section 3.5 checked with dnspython 2.7.0,
+  and read and written by Hermod in `ResolveDNSPaperExampleTests`. The second answer is now the
+  one a library writes, with the names of its SOA compressed: 96 octets, where the one built by
+  hand spelt them out in 118.
 
 ### 10.3 Work plan
 
-What is left: test vectors checked against a DNS library (section 3.5).
+Nothing of the work plan is left.
 
 
 ## 11. Test criteria
