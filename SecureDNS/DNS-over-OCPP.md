@@ -332,6 +332,9 @@ more `ResolveDNS` on its own connection. Then:
   in it, answers `SERVFAIL`. `via` has at most 4 entries; a query that would need a fifth hop is
   answered `SERVFAIL`.
 - **No way back.** A node never forwards a query over the connection it came in on.
+- **Answered where it arrives.** A station addresses its requests to its CSMS. A Local Controller
+  answers a `ResolveDNS` of a station itself, as it does a `DataTransfer` that carries one,
+  rather than route it upwards in the station's name.
 - **Its own cache** answers its stations' repeated queries without a round trip upwards.
 
 
@@ -684,17 +687,22 @@ Built next, on 2026-12-07: WWCP_Node 155561b and WWCP_OCPP f9878df4, pinned in C
   for name servers (WWCP_OCPP b6744e23, ChargingStation 4c5b4d5) asks a name server over OCPP on
   that connection, under OCPP 2.1 as under 1.6. Both are answered at once, where they waited for
   that server until the ten seconds of the dry run were up.
+- **Local Controller and CSMS** (WWCP_OCPP 7635193b, LocalController 7c08fad, CSMS 959a226): both
+  answer `ResolveDNS` and the `DataTransfer` of DNS through their resolver, the CSMS over
+  OCPP 2.1, 2.0.1 and 1.6. A node answers these requests itself whatever node they name as their
+  destination (section 5.4): the Local Controller no longer routes a station's `ResolveDNS` up to
+  the CSMS in the station's name, but answers it from its zone or its cache, or asks its own name
+  servers.
+- **T8 through a Local Controller**, in the Local Controller's suite: a controller without a name
+  server of its own asks its CSMS over its line up, under its own identity, with the station in
+  `via`, over OCPP 2.1 and as `DataTransfer` over 2.0.1. A query that came through the
+  controller is answered `SERVFAIL` without asking the CSMS; one that came through two nodes is
+  asked onwards with three in `via`, one that came through three would need a fifth hop and is
+  answered `SERVFAIL`.
 
 ### 10.3 Work plan
 
-What is left:
-
-1. **Local Controller, CSMS**: the Local Controller answers its stations, and the CSMS answers Local
-   Controllers and stations (`OCPPConnecting.ServeResolveDNS` where their nodes are made).
-2. **Tests**:
-   - T8 through a Local Controller: forwarding with `via` and the fifth hop not made. Today only
-     a node finding itself in `via` is tested;
-   - test vectors checked against a DNS library (section 3.5).
+What is left: test vectors checked against a DNS library (section 3.5).
 
 
 ## 11. Test criteria
