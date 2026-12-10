@@ -118,7 +118,7 @@ stands. Everything of sections 2 and 3 is configured on the node's Connections p
 and through `ModbusTLSClientController` as well ([Secure Modbus](README.md), section 9.8): `Password` and `TOTPSecret` (write only),
 `SSHHostKeyPins`, `SSHTrustOnFirstUse`, `SSHOnPinMismatch`, `SSHProbationTime`, and read only
 `SSHClientPublicKey`, `SSHHostKeyFingerprint`, `SSHHostKeyAwaiting` and `ConnectionStatus`. A host
-key waiting under `Ask` is confirmed by writing it into `SSHHostKeyPins`. The OCPP 1.6 keys, decided and not built yet, are
+key waiting under `Ask` is confirmed by writing it into `SSHHostKeyPins`. The OCPP 1.6 keys are
 `meters.<n>.sshHostKeyPins`, `meters.<n>.sshTrustOnFirstUse` and `meters.<n>.sshOnPinMismatch`
 ([Secure Modbus](README.md), section 9.6).
 

@@ -196,8 +196,7 @@ transport of section 1.
 The pins, root group, `onMismatch` and trust on first use of a meter, and the meter's certificate
 status, are in the Device Model (section 9.1), and so are the meter connections of section 4 and of
 [Modbus over SSH](ModbusSSH.md) - their logins, credentials, client identities and SSH host keys
-(section 9.8). There are no OCPP 1.6 configuration keys for meters yet; they have been decided
-(section 9.6).
+(section 9.8). OCPP 1.6 has all of them as the configuration keys `meters.<n>.*` (section 9.6).
 
 
 ## 6. Status, logs and evidence
@@ -300,7 +299,8 @@ Built in the reference implementation, with tests: everything in sections 1 to 8
 following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (WWCP_Node
 2ace4f1, 5312ee5, 72fbcd96a639bdc5a757c02bca9b0a6434baf367 and 40615740cb2011839d7dfaa956867e3c3e158d60, WWCP_OCPP fa6df4c5, a9d19898c27dabc68c433bb81002858eb9d37331 and bbefe4d2db8d388c329dc8dc6f3bee7f18bf073b, ChargingStation
 300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4 is **built** with `EnrollCertificate` (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5); of G7, the meter reader shared by every kind of node (section 9.7) is **built** (WWCP_Node
-849a95ac327022306964f2cfa9e4995ae83fec13, ChargingStation dd6cab36e523a9e77e712068280f0893bddc77ba); G6 and the
+849a95ac327022306964f2cfa9e4995ae83fec13, ChargingStation dd6cab36e523a9e77e712068280f0893bddc77ba); G6 is **built** (WWCP_OCPP
+69fe459c13307df8bd110c29bc5c47e0793b0376, ChargingStation e9657ce24067ad13d997d9cc1ed90c93a499ed33); the
 meters of the Local Controller (G7) are **not built yet**.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
@@ -425,8 +425,7 @@ such a connection's certificate is written to the metrological log, as for Modbu
 
 ### 9.6 G6 - OCPP 1.6 configuration keys
 
-One key per EVSE *n* and variable, as `ntske.<g>.aead` is written; each value fits into the 500
-characters of OCPP 1.6:
+One key per EVSE *n* and variable, as `ntske.<g>.aead` is written:
 
 | Key | Access | OCPP 2.x |
 |---|---|---|
@@ -442,11 +441,30 @@ characters of OCPP 1.6:
 | `meters.<n>.login`, `meters.<n>.password`, `meters.<n>.totpSecret`, `meters.<n>.clientIdentity` | as in G8 | G8 |
 | `meters.<n>.sshHostKeyPins`, `meters.<n>.sshTrustOnFirstUse`, `meters.<n>.sshOnPinMismatch` | read/write | G8 |
 
-Write-only keys are accepted by `ChangeConfiguration` and never returned by `GetConfiguration`.
+Write-only keys are accepted by `ChangeConfiguration`; `GetConfiguration` lists them without a value.
 Setting several keys of one meter one after another is not atomic in OCPP 1.6; each change is
 checked against the meter's configuration as it stands, and a meter is connected anew after each.
 The root CAs of G2 come over OCPP 1.6 by the security extension's `InstallCertificate` with the same
 certificate type. The security events of G3 are sent as `SecurityEventNotification`.
+
+*Built* (WWCP_OCPP 69fe459c, ChargingStation e9657ce2). The keys are made in WWCP_OCPP_Node
+(`ModbusTLSClientKeys16`) from any source of `ModbusTLSClientController`, so they are a meter
+id's as well as an EVSE's (section 9.7):
+
+- **A key per variable of the meter's instance**, named as the variable with a small first word
+  (`URL` is `url`, `RootCAs` `rootCAs`, `TOTPSecret` `totpSecret`, `SSHHostKeyPins`
+  `sshHostKeyPins`), with the variable's access. So there are also the keys the table above does
+  not list: `sshProbationTime`, and, read only, `problem`, `knownSince`, `sshClientPublicKey`,
+  `sshHostKeyFingerprint`, `sshHostKeyAwaiting` and `connectionStatus`.
+- **A change is one SetVariables entry** of the meter's instance: checked against the variable's
+  type and limits, then handed to the station as OCPP 2.x hands it, with the same checks against the
+  file. A key of an EVSE the station does not have, or of no variable, is `NotSupported`; a read-only
+  key and `meters.identities` are `Rejected`.
+- **The policy of signed messages** judges the keys `meters.*` as variables of
+  `ModbusTLSClientController`, as it judges them in OCPP 2.x.
+- **The 500 characters of OCPP 1.6.** `GetConfiguration` cuts a value at 500 characters, so more
+  than seven pins of 64 hex digits (nine in the form `SHA256:...`) are read in full only over
+  OCPP 2.x or on the page. Setting them is not limited this way.
 
 ### 9.7 G7 - Local Controllers
 
@@ -468,8 +486,9 @@ A Local Controller reads meters as well - at a grid connection point, or of a ch
   number at a station), `MeterSettings`, how an entry of the section `meters` says a meter is read,
   and the identity and the judgement in the node; the station's `EVSEMeter` is a `MeterReader` that
   begins and ends signed sessions (ChargingStation dd6cab36). The component
-  `ModbusTLSClientController` of WWCP_OCPP names a meter by a text already; the keys of OCPP 1.6
-  follow with G6.
+  `ModbusTLSClientController` of WWCP_OCPP names a meter by a text, and its keys of OCPP 1.6
+  (G6, `ModbusTLSClientKeys16`) are made from any source of it, so a meter id's are
+  `meters.grid-1.url` and so on.
 
 ### 9.8 G8 - Meter connections over OCPP
 
@@ -515,8 +534,8 @@ through `ModbusTLSClientController[evse]` as well:
   own, and its own that it no longer needs are removed. A changed secret connects the meter anew.
 - **Pointing a meter at a switched-off connection** switches it on again.
 - *Not built:* a probation clock for host keys of meters learned on first use (they are written
-  down, not confirmed or dropped after `SSHProbationTime`), and the OCPP 1.6 keys, which come with
-  G6.
+  down, not confirmed or dropped after `SSHProbationTime`). The OCPP 1.6 keys are those of
+  section 9.6.
 - `Password` and `TOTPSecret` are `WriteOnly`: they are never read back, and the Device Model page
   shows them to no one.
 
@@ -529,12 +548,14 @@ through `ModbusTLSClientController[evse]` as well:
   (the meter connections, G8), [`ChargingStation.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterPinChanges.cs)
   (changes told to the CSMS, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
   [`Meters/`](https://github.com/OpenChargingCloud/ChargingStation/tree/master/ChargingStation/Meters)
-  (endpoint, Modbus/TLS connection, SunSpec discovery).
+  (`EVSEMeter`, the signed sessions on top of the shared reader).
 - OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
   [`DeviceModelBridge.Events.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/DeviceModelBridge.Events.cs)
   (the security events of G3),
   [`MeterRootCertificates.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/MeterRootCertificates.cs)
-  (`EnergyMeterRootCertificate`, G2) in WWCP_OCPP.
+  (`EnergyMeterRootCertificate`, G2),
+  [`ModbusTLSClientKeys16.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/ModbusTLSClientKeys16.cs)
+  (the keys of OCPP 1.6, G6) in WWCP_OCPP.
 - Node: [`ServerPins.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/ServerPins.cs),
   [`TrustOnFirstUse.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/TrustOnFirstUse.cs),
   [`CertificateRequestProfile.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Certificates/CertificateRequestProfile.cs) (template `modbus-tls`),
@@ -542,7 +563,10 @@ through `ModbusTLSClientController[evse]` as well:
   [`WWCPNode.Hooks.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Hooks.cs) (`CertificateUsageOf`, G5),
   [`WWCPNode.MeterRoots.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.MeterRoots.cs) (which meters a root is kept for, G2),
   [`ConnectionStore.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connections/ConnectionStore.cs) (`TrySetPins` and `OnServerPinsChanged`, G1 over `wss://`),
-  [`ModbusWireNames.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/ModbusWireNames.cs) (subprotocol and SSH subsystem) in WWCP_Node.
+  [`ModbusWireNames.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/ModbusWireNames.cs) (subprotocol and SSH subsystem),
+  [`Modbus/`](https://github.com/OpenChargingCloud/WWCP_Node/tree/master/WWCP_Node/Modbus) (the shared reader of G7:
+  `MeterReader`, `MeterSettings`, endpoint, Modbus/TLS connection, SunSpec discovery, the identity
+  a meter is shown and the judgement of its certificate) in WWCP_Node.
 - Roles: [`Hermod/Modbus/SunSpec`](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/Modbus/SunSpec).
 - The meter: [`ModbusTLSEnergyMeter.MeterReaders.cs`](https://github.com/OpenChargingCloud/ModbusTLSEnergyMeter/blob/master/ModbusTLSEnergyMeter/ModbusTLSEnergyMeter.MeterReaders.cs) (readers over WebSocket and SSH, login groups).
 
