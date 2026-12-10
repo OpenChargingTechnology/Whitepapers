@@ -301,8 +301,8 @@ following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (W
 300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4 is **built** with `EnrollCertificate` (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5); of G7, the meter reader shared by every kind of node (section 9.7) is **built** (WWCP_Node
 849a95ac327022306964f2cfa9e4995ae83fec13, ChargingStation dd6cab36e523a9e77e712068280f0893bddc77ba); G6 is **built** (WWCP_OCPP
 69fe459c13307df8bd110c29bc5c47e0793b0376, ChargingStation e9657ce24067ad13d997d9cc1ed90c93a499ed33); the
-meters of the Local Controller (G7) are **not built yet**; what it reads them for, and the questions
-to decide first, are in section 9.7.
+meters of the Local Controller (G7) are **not built yet**; what it reads them for, and what was decided
+for it on 2026-12-11, are in section 9.7.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 
@@ -516,42 +516,43 @@ Achim named four uses on 2026-12-06. None of them is built; the Local Controller
    only which limits it took from it. It could say as well what the grid connection drew in each
    interval, measured by the meter at the grid connection point.
 
-#### 9.7.3 Open questions (G7b)
+#### 9.7.3 Decisions (G7b)
 
-To be decided before the Local Controller's part is built. Each question has a recommendation.
+Achim decided all eight on 2026-12-11, as recommended except the sixth: the Local Controller gets a
+*Meters* page of its own. Not built yet.
 
-1. **Which meter counts for what.** *Recommended:* a `purpose` per entry of `meters`:
+1. **Which meter counts for what.** *Decided:* a `purpose` per entry of `meters`:
    `gridConnection` (the meter at the grid connection point: load management and OpenADR use it),
    `generation` (a photovoltaic system or storage behind the connection, shown and reported), or
    `other` (shown only, the default). Several `gridConnection` meters are added up, for a pool
    with several feeds.
 2. **Is load management part of G7b?** It is a feature of its own - what the pool is held to, how
    the power is shared among the EVSEs, what a station that does not answer gets - and needs more
-   than a meter. *Recommended:* G7b reads the meters and makes their readings available (to the
+   than a meter. *Decided:* G7b reads the meters and makes their readings available (to the
    page, the CSMS and OpenADR); load management gets a concept of its own that takes the
    readings of the `gridConnection` meters as its input.
-3. **How the CSMS reads a meter.** *Recommended:* read-only variables of
+3. **How the CSMS reads a meter.** *Decided:* read-only variables of
    `ModbusTLSClientController[<meter>]` with the readings - power and energy imported and
    exported, each with the time it was read - so that a CSMS reads them with GetVariables and sets
    monitors on them as on any variable, and a station's meters have them as well. Not
    `MeterValuesRequest`: its `evseId` cannot name a meter of a Local Controller, and `evseId` 0
    already means a station's own main meter.
 4. **A meter that cannot be read.** Once load management uses a meter, a meter that stops answering
-   must not let the pool draw more than it may. *Recommended:* after a configurable time without a
+   must not let the pool draw more than it may. *Decided:* after a configurable time without a
    reading, the readings say so (State `unreachable`, no value), and whatever uses them falls back
    to what it would assume without a meter; the fallback itself belongs to the load management
    concept (question 2).
-5. **What goes to the grid operator.** *Recommended:* the measured import and export of the
+5. **What goes to the grid operator.** *Decided:* the measured import and export of the
    `gridConnection` meters, per interval of the event, in the report on the event - only where the
    event's report descriptors ask for it, so that nothing is sent that the grid operator did not
    ask for.
-6. **The page.** The station's *Meters* page knows EVSEs. *Recommended:* a page of the node in
-   WWCP_Node, by meter id, that the station shows with its EVSEs and the Local Controller with its
-   meter ids, as the shared reader is the node's.
+6. **The page.** The station's *Meters* page knows EVSEs. *Decided:* the Local Controller gets a
+   *Meters* page of its own, by meter id; the station keeps its page as it is. (Recommended was one
+   page of the node in WWCP_Node for both.)
 7. **QueryModbus at a Local Controller.** [QueryModbus](QueryModbus.md) names a meter by `evse`.
-   *Recommended:* an optional `meter`, the meter id, beside it; a request names one of the two, a
+   *Decided:* an optional `meter`, the meter id, beside it; a request names one of the two, a
    station takes either, a Local Controller only `meter`.
-8. **Writing.** *Recommended:* a Local Controller writes nothing to its meters by itself, so its
+8. **Writing.** *Decided:* a Local Controller writes nothing to its meters by itself, so its
    meters have no write identity unless one is configured. A Local Controller has no transactions,
    so a write by QueryModbus is answered as at a station outside a transaction: the meter decides,
    by the role of the identity it is shown.
