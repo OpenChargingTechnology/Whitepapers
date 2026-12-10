@@ -301,7 +301,8 @@ following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (W
 300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4 is **built** with `EnrollCertificate` (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5); of G7, the meter reader shared by every kind of node (section 9.7) is **built** (WWCP_Node
 849a95ac327022306964f2cfa9e4995ae83fec13, ChargingStation dd6cab36e523a9e77e712068280f0893bddc77ba); G6 is **built** (WWCP_OCPP
 69fe459c13307df8bd110c29bc5c47e0793b0376, ChargingStation e9657ce24067ad13d997d9cc1ed90c93a499ed33); the
-meters of the Local Controller (G7) are **not built yet**.
+meters of the Local Controller (G7) are **not built yet**; what it reads them for, and the questions
+to decide first, are in section 9.7.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 
@@ -468,27 +469,92 @@ id's as well as an EVSE's (section 9.7):
 
 ### 9.7 G7 - Local Controllers
 
-A Local Controller reads meters as well - at a grid connection point, or of a charging pool - with
-**the same configuration model**, but not the same code:
+A Local Controller reads meters as well: the meter at the grid connection point of a charging pool,
+the meter of a building or of a photovoltaic system behind the same connection, or a sub-meter of a
+group of stations. It reads them with **the same configuration model and the same code** as a
+station, and reads them **only to count**.
 
-- The section `meters` of the Local Controller has an entry per meter, named by a **meter id**
-  (`"id": "grid-1"`) instead of an EVSE; the component `ModbusTLSClientController` has an instance
-  per meter id. Everything else - endpoint or URL, unit, identities with SunSpec roles, server pins,
-  root groups `meterca-<group>`, trust on first use, G1 to G6 and G8 - is the same, under the same
-  names.
-- A Local Controller's meters only count: there are no charging sessions, no OCMF documents, and no
-  `tariffText` or `evseId`. A write identity is configured only where something has to be written.
-- The shared part is the model and the reading. Achim decided on 2026-12-06, in place of the
-  decision of 2026-10-20 that the station's meter code stays the station's, that reading a meter -
-  the connection, SunSpec discovery, the readings, the identity a meter is shown and the judgement
-  of its certificate - is WWCP_Node's, and that the station keeps its sessions, its signing and its
-  EVSEs on top of it. Built in WWCP_Node 849a95ac: `MeterReader`, read by an id (the EVSE's
-  number at a station), `MeterSettings`, how an entry of the section `meters` says a meter is read,
-  and the identity and the judgement in the node; the station's `EVSEMeter` is a `MeterReader` that
-  begins and ends signed sessions (ChargingStation dd6cab36). The component
-  `ModbusTLSClientController` of WWCP_OCPP names a meter by a text, and its keys of OCPP 1.6
-  (G6, `ModbusTLSClientKeys16`) are made from any source of it, so a meter id's are
-  `meters.grid-1.url` and so on.
+#### 9.7.1 What is shared (built)
+
+- **The reader.** Achim decided on 2026-12-06, in place of the decision of 2026-10-20 that the
+  station's meter code stays the station's, that reading a meter - the connection, SunSpec
+  discovery, the readings, the identity a meter is shown and the judgement of its certificate - is
+  WWCP_Node's, and that the station keeps its sessions, its signing and its EVSEs on top of it.
+  Built in WWCP_Node 849a95ac: `MeterReader`, read by an id (the EVSE's number at a station),
+  `MeterSettings`, how an entry of the section `meters` says a meter is read, and the identity and
+  the judgement in the node; the station's `EVSEMeter` is a `MeterReader` that begins and ends
+  signed sessions (ChargingStation dd6cab36).
+- **The configuration.** The section `meters` of a Local Controller has an entry per meter, named by
+  a **meter id** (`"id": "grid-1"`) instead of an EVSE. Everything else - endpoint or URL, unit,
+  identities with SunSpec roles, server pins, root groups `meterca-<group>`, trust on first use, the
+  meter connections of section 4 and of [Modbus over SSH](ModbusSSH.md) - is the same, under the
+  same names.
+- **OCPP.** The component `ModbusTLSClientController` has an instance per meter id, and the keys of
+  OCPP 1.6 (G6) are made from any source of it, so a meter id's are `meters.grid-1.url` and so on.
+  G1 to G6 and G8 hold for a Local Controller's meters as they hold for a station's.
+- **What a Local Controller does not have**: charging sessions, OCMF documents, `tariffText` and
+  `evseId`. A write identity is configured only where something has to be written to the meter.
+
+#### 9.7.2 What a Local Controller reads its meters for
+
+Achim named four uses on 2026-12-06. None of them is built; the Local Controller reads no meter yet.
+
+1. **Local load management, where it is switched on.** The Local Controller holds the charging
+   pool to what its grid connection allows: the grid connection's own limit, and the lowest
+   `IMPORT_CAPACITY_LIMIT` (and `EXPORT_CAPACITY_LIMIT`) in force of the grid operator's OpenADR 3
+   events. Today it reads these events, keeps the limits, shows them and reports on each event,
+   but steers nothing. The meter at the grid connection point says how much the pool draws in
+   fact, including what other loads behind the same connection draw, which the charging stations
+   cannot know. What is left for charging is the limit less what the rest draws; the Local
+   Controller tells the stations below how much each of them may draw.
+2. **Readings to the CSMS, when the CSMS asks for them.** Not a stream of meter values, but an
+   answer: what a meter reads now, and, where the CSMS sets a monitor, when a reading crosses a
+   threshold.
+3. **The web page.** A *Meters* page as a station has: per meter, where and as whom it is read, its
+   state, the judgement of its certificate, and its readings.
+4. **Maybe the grid operator, over OpenADR.** The Local Controller's report on an event now says
+   only which limits it took from it. It could say as well what the grid connection drew in each
+   interval, measured by the meter at the grid connection point.
+
+#### 9.7.3 Open questions (G7b)
+
+To be decided before the Local Controller's part is built. Each question has a recommendation.
+
+1. **Which meter counts for what.** *Recommended:* a `purpose` per entry of `meters`:
+   `gridConnection` (the meter at the grid connection point: load management and OpenADR use it),
+   `generation` (a photovoltaic system or storage behind the connection, shown and reported), or
+   `other` (shown only, the default). Several `gridConnection` meters are added up, for a pool
+   with several feeds.
+2. **Is load management part of G7b?** It is a feature of its own - what the pool is held to, how
+   the power is shared among the EVSEs, what a station that does not answer gets - and needs more
+   than a meter. *Recommended:* G7b reads the meters and makes their readings available (to the
+   page, the CSMS and OpenADR); load management gets a concept of its own that takes the
+   readings of the `gridConnection` meters as its input.
+3. **How the CSMS reads a meter.** *Recommended:* read-only variables of
+   `ModbusTLSClientController[<meter>]` with the readings - power and energy imported and
+   exported, each with the time it was read - so that a CSMS reads them with GetVariables and sets
+   monitors on them as on any variable, and a station's meters have them as well. Not
+   `MeterValuesRequest`: its `evseId` cannot name a meter of a Local Controller, and `evseId` 0
+   already means a station's own main meter.
+4. **A meter that cannot be read.** Once load management uses a meter, a meter that stops answering
+   must not let the pool draw more than it may. *Recommended:* after a configurable time without a
+   reading, the readings say so (State `unreachable`, no value), and whatever uses them falls back
+   to what it would assume without a meter; the fallback itself belongs to the load management
+   concept (question 2).
+5. **What goes to the grid operator.** *Recommended:* the measured import and export of the
+   `gridConnection` meters, per interval of the event, in the report on the event - only where the
+   event's report descriptors ask for it, so that nothing is sent that the grid operator did not
+   ask for.
+6. **The page.** The station's *Meters* page knows EVSEs. *Recommended:* a page of the node in
+   WWCP_Node, by meter id, that the station shows with its EVSEs and the Local Controller with its
+   meter ids, as the shared reader is the node's.
+7. **QueryModbus at a Local Controller.** [QueryModbus](QueryModbus.md) names a meter by `evse`.
+   *Recommended:* an optional `meter`, the meter id, beside it; a request names one of the two, a
+   station takes either, a Local Controller only `meter`.
+8. **Writing.** *Recommended:* a Local Controller writes nothing to its meters by itself, so its
+   meters have no write identity unless one is configured. A Local Controller has no transactions,
+   so a write by QueryModbus is answered as at a station outside a transaction: the meter decides,
+   by the role of the identity it is shown.
 
 ### 9.8 G8 - Meter connections over OCPP
 
