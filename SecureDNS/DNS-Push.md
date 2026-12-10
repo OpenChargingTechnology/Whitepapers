@@ -283,6 +283,12 @@ servers of a zone by SRV records of two services:
 - **The login** at an SSH target comes from the node's configuration for the zone: an SRV record
   names no account. Without one, the SSH targets of the zone are not used.
 - **The certificate** of a TLS target is checked against the target name, as RFC 8765 requires.
+  Where the node validates DNSSEC and the zone's `_dns-push-tls._tcp` records are signed, DANE
+  decides instead (RFC 8765 section 7.2, [RFC 7673](https://datatracker.ietf.org/doc/html/rfc7673)):
+  a target must be one the signed records name, and where its address and TLSA records validate,
+  its certificate must match one of its DANE-EE or DANE-TA records. A target whose records do not
+  validate is skipped, and SRV records that do not validate leave the service unused: whoever can
+  forge them picks the target.
 - **Fallback.** A target that refuses the channel, or answers `DSOTYPENI` or `NOTIMP`, is skipped.
   With no target left, the node asks again at the end of the TTL (section 5.3).
 
@@ -536,11 +542,12 @@ In Hermod, as of 2026-12-10:
 | The discovery of section 4.4 by `_dns-push-tls._tcp` and `_dns-push-ssh._tcp`, TLS or SSH in the order of the configuration, SSH only with a login from it; polling by TTL where no push server takes the subscription (RFC 8765 section 6.8); the DNS client answers pushed names from what was pushed, not for a client that validates DNSSEC (section 6.4) | [Vanaheimr/Hermod#460](https://github.com/Vanaheimr/Hermod/pull/460) |
 | The push proxy of section 5.3 (`DNSPushProxy`): one watch upstream per name and type for all subscribers, subscribed at the zone's push server or polled by TTL, every change pushed on; TTLs of polled records counted down, of pushed ones kept; nothing pushed when upstream does not answer; type `ANY` and classes other than IN refused outside the node's zone (section 5.2). A `SUBSCRIBE` is answered at once with what the proxy has, the rest follows by `PUSH`. The zone behind a forwarding server's local handler is pushed as well | [Vanaheimr/Hermod#464](https://github.com/Vanaheimr/Hermod/pull/464) |
 | The subscription at the node's own name servers first (decision Q3, section 4.1): at those it asks over TLS or the SSH channel, in their order, on the very connection it asks them on; discovery only where none of them takes it, and none at all for a station (section 3.3). A name server that refuses is left for its Retry Delay, and queries go on as before; when the DNS client lets go of its connection, the subscription moves to the new one. Also: after a lost session that the push client mended, the DNS client is answered from what is pushed again | [Vanaheimr/Hermod#468](https://github.com/Vanaheimr/Hermod/pull/468) |
+| DANE for the TLS push servers found by discovery (section 4.4; RFC 8765 section 7.2, RFC 7673), by option and with a DNS client of its own that asks with the DNSSEC OK bit: SRV records that do not validate leave the service unused; a target that the signed SRV records do not name, or whose address or TLSA records do not validate, is skipped; a certificate is matched against the DANE-EE and DANE-TA records (DANE-TA with the name of the target or the zone) and nothing else is asked. Unsigned zones and targets without usable TLSA records are checked as before | [Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469) |
 
-Not built: DANE for the certificate of a push server found by discovery, a name server's own push
-port (5352, or `DNSServerController.Push` of section 7.1) where its DNS over TLS port refuses DSO
-(the station's configuration, in WWCP_OCPP), the limits per identity of section 5.2 (they belong to
-the node, which knows the identities), and everything outside Hermod.
+Not built: a name server's own push port (5352, or `DNSServerController.Push` of section 7.1)
+where its DNS over TLS port refuses DSO (the station's configuration, in WWCP_OCPP), the limits per
+identity of section 5.2 (they belong to the node, which knows the identities), and everything
+outside Hermod.
 
 ### 10.3 Work plan
 
@@ -549,7 +556,7 @@ the node, which knows the identities), and everything outside Hermod.
 2. Hermod: DNS Push - `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`; a server that serves a
    zone's changes; a client that keeps subscriptions in its cache, over TLS and the SSH channel;
    the subscription at the configured name servers first (decision Q3); the discovery of section
-   4.4 by both SRV services. *Built.*
+   4.4 by both SRV services, with DANE for its TLS targets. *Built.*
 3. Hermod: the push proxy (section 5.3) beside `ForwardingDNSRequestHandler`. *Built.*
 4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`.
 5. WWCP_OCPP: the variables of chapter 7, the station's reactions of section 6.2, and
@@ -633,6 +640,7 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1; Q9 
 - [RFC 4255: Using DNS to Securely Publish Secure Shell (SSH) Key Fingerprints](https://datatracker.ietf.org/doc/html/rfc4255)
 - [RFC 6698: The DNS-Based Authentication of Named Entities (DANE) Transport Layer Security (TLS) Protocol: TLSA](https://datatracker.ietf.org/doc/html/rfc6698)
 - [RFC 6762: Multicast DNS](https://datatracker.ietf.org/doc/html/rfc6762)
+- [RFC 7673: Using DNS-Based Authentication of Named Entities (DANE) TLSA Records with SRV Records](https://datatracker.ietf.org/doc/html/rfc7673)
 - [RFC 8490: DNS Stateful Operations](https://datatracker.ietf.org/doc/html/rfc8490)
 - [RFC 8765: DNS Push Notifications](https://datatracker.ietf.org/doc/html/rfc8765)
 - [RFC 8766: Discovery Proxy for Multicast DNS-Based Service Discovery](https://datatracker.ietf.org/doc/html/rfc8766)
