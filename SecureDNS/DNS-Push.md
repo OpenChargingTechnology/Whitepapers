@@ -34,8 +34,9 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
 *Status*: this is a proposal for discussion, version 0.3. Its nine questions are decided (chapter
-12). Hermod has DNS Stateful Operations, the push server, the push client, the discovery of
-section 4.4 and the push proxy of section 5.3; the station's side is not built yet (chapter 10).
+12). Hermod has DNS Stateful Operations, the push server, the push client with the subscription at
+the name servers it is configured with (decision Q3) and the discovery of section 4.4, and the push
+proxy of section 5.3; the station's side is not built yet (chapter 10).
 
 
 ## Contents
@@ -521,7 +522,7 @@ server. `PushStatus` and `DNSPushRefused` let an operator see it.
 
 ### 10.2 What is built
 
-In Hermod, as of 2026-12-09:
+In Hermod, as of 2026-12-10:
 
 | What | Where |
 |---|---|
@@ -534,10 +535,12 @@ In Hermod, as of 2026-12-09:
 | A session aborted between two messages ends with a reset, not a graceful close (RFC 8490 section 5.3) | [Vanaheimr/Hermod#457](https://github.com/Vanaheimr/Hermod/pull/457) |
 | The discovery of section 4.4 by `_dns-push-tls._tcp` and `_dns-push-ssh._tcp`, TLS or SSH in the order of the configuration, SSH only with a login from it; polling by TTL where no push server takes the subscription (RFC 8765 section 6.8); the DNS client answers pushed names from what was pushed, not for a client that validates DNSSEC (section 6.4) | [Vanaheimr/Hermod#460](https://github.com/Vanaheimr/Hermod/pull/460) |
 | The push proxy of section 5.3 (`DNSPushProxy`): one watch upstream per name and type for all subscribers, subscribed at the zone's push server or polled by TTL, every change pushed on; TTLs of polled records counted down, of pushed ones kept; nothing pushed when upstream does not answer; type `ANY` and classes other than IN refused outside the node's zone (section 5.2). A `SUBSCRIBE` is answered at once with what the proxy has, the rest follows by `PUSH`. The zone behind a forwarding server's local handler is pushed as well | [Vanaheimr/Hermod#464](https://github.com/Vanaheimr/Hermod/pull/464) |
+| The subscription at the node's own name servers first (decision Q3, section 4.1): at those it asks over TLS or the SSH channel, in their order, on the very connection it asks them on; discovery only where none of them takes it, and none at all for a station (section 3.3). A name server that refuses is left for its Retry Delay, and queries go on as before; when the DNS client lets go of its connection, the subscription moves to the new one. Also: after a lost session that the push client mended, the DNS client is answered from what is pushed again | [Vanaheimr/Hermod#468](https://github.com/Vanaheimr/Hermod/pull/468) |
 
-Not built: the subscription at the configured resolver before discovery (RFC 8765 section 6.1,
-decision Q3), DANE for the push server's certificate, the limits per identity of section 5.2 (they
-belong to the node, which knows the identities), and everything outside Hermod.
+Not built: DANE for the certificate of a push server found by discovery, a name server's own push
+port (5352, or `DNSServerController.Push` of section 7.1) where its DNS over TLS port refuses DSO
+(the station's configuration, in WWCP_OCPP), the limits per identity of section 5.2 (they belong to
+the node, which knows the identities), and everything outside Hermod.
 
 ### 10.3 Work plan
 
@@ -545,8 +548,8 @@ belong to the node, which knows the identities), and everything outside Hermod.
    establishment and its timers, on the framed stream of TCP, TLS and SSH. *Built.*
 2. Hermod: DNS Push - `SUBSCRIBE`, `PUSH`, `UNSUBSCRIBE`, `RECONFIRM`; a server that serves a
    zone's changes; a client that keeps subscriptions in its cache, over TLS and the SSH channel;
-   the discovery of section 4.4 by both SRV services. *Built*, except the subscription at the
-   configured resolver before discovery.
+   the subscription at the configured name servers first (decision Q3); the discovery of section
+   4.4 by both SRV services. *Built.*
 3. Hermod: the push proxy (section 5.3) beside `ForwardingDNSRequestHandler`. *Built.*
 4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`.
 5. WWCP_OCPP: the variables of chapter 7, the station's reactions of section 6.2, and
