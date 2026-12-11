@@ -497,6 +497,7 @@ keeps a few, fetched beforehand (§5), with their keys.
 |---|---|---|
 | **its ticket issuers** - the certificate of each, its algorithm, the `kid` its signatures name, which of them signs now | `GET /api/v1/tickets/issuers` | anybody: they are public keys |
 | **the status list** of its tickets (§10.3), as `application/cose` | `GET /api/v1/tickets/status` | anybody: it is signed |
+| **the roots of its CPOs** - of each CPO it knows, the certificates its stations' keys are certified up to (§10.5) | `GET /api/v1/tickets/operators` | the apps of its accounts |
 
 ```
 {
@@ -515,6 +516,22 @@ certificate is believed until its `notAfter`, and not after.
 The app reads the **offline profile** (§5) with its tickets, and the status list as anybody
 does: a ticket of its own that is on it was taken back - on another device of the account,
 say -, and the app deletes it and its key.
+
+With them it reads the **roots of the EMSP's CPOs**, and reads them again whenever it reads
+the status list:
+
+```
+{
+  "operators": [ { "cpo": "DE*GEF",
+                   "roots": [ { "kid": "<SHA-256 of the certificate, hex>", "notAfter": "...",
+                                "pem": "-----BEGIN ..." } ] } ]
+}
+```
+
+The EMSP learns them where it learns of the CPO - its OCPI peering, or a roaming network that
+attests the CPO and its keys -, as a CPO learns the EMSP's issuers. They are public keys; what
+the list tells is with whom the EMSP peers, and so it is given to the apps of its accounts
+alone. A root is believed until its `notAfter`, and not after.
 
 ### 10.3 The status list
 
@@ -611,8 +628,19 @@ will do: it lives in the station's secure element, and is checked afterwards, no
 
 A challenge is good **once**, for the one NFC field or BLE connection it was given in, for a
 minute at the most; a connection holds one challenge at a time, and the station drops it
-after a start or an error. A phone that is offline checks the signature afterwards - where it
-knows the CPO's root (§13).
+after a start or an error.
+
+The app **proves the station** by the roots of the EMSP's CPOs it holds (§10.2): where the
+chain of the challenge leads to one of them, the station is the CPO's, there and then, offline
+too. Where it leads to none - a CPO the EMSP does not know, roots not read yet, a station key
+without a certificate -, the app starts all the same, keeps the challenge, and checks it once
+it is online again, against the roots the EMSP gives then; a challenge that does not hold is
+told to the driver. The start does not rest on the root: a start request is
+good at the station whose challenge it carries alone, and for an EVSE that challenge names
+(§10.8, step 7). A station that is none gets a start request no station takes; one that passes
+on another station's challenge gets one for an EVSE the app did not ask for, and the app
+refuses it. What the root proves is where the holder charged: its evidence, and that its
+ticket went to the CPO and to nobody else.
 
 A station whose key has **no certificate** yet signs all the same, without `x5chain`, and names
 its key in the unprotected header instead: `{4: kid}`, the SHA-256 of the key's
@@ -987,9 +1015,10 @@ M', both halves, the key files and certificate requests - it checks against the 
 - **One signature on the list.** A list signed by an issuer of each algorithm would let a
   station that checks ES256 alone start ES256 tickets offline. Not done: a station offline
   believes for long, and is to check the composite.
-- **The CPO's root on a phone offline** (§10.5): the app checks the station's challenge
-  afterwards against the CPO's root. The EMSP knows its CPOs over OCPI and might hand their
-  roots out with the tickets; not decided.
+- **The CPO's root on a phone offline** (§10.5): the EMSP hands out the roots of the CPOs it
+  knows over OCPI, read with the tickets and again with every status list (§10.2); a station
+  the app cannot prove there and then is checked once the app is online again. Decided
+  (Achim, 2026-12-11). How OCPI itself might carry a CPO's roots is open.
 - **A signed answer of the station** (§10.7): the station might sign its answer with its key,
   over the SHA-256 of the start request, as the holder's evidence beside the meter's.
 - **Required conditions told in the ticket.** Today an app learns what is required from the
