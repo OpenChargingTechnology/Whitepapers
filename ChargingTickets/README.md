@@ -706,7 +706,18 @@ afterwards is the meter's signed start value.
 
   The MTU is agreed before the first write. The first piece begins with the length of the map,
   four bytes, big-endian; every piece is a write with response, which is the flow control.
-  With an MTU of 247 it takes under a second, with the 23 of BLE 4.0 a few seconds.
+  The station indicates its challenge and its answer framed the same way - the length first,
+  four bytes, big-endian, then the value, in pieces of the MTU less three bytes, each
+  confirmed before the next -, as a challenge with its certificate chain does not fit one
+  indication. With an MTU of 247 it takes under a second, with the 23 of BLE 4.0 a few
+  seconds.
+
+  A connection holds one challenge: a new nonce takes the place of the one before, a map
+  takes it, and the end of the connection lets go of it. A write the station does not take
+  is answered with an ATT error: `0x0D` (Invalid Attribute Value Length) for a nonce that is
+  not 16 bytes, or a map of no length, of more than 64 KiB or longer than it says; `0x80`
+  where the station gives no challenge now, and `0x81` while it still decides on the map
+  before - both application errors of ATT.
 - **iOS** lets an app emulate a card in a few countries alone: BLE is the way there, not the
   exception. A station offers both.
 - **No QR code**: one holds 2953 bytes at the most.
