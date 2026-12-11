@@ -313,8 +313,11 @@ on its shared SSH listener, and `SubscribeDNS` on its OCPP server. It answers a 
 - Subscriptions are granted with the right to resolve: the login group's channel
   `dns@open.charging.cloud` for SSH, the action `ResolveDNS` (and `SubscribeDNS`) with its names
   and types for OCPP, the server's access rules for TLS.
-- **Limits per identity**: at most `maxSubscriptions` subscriptions (default 32), and a station
-  that asks for more gets `REFUSED` with the extended error `Prohibited`.
+- **Limits per identity**: at most `maxSubscriptions` subscriptions (default 32) over all the
+  sessions of an identity - for SSH the login, over all its channels. A station that asks for more
+  gets `REFUSED`, and the subscriptions it has stay. The refusal carries no extended error: a DSO
+  message has no additional section, and so no OPT record (RFC 8490 section 5.4). Why it was
+  refused is in the node's log (section 5.4).
 - **Type `ANY` is refused** for names outside the node's own zone: it would make the proxy follow
   every type of a name upstream.
 - A server under load answers new `SUBSCRIBE`s with the Retry Delay TLV, and keeps the
@@ -433,7 +436,7 @@ with the list semantics of the other `dns.<n>.*` keys
 ([DNS Client Configuration](DNSClientConfiguration.md#103-the-same-through-ocpp-16), section 10.3). `SubscribeDNS` and
 `PushDNS` travel as `DataTransfer` (section 4.3).
 
-### 7.5 The node's configuration file *(proposed)*
+### 7.5 The node's configuration file
 
 ```json
 "dns": {
@@ -444,8 +447,7 @@ with the list semantics of the other `dns.<n>.*` keys
     "discover":         [ "ssh", "tls" ],
     "zones": {
       "example.org": {
-        "login":       "lc-0815",
-        "key":         "keys/lc-0815",
+        "user":        "lc-0815",
         "hostKeyPins": [ "SHA256:..." ]
       }
     }
@@ -454,18 +456,34 @@ with the list semantics of the other `dns.<n>.*` keys
 ```
 
 - `enabled`: whether the node serves subscriptions on the transports it serves names on: DNS over
-  TLS, `ssh.dns`, and `SubscribeDNS` where its OCPP rights profile grants it. Off where absent.
-- `maxSubscriptions`: per identity (section 5.2).
+  TLS, `ssh.dns`, and `SubscribeDNS` where its OCPP rights profile grants it. Off where absent;
+  a `SUBSCRIBE` is then answered `DSOTYPENI`, as by a name server that does not know DNS Push
+  (T5). As built, `ssh.dns` alone: no node serves DNS over TLS yet, and `SubscribeDNS` is step 5
+  of section 10.3.
+- `maxSubscriptions`: per identity (section 5.2), 1 to 1024.
 - `upstream`: `subscribe` - subscribe upwards where the node's name server accepts it, otherwise
   ask again at TTL end; `poll` - always ask again at TTL end; `none` - push only the node's own
-  zone.
+  zone, and refuse (`REFUSED`) a subscription to any other name. `ssh.dns` passes names on and
+  has no zone of its own: with `none`, it refuses every subscription.
 - `discover`: the SRV services the node looks up for a zone (section 4.4), in the order it
-  prefers them: `tls` for `_dns-push-tls._tcp`, `ssh` for `_dns-push-ssh._tcp`. Empty or absent:
-  no discovery; the node subscribes only at the name servers it is configured with.
-- `zones`: per zone, the login and key for its SSH targets, and the host key pins (`hostKeyPins`)
-  or SSH host certificate authorities (`hostCAs`) they are authenticated by. Where neither is
-  given, only SSHFP records validated with DNSSEC authenticate a target; where no login is given,
-  the zone's SSH targets are not used.
+  prefers them: `tls` for `_dns-push-tls._tcp`, `ssh` for `_dns-push-ssh._tcp`, each at most
+  once. Empty or absent: no discovery; the node subscribes only at the name servers it is
+  configured with.
+- `zones`: per zone, what its SSH targets are held to, in the words of the object `ssh` of a name
+  server ([DNS over SSH](DNS-over-SSH.md), section 7.6): the login `user`, the host key pins
+  `hostKeyPins` or SSH host certificate authorities `hostCAs`, and `sshfp` (`dnssec`, the
+  default, or `off`). The key it signs in with is the node's key for its name servers
+  ([DNS over SSH](DNS-over-SSH.md), section 7.3), not one per zone. Where neither pins nor CAs are
+  given, only SSHFP records validated with DNSSEC authenticate a target. A zone not listed has its
+  SSH targets left unused. Refused in a zone: no `user`, a `port` (the SRV record's is used),
+  `connection` `shared` (an SRV target is no SSH peer of the node), an `onMismatch` other than
+  `refuse`, an `sshfp` other than `dnssec` or `off`, and pins adopted from SSHFP
+  (`sshfpHostKeyPins`).
+
+A change of the section takes effect at once. The server of the channel `dns@open.charging.cloud`
+is made anew. The DSO sessions of the old one are ended with a Retry Delay (RFC 8490 section
+7.2.1), so that their stations subscribe again at the new one and keep nothing that nobody serves
+any more.
 
 
 ## 8. Security considerations
@@ -528,7 +546,7 @@ server. `PushStatus` and `DNSPushRefused` let an operator see it.
 
 ### 10.2 What is built
 
-In Hermod, as of 2026-12-10:
+In Hermod, as of 2026-12-11:
 
 | What | Where |
 |---|---|
@@ -543,11 +561,19 @@ In Hermod, as of 2026-12-10:
 | The push proxy of section 5.3 (`DNSPushProxy`): one watch upstream per name and type for all subscribers, subscribed at the zone's push server or polled by TTL, every change pushed on; TTLs of polled records counted down, of pushed ones kept; nothing pushed when upstream does not answer; type `ANY` and classes other than IN refused outside the node's zone (section 5.2). A `SUBSCRIBE` is answered at once with what the proxy has, the rest follows by `PUSH`. The zone behind a forwarding server's local handler is pushed as well | [Vanaheimr/Hermod#464](https://github.com/Vanaheimr/Hermod/pull/464) |
 | The subscription at the node's own name servers first (decision Q3, section 4.1): at those it asks over TLS or the SSH channel, in their order, on the very connection it asks them on; discovery only where none of them takes it, and none at all for a station (section 3.3). A name server that refuses is left for its Retry Delay, and queries go on as before; when the DNS client lets go of its connection, the subscription moves to the new one. Also: after a lost session that the push client mended, the DNS client is answered from what is pushed again | [Vanaheimr/Hermod#468](https://github.com/Vanaheimr/Hermod/pull/468) |
 | DANE for the TLS push servers found by discovery (section 4.4; RFC 8765 section 7.2, RFC 7673), by option and with a DNS client of its own that asks with the DNSSEC OK bit: SRV records that do not validate leave the service unused; a target that the signed SRV records do not name, or whose address or TLSA records do not validate, is skipped; a certificate is matched against the DANE-EE and DANE-TA records (DANE-TA with the name of the target or the zone) and nothing else is asked. Unsigned zones and targets without usable TLSA records are checked as before | [Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469) |
+| What a node needs to serve it: the limits per identity of section 5.2, counted over all sessions of an identity (for the SSH channel the login); events for every `SUBSCRIBE`, its answer and why it was refused, every end of a subscription and every change the proxy passes on (section 5.4); the SSH login for a push server found by discovery, asked per zone; a server that serves SSH channels alone ends its DSO sessions with a Retry Delay when it is replaced | [Vanaheimr/Hermod#477](https://github.com/Vanaheimr/Hermod/pull/477) |
+
+In WWCP_Node, as of 2026-12-11:
+
+| What | Where |
+|---|---|
+| `dns.push` of section 7.5 on `ssh.dns`: subscriptions in the channel `dns@open.charging.cloud`, at most `maxSubscriptions` per login; one push proxy on the node's DNS client for all logins, subscribed upwards, polled by TTL or none; discovery by `discover`, the SSH targets of a zone held to its pins, SSH CAs or SSHFP records validated with DNSSEC, signed in to with the node's key for name servers; the log of section 5.4; a change of the section in effect at once | [WWCP_Node 79cd43b](https://github.com/OpenChargingCloud/WWCP_Node/commit/79cd43b) |
 
 Not built: a name server's own push port (5352, or `DNSServerController.Push` of section 7.1)
-where its DNS over TLS port refuses DSO (the station's configuration, in WWCP_OCPP), the limits per
-identity of section 5.2 (they belong to the node, which knows the identities), and everything
-outside Hermod.
+where its DNS over TLS port refuses DSO (the station's configuration, in WWCP_OCPP); DNS Push on
+DNS over TLS at a node, as no node serves DNS over TLS yet; DANE for the TLS push servers a node
+finds by discovery, which Hermod offers ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not switch on yet; and steps 5
+and 6 of section 10.3.
 
 ### 10.3 Work plan
 
@@ -558,7 +584,8 @@ outside Hermod.
    the subscription at the configured name servers first (decision Q3); the discovery of section
    4.4 by both SRV services, with DANE for its TLS targets. *Built.*
 3. Hermod: the push proxy (section 5.3) beside `ForwardingDNSRequestHandler`. *Built.*
-4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`.
+4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`. *Built on `ssh.dns`; DNS
+   over TLS waits for a node that serves it.*
 5. WWCP_OCPP: the variables of chapter 7, the station's reactions of section 6.2, and
    `SubscribeDNS` / `PushDNS` together with `ResolveDNS`.
 6. [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests): the criteria of chapter
@@ -580,7 +607,7 @@ outside Hermod.
 | T8 | The session ends and does not come back. | The records live for their TTL from the end of the session, then `ServeStale`. |
 | T9 | A station validates DNSSEC for the zone; a `PUSH` with a record without a valid signature. | The record is not used; the station queries and validates. |
 | T10 | 100 stations subscribe to the same name at a Local Controller whose upstream does not push. | One upstream query per TTL; a change upstream reaches all 100 by `PUSH`. |
-| T11 | A station subscribes to a name its login may not resolve. | `REFUSED`, extended error `Prohibited`; `DNSPushRefused` once. |
+| T11 | A station subscribes to a name its login may not resolve. | `REFUSED` (without an extended error: section 5.2); `DNSPushRefused` once. |
 | T12 | A station asks for more than `maxSubscriptions`. | `REFUSED` for the rest; the ones it has stay. |
 | T13 | `SubscribeDNS` over OCPP 2.1, a change, `PushDNS`. | As T1 and T2, with the DSO messages in the OCPP messages. |
 | T14 | `SubscribeDNS` over OCPP 1.6 as `DataTransfer`. | As T13. |
