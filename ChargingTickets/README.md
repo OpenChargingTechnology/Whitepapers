@@ -17,7 +17,7 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP 593abed and WWCP_Core 5b36bea6 (pinned in EMSPCLI d6fdee6),
+State of the code described: EMSP 5536003 and WWCP_Core 8671a767 (pinned in EMSPCLI ff34eea),
 CSMS f128056 (pinned in CSMSCLI 7b183aa).
 
 ---
@@ -613,6 +613,16 @@ A challenge is good **once**, for the one NFC field or BLE connection it was giv
 minute at the most; a connection holds one challenge at a time, and the station drops it
 after a start or an error. A phone that is offline checks the signature afterwards - where it
 knows the CPO's root (§13).
+
+A station whose key has **no certificate** yet signs all the same, without `x5chain`, and names
+its key in the unprotected header instead: `{4: kid}`, the SHA-256 of the key's
+SubjectPublicKeyInfo. The app cannot follow such a challenge to a root; it holds the key
+against the one the station's page shows, or decides that it does not trust it.
+
+The reference implementation is `StationChallenge` in WWCP_CoreData, beside
+`OfflineTicketCheck` (§10.8): `Sign` for the station, `IsSignedFor` the CPO's roots and
+`IsSignedBy` a key the app knows for the app, and `Answers` for whether it answers the app's
+nonce.
 
 ### 10.6 The start request, offline
 
