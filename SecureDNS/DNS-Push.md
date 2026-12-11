@@ -262,6 +262,18 @@ the message arrived.
 - **One outstanding CALL.** `PushDNS` is a CALL from the server, and waits like any other for the
   station's outstanding CALL to end (DNS over OCPP, section 6.1). A server collects the changes
   that arrive meanwhile and sends them together.
+- **As built** (step 5b): `PushDNS` carries, besides `PUSH`, the Retry Delay TLV with which a
+  server ends the session (RFC 8490 section 7.2.1) - the one message from the server that is no
+  `PUSH`. A `PushDNS` that is not answered, or answered with an error, ends the session at the
+  server: the station holds records the server no longer knows it holds, and is better off
+  subscribing again. A session the server ends because of an error of its own is told with a
+  Retry Delay of one minute. Over OCPP 2.1 a far end that answers `SubscribeDNS` or `PushDNS`
+  with `NotImplemented` or `NotSupported` is asked by `DataTransfer` from then on, for as long
+  as the connection lasts; over OCPP 2.0.1 `PushDNS` goes as `DataTransfer` at once. A
+  `DataTransfer` answered `UnknownVendorId` or `UnknownMessageId` is a name server that knows no
+  DNS Push (T5); one answered `Rejected` is a refusal, as for `ResolveDNS` (Achim Friedland,
+  2026-12-11). `SubscribeDNS` and `PushDNS` need the right `dns:run` of the OCPP rights profile
+  of the login, as `ResolveDNS` does.
 
 ### 4.4 Discovery of a push server
 
@@ -471,8 +483,11 @@ dns.pushNames  = "_ntske._tcp.time.example.org/SRV"
 - `enabled`: whether the node serves subscriptions on the transports it serves names on: DNS over
   TLS, `ssh.dns`, and `SubscribeDNS` where its OCPP rights profile grants it. Off where absent;
   a `SUBSCRIBE` is then answered `DSOTYPENI`, as by a name server that does not know DNS Push
-  (T5). As built, `ssh.dns` alone: no node serves DNS over TLS yet, and `SubscribeDNS` is step 5
-  of section 10.3.
+  (T5). As built, `ssh.dns` and `SubscribeDNS`: no node serves DNS over TLS yet. Over OCPP the
+  node serves only where it serves `ResolveDNS` (`ocppResolver` of
+  [DNS over OCPP](DNS-over-OCPP.md)); a subscription is granted as a query of the same name and
+  type would be, by the login's names and types, and its own zone is pushed at once when it
+  changes.
 - `maxSubscriptions`: per identity (section 5.2), 1 to 1024.
 - `upstream`: `subscribe` - subscribe upwards where the node's name server accepts it, otherwise
   ask again at TTL end; `poll` - always ask again at TTL end; `none` - push only the node's own
@@ -575,6 +590,7 @@ In Hermod, as of 2026-12-11:
 | The subscription at the node's own name servers first (decision Q3, section 4.1): at those it asks over TLS or the SSH channel, in their order, on the very connection it asks them on; discovery only where none of them takes it, and none at all for a station (section 3.3). A name server that refuses is left for its Retry Delay, and queries go on as before; when the DNS client lets go of its connection, the subscription moves to the new one. Also: after a lost session that the push client mended, the DNS client is answered from what is pushed again | [Vanaheimr/Hermod#468](https://github.com/Vanaheimr/Hermod/pull/468) |
 | DANE for the TLS push servers found by discovery (section 4.4; RFC 8765 section 7.2, RFC 7673), by option and with a DNS client of its own that asks with the DNSSEC OK bit: SRV records that do not validate leave the service unused; a target that the signed SRV records do not name, or whose address or TLSA records do not validate, is skipped; a certificate is matched against the DANE-EE and DANE-TA records (DANE-TA with the name of the target or the zone) and nothing else is asked. Unsigned zones and targets without usable TLSA records are checked as before | [Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469) |
 | What a node needs to serve it: the limits per identity of section 5.2, counted over all sessions of an identity (for the SSH channel the login); events for every `SUBSCRIBE`, its answer and why it was refused, every end of a subscription and every change the proxy passes on (section 5.4); the SSH login for a push server found by discovery, asked per zone; a server that serves SSH channels alone ends its DSO sessions with a Retry Delay when it is replaced | [Vanaheimr/Hermod#477](https://github.com/Vanaheimr/Hermod/pull/477) |
+| The DSO session carried by another protocol (section 4.3): on the client a delegate that sends DSO messages in batches and takes what is pushed, on the server a session per connection that answers `SUBSCRIBE`, `UNSUBSCRIBE` and `RECONFIRM` in batches and pushes `PUSH` and the Retry Delay; a subscription admitted per name and type, as a query would be; no Keepalive, as the connection keeps itself; a session whose push does not arrive is ended. A watch subscribes at once when the connection that carries its session is ready again | [Vanaheimr/Hermod#482](https://github.com/Vanaheimr/Hermod/pull/482) |
 | What a station needs for the names it dials (section 6.1): the name servers subscribed at chosen one by one (`SubscribeAt`), and asked again after a change; over TLS the port of DNS Push, dialled in a DSO session of its own where the connection for queries answers `NOTIMP` or `DSOTYPENI` (decision Q3); what each attempt at a name server came to - `Subscribed`, `NotSupported`, `Refused`, `RetryLater`, `NotConnected` - and how many subscriptions are held there; a push proxy that whoever runs it watches names of its own through | [Vanaheimr/Hermod#479](https://github.com/Vanaheimr/Hermod/pull/479) |
 
 In WWCP_Node, as of 2026-12-11:
@@ -583,19 +599,23 @@ In WWCP_Node, as of 2026-12-11:
 |---|---|
 | `dns.push` of section 7.5 on `ssh.dns`: subscriptions in the channel `dns@open.charging.cloud`, at most `maxSubscriptions` per login; one push proxy on the node's DNS client for all logins, subscribed upwards, polled by TTL or none; discovery by `discover`, the SSH targets of a zone held to its pins, SSH CAs or SSHFP records validated with DNSSEC, signed in to with the node's key for name servers; the log of section 5.4; a change of the section in effect at once | [WWCP_Node 79cd43b](https://github.com/OpenChargingCloud/WWCP_Node/commit/79cd43b) |
 | Step 5a for the names a node dials: `push` and `pushPort` per name server, `pushNames` and `pushMoveSpread`; subscribed at the name servers over TLS and SSH whose `push` is true to the hosts of the OCPP connections it makes by itself (HTTPS over `wss://`, A, AAAA), its NTS-KE servers (A, AAAA) and `pushNames`, at most 16; through the push proxy where it serves DNS Push to its logins; the status per name server, and a refusal told once per name server and name | [WWCP_Node 8b336fd](https://github.com/OpenChargingCloud/WWCP_Node/commit/8b336fd) |
+| Step 5b: a name server over an OCPP connection (`transport` `OCPP`) takes subscriptions in the DSO session of that connection, which is ready once its back end accepted the node and ends with it; `SubscribeDNS` served to the connections a node is dialled over where it serves `ResolveDNS`, one session per connection, with the push proxy of the node for names outside its zone; its own zone pushed at once when it changes | [WWCP_Node bbc9c57](https://github.com/OpenChargingCloud/WWCP_Node/commit/bbc9c57) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
 | What | Where |
 |---|---|
 | Step 5a: the variables of sections 7.1 and 7.2, the OCPP 1.6 keys of section 7.4 and the security event `DNSPushRefused` of section 7.3 (OCPP 2.1 and 1.6); a `Transport` away from TLS and SSH refused while `Push` is true, unless the same request sets it false | [WWCP_OCPP d402b6e0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d402b6e0) |
+| Step 5b: `SubscribeDNS` and `PushDNS` of section 4.3 as OCPP 2.1 messages and as `DataTransfer` over 2.0.1 and 1.6, sent and served by the station, a Local Controller and a CSMS beside `ResolveDNS`; the right `dns:run`; both in the OCPP log as DNS | [WWCP_OCPP d3ad14d3](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d3ad14d3) |
 
 Not built: DNS Push on DNS over TLS at a node, as no node serves DNS over TLS yet; DANE for the TLS
 push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
 of Critical Legal Time Services; `PushMoveSpread` is kept and shown, and in effect only with step
-5c; and steps 5b, 5c and 6 of section 10.3.
+5c; and steps 5c and 6 of section 10.3. T13 and T14 are tested end to end in
+[ChargingStation 92f54ef](https://github.com/OpenChargingCloud/ChargingStation/commit/92f54ef) (`DNSPushOverOCPPEndToEndTests`), and T5 over OCPP 1.6 against a central system that
+answers `UnknownVendorId`.
 
 ### 10.3 Work plan
 
@@ -615,7 +635,8 @@ of Critical Legal Time Services; `PushMoveSpread` is kept and shown, and in effe
      AAAA), its NTS-KE servers (A, AAAA) and `PushNames`, at most 16. A pushed record answers the
      station's DNS client at once and is used at the next dial. *Built.*
    - 5b. The transport OCPP: `SubscribeDNS` / `PushDNS` over OCPP 2.1 and as `DataTransfer`
-     over 1.6, served by a Local Controller and a CSMS, together with `ResolveDNS`.
+     over 2.0.1 and 1.6, served by a Local Controller and a CSMS, together with `ResolveDNS`.
+     *Built.*
    - 5c. The station's reactions of section 6.2 and [DNS Push in Operation](DNS-Push-Operations.md),
      section 3: the move within `PushMoveSpread`, all four modes of `onDNSChange`, and
      `DNSPushMovedTarget`.
