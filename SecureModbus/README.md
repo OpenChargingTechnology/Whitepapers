@@ -591,15 +591,20 @@ ChargingStation [2d9f5df0](https://github.com/OpenChargingCloud/ChargingStation/
   `meters.<n>.readingTimeout`, `meters.<n>.powerImported` and so on (G6); the readings are
   read-only keys there as well.
 - **At a station.** A purpose or a timeout set over OCPP goes into the meter's entry of the file,
-  and stays when the *Meters* page saves the entry, whose form has neither. A station's meter ids
-  are the numbers of its EVSEs.
+  and stays where an entry is saved without them. The *Meters* page has both - "Read for" and
+  "A reading counts for", empty for the station's own time, which the page is given - and shows
+  under "How it goes" when the meter was read and its power and energy, imported and exported, as
+  long as that reading counts; one that no longer counts says only when it was read
+  (ChargingStation [766bd302](https://github.com/OpenChargingCloud/ChargingStation/commit/766bd302174c60b76b781d8ad40614dd953233a3)).
+  A station's meter ids are the numbers of its EVSEs.
 - **QueryModbus** takes `meter` beside `evse` (`evseId`), one of the two
   ([QueryModbus](QueryModbus.md), sections 1, 4 and 5); the command lines of the CSMS and the central
   system take `meter:<id>` in place of the EVSE.
 - **Tests.** WWCP_Node `MeterReaderTests` (the settings read and written, a reading that no longer
   counts), WWCP_OCPP `QueryModbusTests` of the TestKit and the requests of 1.6 with `meter`,
-  ChargingStation `MeterTests.Readings` (the readings as variables, read only; a purpose kept when
-  the page saves; `unreachable` between two readings; a meter named by its id).
+  ChargingStation `MeterTests.Readings` (the readings as variables, read only; a purpose kept where
+  an entry is saved without it; the page's purpose and timeout; `unreachable` between two
+  readings; a meter named by its id), and the *Meters* page's own tests in its frontend.
 
 ### 9.8 G8 - Meter connections over OCPP
 
