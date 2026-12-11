@@ -779,8 +779,8 @@ offline since before.
 
 ### 10.11 OCPP
 
-OCPP has none of this. The reference implementation's OCPP 2.1 carries it in messages of its
-own, each with a right of its own:
+OCPP has none of this. The reference implementation's OCPP 2.1 and 1.6 carry it in messages of
+their own, the same in both, each with a right of its own:
 
 | Message | From, to | What it carries |
 |---|---|---|
@@ -795,13 +795,14 @@ The station reports a transaction started offline in **OCPP 2.1** as a `Transact
 with the EMSP in its `additionalInfo` (`{"additionalIdToken": "DE*GDF", "type": "EMSP"}`), the
 limits in `transactionInfo.transactionLimit`, and the ticket and the start request in its
 `customData` - in this event alone, not in every update. Under **OCPP 1.6** the station
-names the idTag `<emsp>*<id>` (§10.8). The CSMS answers its `StartTransaction` with
+names the idTag `<emsp>*<id>` (§10.8), and carries the same evidence, the limits among it, in
+the `customData` of its `StartTransaction`, which OCPP 1.6 does not know: the reference
+implementation departs from it here as with the idTag. The CSMS answers its `StartTransaction` with
 `Accepted` - a second start is a double use (§10.9) -, and its `Authorize` with `Accepted`, or
 `Blocked` for a ticket already started on, elsewhere or here and ended; a transaction of the
 same station that still runs on it does not count, for the ticket is shown again to stop it.
 Both answers carry an `expiryDate` of now, so that the station does not keep the ticket in its
-cache like a card; a card of a roaming partner stays a card. How a 1.6 station gets the
-issuers and the list, and how its evidence follows, is open (§13).
+cache like a card; a card of a roaming partner stays a card.
 
 ---
 
@@ -948,10 +949,11 @@ M', both halves, the key files and certificate requests - it checks against the 
 - **OCPP for a station offline.** The messages of §10.11, the idToken type `ChargingTicket`
   and the evidence in `customData` are the reference implementation's; they belong in OCPP
   itself. OCPP 1.6 has no `customData`, and its idTag of 20 characters no room for the id:
-  the idTag `<emsp>*<id>` of 39 characters (§10.8) departs from CiString20 on purpose, and is
-  decided. A station of 1.6 might get the issuers and the list as the same messages in an
-  extension of 1.6, or by DataTransfer, and send its evidence by a DataTransfer right after
-  `StartTransaction`, with its transactionId. Not decided.
+  the reference implementation departs from 1.6 on purpose in both - the idTag `<emsp>*<id>`
+  of 39 characters (§10.8), and the evidence in the `customData` of `StartTransaction`
+  (§10.11) - and gives a station of 1.6 the issuers and the list with the same two messages as
+  2.1. Decided (Achim, 2026-12-07 and 2026-12-11); a CSMS that validates 1.6 strictly refuses
+  both.
 - **The phone offline, the station online** (§10.1, case 1): the CSMS might ask the EMSP over
   OCPI `POST tokens/{uid}/authorize`, the uid the ticket's id, and the EMSP check the ticket
   and a start request of version 2. Not decided.
