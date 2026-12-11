@@ -49,6 +49,8 @@ and firmware servers (section 6.3) at the station in WWCP_Node 7fa0f2efbdb617877
 certificates over `https://` only. `ServerCertificate` at the Local Controller, for the WebSocket
 server its stations connect to (sections 6.2 and 7.2), in WWCP_OCPP
 86b865d06d529a672f9be4f7a35d2d521df90c98 and LocalController 7182c0cba9356fdc5aa9c31f42565c27c242f8cd.
+`ModbusTLSClientCertificate` at the Local Controller, for the meters it reads, named by their ids in
+`meters` (sections 4.2 and 7.2), in LocalController f030bcbc36aea78f3159b2a1931d49a5bd88e135.
 *Not built yet*: the client certificates over `ftps://` (Hermod has no FTP client),
 `ClientCertificate`, `KeyAgreementCertificate`, the other certificate types at the Local Controller
 (section 7.2) and the mapping of the old trigger (section 7.3).
@@ -233,7 +235,7 @@ never fetches it.
 
 | `@context` (below `https://open.charging.cloud/context/pki/`) | For | Properties |
 |---|---|---|
-| `modbus-tls` | `ModbusTLSClientCertificate` | `role`: one of the four mandatory SunSpec roles (the role extension `1.3.6.1.4.1.50316.802.1` asked for in the CSR); `evses`: the EVSEs whose meters will use it, 0..*; `use`: `read`, `write` or `both` - which of `ReadIdentity` and `WriteIdentity` it becomes once it is valid. |
+| `modbus-tls` | `ModbusTLSClientCertificate` | `role`: one of the four mandatory SunSpec roles (the role extension `1.3.6.1.4.1.50316.802.1` asked for in the CSR); `evses`: the EVSEs whose meters will use it, 0..*; `meters`: at a node that names its meters by id and has no EVSEs - a Local Controller -, the ids of the meters that will use it, 0..*, where a non-empty `evses` is refused with `InvalidExtension`; `use`: `read`, `write` or `both` - which of `ReadIdentity` and `WriteIdentity` it becomes once it is valid. |
 | `server` | `ServerCertificate` | `listeners`: which of the node's servers show it - `ocpp` (the WebSocket server of a Local Controller, a station's OCPP server door), `https` (its pages), `ntske`, `dns`; `ports`, 0..*; `validFrom`, `validUntil`: the start and the end of the new key (section 6.2), each 0..1. |
 | `client` | `ClientCertificate` | `service`: the service the certificate is shown to, by the names of the node's certificate usages - `mqtt`, `openadr`, …; `connections`: the ids of the node's connections that show it, 0..*. |
 | `key-storage` | every type | `secureElement`: `required`, `preferred` (the default) or `none`. With `required` and no secure element: `Rejected`, `NoSecureKeyStorage`. |
@@ -375,7 +377,9 @@ connection: the handshake fails, the connection ends right after it, or the serv
 ### 7.2 Local Controllers
 
 A Local Controller is a node of its own: `EnrollCertificate` addressed to it - not to a station
-behind it - is for its own certificates, such as the server certificate its stations see. One
+behind it - is for its own certificates, such as the server certificate its stations see, and the
+client certificates of the meters it reads (`ModbusTLSClientCertificate`, the meters named by
+their ids in `meters` of `modbus-tls`; Secure Modbus, section 9.7). One
 addressed to a station behind it is forwarded like every other message, and so are the station's
 `SignCertificate` and the CSMS's `CertificateSigned`.
 

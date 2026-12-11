@@ -639,6 +639,12 @@ ChargingStation [06e2a1a7](https://github.com/OpenChargingCloud/ChargingStation/
   reading counts, its pins), how it goes, and a Modbus client; "Stop reading it" takes the meter
   out. What the station's page and the Local Controller's show alike - the readings, the state, what
   a Modbus request or a QueryModbus came to - is WWCP_Node's frontend, `src/meters.ts`.
+- **The meters' identities by `EnrollCertificate`** (LocalController [f030bcbc](https://github.com/OpenChargingCloud/LocalController/commit/f030bcbc36aea78f3159b2a1931d49a5bd88e135)). A CSMS
+  has the Local Controller make the key of a `ModbusTLSClientCertificate` (section 9.4, G4) and names
+  the meters that take it by their ids, in `meters` of the extension `modbus-tls`; `evses` is
+  refused, a meter it does not read too. Once `CertificateSigned` has brought the certificate, with
+  the role asked for, the meters named read, write or do both with it from its start on, and their
+  entries keep it. The Local Controller asks for the certificate over OCPP 2.1, its only uplink.
 - **The reports to the grid operator** (decision 5). Where a report descriptor of an event asks for
   `USAGE` or `DEMAND` of past intervals (`Historical`, `ReportIntervals` `INTERVALS`), the
   report on the event says, per interval, what the `gridConnection` meters drew together:
@@ -659,7 +665,9 @@ ChargingStation [06e2a1a7](https://github.com/OpenChargingCloud/ChargingStation/
   `GridConnectionReportsTests` against a stand-in VTN and a meter on the bench (what was drawn,
   reported per interval where asked; nothing unasked or without a `gridConnection` meter), the
   access tests of the resource `meters`, the Local Controller's page tests, and WWCP_Node's of
-  `src/meters.ts`.
+  `src/meters.ts`; `MeterEnrollmentTests` (a meter's certificate enrolled and the meter read with
+  it; a certificate without the role refused and the key kept waiting; what its meters cannot take
+  refused; a refused signing request takes the key away; `SecurityCtrlr` says what it enrolls).
 
 ### 9.8 G8 - Meter connections over OCPP
 
