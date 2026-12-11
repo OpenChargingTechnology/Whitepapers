@@ -511,7 +511,8 @@ station, and reads them **only to count**.
 
 #### 9.7.2 What a Local Controller reads its meters for
 
-Achim named four uses on 2026-12-06. None of them is built; the Local Controller reads no meter yet.
+Achim named four uses on 2026-12-06. The second, the third and the fourth are built (section 9.7.4);
+the first is a concept of its own (decision 2).
 
 1. **Local load management, where it is switched on.** The Local Controller holds the charging
    pool to what its grid connection allows: the grid connection's own limit, and the lowest
@@ -533,9 +534,9 @@ Achim named four uses on 2026-12-06. None of them is built; the Local Controller
 #### 9.7.3 Decisions (G7b)
 
 Achim decided all eight on 2026-12-11, as recommended except the sixth: the Local Controller gets a
-*Meters* page of its own. What every kind of node shares of them - the first, the third, the fourth
-and the seventh - is built for a station (section 9.7.4); the Local Controller's own part - its
-meters, its page, the reports of the fifth - is not.
+*Meters* page of its own. All are built (section 9.7.4): what every kind of node shares of them - the
+first, the third, the fourth and the seventh - first for a station, then the Local Controller's own
+part - its meters, its page, the reports of the fifth.
 
 1. **Which meter counts for what.** *Decided:* a `purpose` per entry of `meters`:
    `gridConnection` (the meter at the grid connection point: load management and OpenADR use it),
@@ -575,7 +576,7 @@ meters, its page, the reports of the fifth - is not.
 
 #### 9.7.4 What is built of G7b
 
-*Built* (2026-12-11): WWCP_Node [0513fbad](https://github.com/OpenChargingCloud/WWCP_Node/commit/0513fbad279f77498f88f421e437db305dce14a4), WWCP_OCPP [b863661a](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/b863661a27ad1dfa3b3732e121a97ce70e787d1b),
+*Built for every kind of node, and at a station* (2026-12-11): WWCP_Node [0513fbad](https://github.com/OpenChargingCloud/WWCP_Node/commit/0513fbad279f77498f88f421e437db305dce14a4), WWCP_OCPP [b863661a](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/b863661a27ad1dfa3b3732e121a97ce70e787d1b),
 ChargingStation [2d9f5df0](https://github.com/OpenChargingCloud/ChargingStation/commit/2d9f5df065f5583288c981b48cbb201e5162ea09).
 
 - **The settings.** `MeterSettings` has a `Purpose` - `"purpose"` in an entry of `meters`:
@@ -605,6 +606,60 @@ ChargingStation [2d9f5df0](https://github.com/OpenChargingCloud/ChargingStation/
   ChargingStation `MeterTests.Readings` (the readings as variables, read only; a purpose kept where
   an entry is saved without it; the page's purpose and timeout; `unreachable` between two
   readings; a meter named by its id), and the *Meters* page's own tests in its frontend.
+
+*Built at a Local Controller* (2026-12-11): WWCP_Node [9086f3ce](https://github.com/OpenChargingCloud/WWCP_Node/commit/9086f3ce42ed22e7e558a36fb256dbc65d8389b6), WWCP_OCPP [a4416c09](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/a4416c0917866f2663d67188c5aa60d48f6b8560),
+ChargingStation [06e2a1a7](https://github.com/OpenChargingCloud/ChargingStation/commit/06e2a1a726ed2887d648892c11a59c0cf3e73b78), LocalController [f9075aa2](https://github.com/OpenChargingCloud/LocalController/commit/f9075aa27ca2cc1e5a171ad1c9b385fa87710182).
+
+- **A node's meters by id.** What a station did with the meter of an EVSE - reading it, the identity
+  it is shown, the judgement of its certificate, trust on first use, the changes of its pins told
+  to the CSMS, its entry as a page shows and saves it - is WWCP_Node's, and its Device Model, its
+  connections of G8 and QueryModbus are WWCP_OCPP_Node's, for any node that reads meters. A node
+  says which meters it reads, by id, and how an entry of its is saved; ids are compared without
+  regard to case. A station's ids are the numbers of its EVSEs, and it keeps its sessions, its
+  signing, its tariff and its EVSE ids; a Local Controller's are the ids of its section `meters`.
+  There is no copy of the meter code in the Local Controller.
+- **The section `meters`.** An entry per meter, named by `"id"`: a letter or a digit, then
+  letters, digits, `-` and `_`, at most 36 characters; at most 32 meters. Every other member is a
+  station's, under the same names; `evse`, `tariffText` and `evseId` are refused, as is an entry
+  without a host and a second entry of an id in any case. A meter has no write identity unless one
+  is configured (decision 8).
+- **The Device Model** of the Local Controller's own node has `ModbusTLSClientController` per meter
+  id, with the variables of G1, G4, G8 and section 5.2; a meter added or taken out adds or takes out
+  its instance.
+- **QueryModbus** names a meter of a Local Controller by `meter` only: `evse` is answered
+  `UnknownEVSE` ("its meters are named by their ids"), an id it does not read `NoMeter`; a Local
+  Controller that reads no meter says so. The TestKit's `ANodeThatReadsNoMeterSaysSo` holds for
+  every node that has no place for a meter.
+- **The HTTP API**: `GET`/`PUT /configuration/meters` (an entry without a host takes the meter out),
+  `GET /status/meters`, `POST /meters/modbus` (a Modbus request or a QueryModbus by `meter`),
+  under an access resource `meters` of its own: `read`, `edit`, and `run` for a write by hand;
+  administrators' unless the file gives it to others; the CPO's role reads it.
+- **The page.** *Meters* has a tab per meter id and one to add a meter; per meter how it is read
+  (host, port, unit, the identities shown to read and to write, what it is read for, how long a
+  reading counts, its pins), how it goes, and a Modbus client; "Stop reading it" takes the meter
+  out. What the station's page and the Local Controller's show alike - the readings, the state, what
+  a Modbus request or a QueryModbus came to - is WWCP_Node's frontend, `src/meters.ts`.
+- **The reports to the grid operator** (decision 5). Where a report descriptor of an event asks for
+  `USAGE` or `DEMAND` of past intervals (`Historical`, `ReportIntervals` `INTERVALS`), the
+  report on the event says, per interval, what the `gridConnection` meters drew together:
+  `USAGE` the energy - imported less exported, so that an interval the site fed in is negative -
+  in kWh unless the descriptor asks for Wh or MWh, `DEMAND` the mean power over the interval in kW
+  unless it asks for W or MW; reading type `DIRECT_READ`. Both come from the meters' energy
+  registers, the first and the last reading in the interval. `StartInterval`, `NumIntervals`,
+  `Frequency` and `Repeat` decide when a report is due and which intervals it covers; it is sent at
+  the next poll after its last interval, asked for then. An interval is reported only where every
+  `gridConnection` meter was read in it at least twice; one that was not is left out, not guessed.
+  What is measured is kept in memory: after a restart the intervals after it are measured, and
+  nothing is sent twice. A report the VTN refuses (4xx, other than 401, 408 and 429) is logged and
+  not sent again; a descriptor that asks for what is to come, for sub-intervals, or in another unit
+  is not answered, and the log says so once.
+- **Tests.** LocalController `MeterTests` (a meter added by its id, read and kept under it; one
+  without a host taken out; what is no meter of a Local Controller refused; the Device Model's
+  instances; QueryModbus by `meter` only; the page's routes) and `MetersFromTheFileTests`,
+  `GridConnectionReportsTests` against a stand-in VTN and a meter on the bench (what was drawn,
+  reported per interval where asked; nothing unasked or without a `gridConnection` meter), the
+  access tests of the resource `meters`, the Local Controller's page tests, and WWCP_Node's of
+  `src/meters.ts`.
 
 ### 9.8 G8 - Meter connections over OCPP
 
@@ -658,23 +713,33 @@ through `ModbusTLSClientController[evse]` as well:
 ### 9.9 Where the code is
 
 - Station: [`ChargingStation.Meters.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.Meters.cs)
-  (identities, judgement, trust on first use),
+  (the meter of each EVSE),
   [`ChargingStation.MeterComponents.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterComponents.cs)
-  (the Device Model, G1), [`ChargingStation.MeterConnections.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterConnections.cs)
-  (the meter connections, G8), [`ChargingStation.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterPinChanges.cs)
-  (changes told to the CSMS, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
+  (an EVSE's meter as a CSMS sets it, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
   [`Meters/`](https://github.com/OpenChargingCloud/ChargingStation/tree/master/ChargingStation/Meters)
   (`EVSEMeter`, the signed sessions on top of the shared reader),
   [`ChargingStation.MeterQueries.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterQueries.cs)
-  (QueryModbus, a meter by its id).
-- OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
+  (QueryModbus, a meter by its EVSE or its id).
+- Local Controller: [`LocalController.Meters.cs`](https://github.com/OpenChargingCloud/LocalController/blob/master/LocalController/LocalController.Meters.cs) (its meters by id),
+  [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/LocalController/blob/master/LocalController/Configuration/MetersConfiguration.cs),
+  [`LCHTTPAPI.Meters.cs`](https://github.com/OpenChargingCloud/LocalController/blob/master/LocalController/HTTPAPI/LCHTTPAPI.Meters.cs),
+  [`LocalController.OpenADRMeasured.cs`](https://github.com/OpenChargingCloud/LocalController/blob/master/LocalController/LocalController.OpenADRMeasured.cs) (the reports of decision 5),
+  [`pages/meters.ts`](https://github.com/OpenChargingCloud/LocalController/blob/master/LocalController/Frontend/src/pages/meters.ts).
+- OCPP: [`OCPPServingNode.MeterComponents.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/Serving/OCPPServingNode.MeterComponents.cs) (the Device Model of a node's meters, G1),
+  [`OCPPServingNode.MeterConnections.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/Serving/OCPPServingNode.MeterConnections.cs) (the meter connections, G8),
+  [`OCPPServingNode.MeterQueries.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/Serving/OCPPServingNode.MeterQueries.cs) (QueryModbus),
+  [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
   [`DeviceModelBridge.Events.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/DeviceModelBridge.Events.cs)
   (the security events of G3),
   [`MeterRootCertificates.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/MeterRootCertificates.cs)
   (`EnergyMeterRootCertificate`, G2),
   [`ModbusTLSClientKeys16.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/ModbusTLSClientKeys16.cs)
   (the keys of OCPP 1.6, G6) in WWCP_OCPP.
-- Node: [`ServerPins.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/ServerPins.cs),
+- Node: [`WWCPNode.NodeMeters.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/WWCPNode.NodeMeters.cs) (a node's meters by id: identities, judgement, trust on first use),
+  [`WWCPNode.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/WWCPNode.MeterPinChanges.cs) (changes told to the CSMS, G1),
+  [`WWCPNode.MeterEntries.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Modbus/WWCPNode.MeterEntries.cs) (an entry as a page shows and saves it),
+  [`meters.ts`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/Frontend/src/meters.ts) (what every node's *Meters* page shows alike),
+  [`ServerPins.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/ServerPins.cs),
   [`TrustOnFirstUse.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Configuration/TrustOnFirstUse.cs),
   [`CertificateRequestProfile.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Certificates/CertificateRequestProfile.cs) (template `modbus-tls`),
   [`WWCPNode.Meters.cs`](https://github.com/OpenChargingCloud/WWCP_Node/blob/master/WWCP_Node/Connecting/WWCPNode.Meters.cs) (meters over WebSocket and SSH, their host key events, G8),
