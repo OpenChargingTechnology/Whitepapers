@@ -601,6 +601,7 @@ In WWCP_Node, as of 2026-12-11:
 | Step 5a for the names a node dials: `push` and `pushPort` per name server, `pushNames` and `pushMoveSpread`; subscribed at the name servers over TLS and SSH whose `push` is true to the hosts of the OCPP connections it makes by itself (HTTPS over `wss://`, A, AAAA), its NTS-KE servers (A, AAAA) and `pushNames`, at most 16; through the push proxy where it serves DNS Push to its logins; the status per name server, and a refusal told once per name server and name | [WWCP_Node 8b336fd](https://github.com/OpenChargingCloud/WWCP_Node/commit/8b336fd) |
 | Step 5b: a name server over an OCPP connection (`transport` `OCPP`) takes subscriptions in the DSO session of that connection, which is ready once its back end accepted the node and ends with it; `SubscribeDNS` served to the connections a node is dialled over where it serves `ResolveDNS`, one session per connection, with the push proxy of the node for names outside its zone; its own zone pushed at once when it changes | [WWCP_Node bbc9c57](https://github.com/OpenChargingCloud/WWCP_Node/commit/bbc9c57) |
 | Step 5c: `dnsChanges` per peer ([DNS Push in Operation](DNS-Push-Operations.md), section 6.1); a WebSocket connection dialled by a name follows a pushed change of its addresses as its peer says - moved make-before-break within the spread, or hung up and dialled under `Reconnect`, staying where nothing is left or the new node refuses -, within its budget of moves; the Connections page shows and writes it. The hosts of the OCPP connections are subscribed to by a node that makes its connection store itself as well | [WWCP_Node 37f7169](https://github.com/OpenChargingCloud/WWCP_Node/commit/37f7169) |
+| Step 5c over SSH: an `ssh://` connection dialled by a name follows a pushed change as a WebSocket connection does, and its whole SSH connection moves ([DNS Push in Operation](DNS-Push-Operations.md), section 3.7) - make-before-break, held to the pins of the connection, the new SSH connection the peer's once OCPP is accepted on it | [WWCP_Node 335eb9f](https://github.com/OpenChargingCloud/WWCP_Node/commit/335eb9f) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
@@ -614,10 +615,10 @@ Not built: DNS Push on DNS over TLS at a node, as no node serves DNS over TLS ye
 push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
-of Critical Legal Time Services; of step 5c the continuity token, moves over SSH, moves to SRV and
+of Critical Legal Time Services; of step 5c the continuity token, moves to SRV and
 HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then) and the DNSSEC of
 [DNS Push in Operation](DNS-Push-Operations.md), chapter 4 (see its chapter 8); and step 6 of
-section 10.3. T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`). T13 and T14 are tested end to end in
+section 10.3. T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`), and over SSH in [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`). T13 and T14 are tested end to end in
 [ChargingStation 92f54ef](https://github.com/OpenChargingCloud/ChargingStation/commit/92f54ef) (`DNSPushOverOCPPEndToEndTests`), and T5 over OCPP 1.6 against a central system that
 answers `UnknownVendorId`.
 
@@ -643,8 +644,9 @@ answers `UnknownVendorId`.
      *Built.*
    - 5c. The station's reactions of section 6.2 and [DNS Push in Operation](DNS-Push-Operations.md),
      section 3: the move within `PushMoveSpread`, all four modes of `onDNSChange`, and
-     `DNSPushMovedTarget`. *Built, without the continuity token, for WebSocket connections and
-     following addresses (decided by Achim Friedland on 2026-12-11); the token and SSH follow.*
+     `DNSPushMovedTarget`. *Built, without the continuity token, for WebSocket and SSH connections -
+     over SSH the whole SSH connection moves - and following addresses (decided by Achim Friedland on
+     2026-12-11); the token follows.*
 6. [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests): the criteria of chapter
    11 for client and server, against a scripted peer and against an independent implementation of
    RFC 8765 where one can be found.

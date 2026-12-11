@@ -742,11 +742,23 @@ included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/O
 - The Connections page shows per peer how it follows DNS changes, what its connection was dialled
   through, `current` or the pending change with the time of its move, and the moves within the hour;
   a form writes `dnsChanges`.
-- Not built: the continuity token (EVQI section 12.5), moves of connections over SSH, the DNSSEC of
+- An `ssh://` connection dialled by a name moves as a whole, as section 3.7 says (in
+  [WWCP_Node 335eb9f](https://github.com/OpenChargingCloud/WWCP_Node/commit/335eb9f)): a new SSH connection to the name, beside the old one, with the same
+  login and held to the same pins, SSH CAs or SSHFP records; OCPP opened on it as the same identity;
+  once that is accepted, it is the SSH connection of the peer its host is, so that name resolution,
+  the key exchange of a time server and the DSO session open their channels there when they are next
+  needed; then the OCPP channel on the old connection is closed with `1001`, and the old SSH
+  connection with it. A host key that is not believed, or one that waits for an admin's confirmation,
+  is no target: `DNSChangeMoveFailed`, and the connection stays. `Reconnect` closes the SSH
+  connection first. A connection through a jump host's tunnel knows no address of its own and does
+  not move.
+- Not built: the continuity token (EVQI section 12.5), the DNSSEC of
   chapter 4, `GetDNSSubscriptions` and `TestDNSPush` of chapter 5. Tested end to end in
   [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`): O1 and O9 against two nodes of one CSMS on two addresses,
   O2 with a node that cannot be reached and with one that answers `409`, O3, O6 with a budget of
-  one, O7, and O8 against nodes without `KeepExisting`.
+  one, O7, and O8 against nodes without `KeepExisting`. Over SSH in
+  [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`): O1 against two nodes that share
+  their host key, O2 with a node that shows another host key than the one pinned, and O8.
 
 
 ## 9. Test criteria
