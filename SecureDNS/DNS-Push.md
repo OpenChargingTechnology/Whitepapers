@@ -600,6 +600,7 @@ In WWCP_Node, as of 2026-12-11:
 | `dns.push` of section 7.5 on `ssh.dns`: subscriptions in the channel `dns@open.charging.cloud`, at most `maxSubscriptions` per login; one push proxy on the node's DNS client for all logins, subscribed upwards, polled by TTL or none; discovery by `discover`, the SSH targets of a zone held to its pins, SSH CAs or SSHFP records validated with DNSSEC, signed in to with the node's key for name servers; the log of section 5.4; a change of the section in effect at once | [WWCP_Node 79cd43b](https://github.com/OpenChargingCloud/WWCP_Node/commit/79cd43b) |
 | Step 5a for the names a node dials: `push` and `pushPort` per name server, `pushNames` and `pushMoveSpread`; subscribed at the name servers over TLS and SSH whose `push` is true to the hosts of the OCPP connections it makes by itself (HTTPS over `wss://`, A, AAAA), its NTS-KE servers (A, AAAA) and `pushNames`, at most 16; through the push proxy where it serves DNS Push to its logins; the status per name server, and a refusal told once per name server and name | [WWCP_Node 8b336fd](https://github.com/OpenChargingCloud/WWCP_Node/commit/8b336fd) |
 | Step 5b: a name server over an OCPP connection (`transport` `OCPP`) takes subscriptions in the DSO session of that connection, which is ready once its back end accepted the node and ends with it; `SubscribeDNS` served to the connections a node is dialled over where it serves `ResolveDNS`, one session per connection, with the push proxy of the node for names outside its zone; its own zone pushed at once when it changes | [WWCP_Node bbc9c57](https://github.com/OpenChargingCloud/WWCP_Node/commit/bbc9c57) |
+| Step 5c: `dnsChanges` per peer ([DNS Push in Operation](DNS-Push-Operations.md), section 6.1); a WebSocket connection dialled by a name follows a pushed change of its addresses as its peer says - moved make-before-break within the spread, or hung up and dialled under `Reconnect`, staying where nothing is left or the new node refuses -, within its budget of moves; the Connections page shows and writes it. The hosts of the OCPP connections are subscribed to by a node that makes its connection store itself as well | [WWCP_Node 37f7169](https://github.com/OpenChargingCloud/WWCP_Node/commit/37f7169) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
@@ -607,13 +608,16 @@ In WWCP_OCPP, as of 2026-12-11:
 |---|---|
 | Step 5a: the variables of sections 7.1 and 7.2, the OCPP 1.6 keys of section 7.4 and the security event `DNSPushRefused` of section 7.3 (OCPP 2.1 and 1.6); a `Transport` away from TLS and SSH refused while `Push` is true, unless the same request sets it false | [WWCP_OCPP d402b6e0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d402b6e0) |
 | Step 5b: `SubscribeDNS` and `PushDNS` of section 4.3 as OCPP 2.1 messages and as `DataTransfer` over 2.0.1 and 1.6, sent and served by the station, a Local Controller and a CSMS beside `ResolveDNS`; the right `dns:run`; both in the OCPP log as DNS | [WWCP_OCPP d3ad14d3](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d3ad14d3) |
+| Step 5c: the variables of `OCPPPeerController` and the 1.6 keys `MultiHoming.<peer>.*` of [DNS Push in Operation](DNS-Push-Operations.md), section 6.1; the security events `DNSPushMovedTarget`, `DNSChangeMoveFailed`, `DNSChangeNoTarget` and `DNSChangeMoveBudget`; the CALLs outstanding to a peer waited for before its old connection is closed | [WWCP_OCPP 02a265cf](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/02a265cf) |
 
 Not built: DNS Push on DNS over TLS at a node, as no node serves DNS over TLS yet; DANE for the TLS
 push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
-of Critical Legal Time Services; `PushMoveSpread` is kept and shown, and in effect only with step
-5c; and steps 5c and 6 of section 10.3. T13 and T14 are tested end to end in
+of Critical Legal Time Services; of step 5c the continuity token, moves over SSH, moves to SRV and
+HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then) and the DNSSEC of
+[DNS Push in Operation](DNS-Push-Operations.md), chapter 4 (see its chapter 8); and step 6 of
+section 10.3. T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`). T13 and T14 are tested end to end in
 [ChargingStation 92f54ef](https://github.com/OpenChargingCloud/ChargingStation/commit/92f54ef) (`DNSPushOverOCPPEndToEndTests`), and T5 over OCPP 1.6 against a central system that
 answers `UnknownVendorId`.
 
@@ -639,7 +643,8 @@ answers `UnknownVendorId`.
      *Built.*
    - 5c. The station's reactions of section 6.2 and [DNS Push in Operation](DNS-Push-Operations.md),
      section 3: the move within `PushMoveSpread`, all four modes of `onDNSChange`, and
-     `DNSPushMovedTarget`.
+     `DNSPushMovedTarget`. *Built, without the continuity token, for WebSocket connections and
+     following addresses (decided by Achim Friedland on 2026-12-11); the token and SSH follow.*
 6. [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests): the criteria of chapter
    11 for client and server, against a scripted peer and against an independent implementation of
    RFC 8765 where one can be found.

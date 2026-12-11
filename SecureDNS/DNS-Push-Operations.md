@@ -26,7 +26,7 @@ questions decide whether the result helps an operator or only adds a moving part
    that the station does what its connections are set to do (chapter 5).
 
 *Status*: a proposal for discussion, version 0.2. Its ten questions are decided (chapter 10).
-Nothing of it is built.
+Of it, the station's reactions of chapter 3 are built, without the continuity token (chapter 8).
 
 ## Contents
 
@@ -716,6 +716,37 @@ Following [DNS Push](DNS-Push.md) (section 10.3), whose steps 1 to 3 Hermod has 
    `ValidateZones`.
 7. **Tests**: the criteria of chapter 9 over TLS, SSH and OCPP, with a station behind a Local Controller
    behind a CSMS.
+
+**As built** (step 5c of [DNS Push](DNS-Push.md), section 10.3; decided by Achim Friedland on
+2026-12-11: without the continuity token, following addresses only, the page and the Device Model
+included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/OpenChargingCloud/WWCP_Node/commit/37f7169) and [WWCP_OCPP 02a265cf](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/02a265cf):
+
+- `dnsChanges` per peer in `peers.json`, written only where it says something; the defaults of
+  section 3.3 by kind of peer. Every connection of a node belongs to a peer, so `OCPPCommCtrlr` and
+  `dns.onDNSChange` for a station without peers are not needed and not built.
+- The move follows the **addresses** of the name a WebSocket connection is dialled by: C1/C2 when the
+  address it is connected to is gone from A and AAAA, C3 when none is left. `MoveToBetter` and
+  `settle` are kept and shown, and act as `MoveOnRemoval` until dialling chooses among SRV and
+  HTTPS targets (step 1 of section 3.4); the new target is whatever the name resolves to then.
+- Make-before-break as section 3.4, without the token: a `409` or any other refusal at the new
+  node, an unreachable one, or one that fails the checks of the connection (pins, root CA groups,
+  certificate) is `DNSChangeMoveFailed`, said once per target, and the old connection stays. The
+  CALLs outstanding to the peer are waited for up to 30 s before the old connection is closed with
+  `1001`; what waits goes out on the new one, which takes the routes as soon as it is accepted.
+  `Reconnect` hangs up first and dials as any connection. A change undone during the spread
+  cancels the move; the budget counts moves of the last hour.
+- `OCPPPeerController` has the variables of section 6.1; OCPP 1.6 has
+  `MultiHoming.<peer>.OnDNSChange`, `.DNSMoveSpread`, `.DNSMoveSettle`, `.DNSMovesPerHour`, and,
+  read only, `.DialledThrough` and `.DNSCurrent` as well. The four security events of chapter 7
+  for 2.1 and 1.6.
+- The Connections page shows per peer how it follows DNS changes, what its connection was dialled
+  through, `current` or the pending change with the time of its move, and the moves within the hour;
+  a form writes `dnsChanges`.
+- Not built: the continuity token (EVQI section 12.5), moves of connections over SSH, the DNSSEC of
+  chapter 4, `GetDNSSubscriptions` and `TestDNSPush` of chapter 5. Tested end to end in
+  [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`): O1 and O9 against two nodes of one CSMS on two addresses,
+  O2 with a node that cannot be reached and with one that answers `409`, O3, O6 with a budget of
+  one, O7, and O8 against nodes without `KeepExisting`.
 
 
 ## 9. Test criteria
