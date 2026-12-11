@@ -26,7 +26,7 @@ Beyond that, it can **deliberately sign in differently**: with another identity 
 
 ## 1. The tool
 
-**Which device is asked.** The meter of one EVSE, as the station reads it: the `meters` entry of that EVSE, or `ModbusTLSClientController[evse]` in the Device Model ([Secure Modbus](README.md), section 5). Only a configured meter can be asked. A charging station SHALL NOT send Modbus requests to an address it is not configured with: the firewall of a meter network admits only what is written down, and a charging station that connects to arbitrary addresses on request would be a probe inside the operator's network - as for QueryDNS, which asks configured name servers only. The **unit address** is the meter's own (`Unit`) unless the request names another: a meter standing in front of another meter ([Modbus/TLS](ModbusTLS.md), section 5.2) or a gateway passes requests on by it.
+**Which device is asked.** The meter of one EVSE, as the station reads it: the `meters` entry of that EVSE, or `ModbusTLSClientController[evse]` in the Device Model ([Secure Modbus](README.md), section 5) - or a meter named by its id, `meter` instead of the EVSE: the instance of `ModbusTLSClientController` whose meter it is (decided by Achim on 2026-12-11, [Secure Modbus](README.md), section 9.7.3). A request names one of the two. A charging station takes either; the ids of its meters are the numbers of their EVSEs, so that `"meter": "2"` asks the meter of EVSE 2. A Local Controller, whose meters are of no EVSE, takes only `meter`. Only a configured meter can be asked. A charging station SHALL NOT send Modbus requests to an address it is not configured with: the firewall of a meter network admits only what is written down, and a charging station that connects to arbitrary addresses on request would be a probe inside the operator's network - as for QueryDNS, which asks configured name servers only. The **unit address** is the meter's own (`Unit`) unless the request names another: a meter standing in front of another meter ([Modbus/TLS](ModbusTLS.md), section 5.2) or a gateway passes requests on by it.
 
 **Which Modbus functions.** The four the station itself uses, which are all a SunSpec device needs:
 
@@ -50,7 +50,7 @@ Addresses are as they go on the wire: SunSpec's are absolute, so the marker `Sun
 | reasonCode | Meaning |
 |-|-|
 | `UnknownEVSE` | `evseId` (`evse`) names no EVSE of the station. |
-| `NoMeter` | No meter is read at this EVSE. |
+| `NoMeter` | No meter is read at this EVSE, or the node has no meter of the id `meter` names. |
 | `UnsupportedFunction` | `function` is not 3, 4, 6 or 16. |
 | `InvalidRequest` | `address`, `count`, `values` or `unit` are missing, out of range, or do not fit the function: a read without `count` or with `values`, a write without `values`, function 6 with more than one value, registers running past 65535. |
 | `UnknownIdentity` | `identity` is no TLS identity of the station's certificate store, or has no private key. |
@@ -118,7 +118,8 @@ With `meter.status` `Learned` or `Awaiting` the station did not learn and did no
 
 |Property|M/O|Type|JSON Type|Description|
 |-|-|-|-|-|
-|evse|M|Integer|Number *(Integer ≥ 1)*|The EVSE whose meter is asked, as *n* of the configuration keys `meters.<n>.…`.|
+|evse|O|Integer|Number *(Integer ≥ 1)*|The EVSE whose meter is asked, as *n* of the configuration keys `meters.<n>.…`. Either this or `meter`.|
+|meter|O|String|String *(1..50)*|The meter asked, by its id, as *id* of the configuration keys `meters.<id>.…`. Either this or `evse`; a request that names both or neither cannot be read.|
 |unit|O|Integer|Number *(Integer 0..255)*|The Modbus unit address. Default: the meter's own (`meters.<n>.unit`).|
 |function|M|Integer|Number *(Integer)*|The Modbus function: 3, 4, 6 or 16.|
 |address|M|Integer|Number *(Integer 0..65535)*|The first register, as on the wire.|
@@ -187,7 +188,8 @@ With `meter.status` `Learned` or `Awaiting` the station did not learn and did no
 
 |Property|M/O|Type|JSON Type|Description|
 |-|-|-|-|-|
-|evseId|M|Integer|Number *(Integer ≥ 1)*|The EVSE whose meter is asked, the instance of `ModbusTLSClientController` ([Secure Modbus](README.md), section 5.2).|
+|evseId|O|Integer|Number *(Integer ≥ 1)*|The EVSE whose meter is asked, the instance of `ModbusTLSClientController` ([Secure Modbus](README.md), section 5.2). Either this or `meter`.|
+|meter|O|String|String *(1..50)*|The meter asked, by its id: the instance of `ModbusTLSClientController` whose meter it is. Either this or `evseId`; a request that names both or neither cannot be read.|
 |unit|O|Integer|Number *(Integer 0..255)*|The Modbus unit address. Default: `ModbusTLSClientController[evse].Unit`.|
 |function, address, count, values, identity, credentials, newConnection, timeout|||| As in OCPP v1.6.|
 |signatures|M/O|Array&lt;Signature&gt;|Array&lt;Object&gt;|An (optional) enumeration of cryptographic signatures.|
@@ -196,6 +198,8 @@ With `meter.status` `Learned` or `Awaiting` the station did not learn and did no
 *QueryModbusResponse:*
 
 The properties of OCPP v1.6, with `statusInfo` instead of `reasonCode` and `evseId` instead of `evse`, and:
+
+In neither version does the response repeat a meter id: its `meter` is what the node made of the meter, and `evse` (`evseId`) names the EVSE where the meter asked is one's.
 
 |Property|M/O|Type|JSON Type|Description|
 |-|-|-|-|-|
@@ -310,7 +314,7 @@ The properties of OCPP v1.6, with `statusInfo` instead of `reasonCode` and `evse
 *Built* (2026-12-06): WWCP_OCPP [908b23f6](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/908b23f6f2b2a7bd6230f4f8be04c3d0d9ef32ab), WWCP_Node [1293219](https://github.com/OpenChargingCloud/WWCP_Node/commit/129321901840b5b82602b74e56140f2a93fde5c1), ChargingStation [98bdd1c](https://github.com/OpenChargingCloud/ChargingStation/commit/98bdd1c01b01084bf8a5de8ad497a5e42d18570b).
 
 - **The contract.** `IModbusQueryNode` in WWCP_OCPP_Node: `QueryModbusAsync(ModbusQuery)` answers a `ModbusQueryResult` - Rejected with one of the reason codes of section 1 (`ModbusQueryRefusals`) where nothing was sent, otherwise the outcome with `ModbusQueryClient` (whom the node showed the meter) and `ModbusQueryMeter` (what it made of the meter). WWCP_OCPP knows no meter: the node answers, and OCPP, the command line and the web interface all get that one answer.
-- **OCPP 1.6 and 2.1.** `QueryModbusRequest` and `QueryModbusResponse` as vendor extensions beside QueryDNS, in JSON and CBOR; `DeviceModelBridge` answers both through `IModbusQueryNode`, naming the sender as who asked, and a node without meters answers Rejected `NoMeter`. Numbers out of the Modbus range reach the node, which rejects them with a reason code instead of a CALLERROR. A read needs `diagnostics:read`, a write `diagnostics:run`. The command `queryModbus <evse> <function> <address> (<count> | <value> …) [unit <n>] [as <identity> | ephemeral | none] [new] [timeout <s>]` at the command lines of the CSMS and the central system.
+- **OCPP 1.6 and 2.1.** `QueryModbusRequest` and `QueryModbusResponse` as vendor extensions beside QueryDNS, in JSON and CBOR; `DeviceModelBridge` answers both through `IModbusQueryNode`, naming the sender as who asked, and a node without meters answers Rejected `NoMeter`. Numbers out of the Modbus range reach the node, which rejects them with a reason code instead of a CALLERROR. A read needs `diagnostics:read`, a write `diagnostics:run`. The command `queryModbus (<evse> | meter:<id>) <function> <address> (<count> | <value> …) [unit <n>] [as <identity> | ephemeral | none] [new] [timeout <s>]` at the command lines of the CSMS and the central system. `meter` (2026-12-11, WWCP_OCPP [b863661a](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/b863661a27ad1dfa3b3732e121a97ce70e787d1b), ChargingStation [2d9f5df0](https://github.com/OpenChargingCloud/ChargingStation/commit/2d9f5df065f5583288c981b48cbb201e5162ea09)): `ModbusQuery.Meter` beside `EVSE`; a station asks the meter of the EVSE of that number.
 - **Over a WebSocket or SSH** (WWCP_Node `QueryMeterAsync`): over the connection that is up, or one of its own, signed in as configured, with the named TLS identity (`wss://` only), ephemerally - a fresh self-signed certificate with the SunSpec role the request needs, a random password or TOTP secret, a fresh Ed25519 key - or with nothing. The meter is held to its connection's pins, root CAs and host keys; nothing is learned, written down or told as a security event.
 - **Over Modbus/TLS** (ChargingStation `QueryModbusAsync`): always a connection of its own, as the configured read or write identity, a named one whatever its role, an ephemeral certificate with `ReadOnlySunSpec` or `GridServiceSunSpec`, or no certificate; the meter's certificate is judged as the station judges it, without remembering. While a transaction runs at the EVSE, a write goes only as a role of `GridServiceSunSpec` or higher, or with the configured credentials over a WebSocket or SSH, else `WriteRoleRequired`. One query per meter at a time (`Busy`).
 - **The station's own interfaces.** `POST /api/v1/meters/modbus` is a QueryModbus as soon as its body has `unit`, `identity`, `credentials`, `newConnection` or `timeout`, answered with the names of OCPP 1.6 (404 for `UnknownEVSE` and `NoMeter`, 409 for `Busy` and `NotConnected`, 403 for `WriteRoleRequired`, 400 for the rest); the Modbus client of the *Meters* page signs in as configured, as another identity of the store, ephemerally or with nothing, and on a connection of its own; `querymodbus` at the station's command line. Every query is logged with who asked, a write as a change.
@@ -328,13 +332,13 @@ Decided by Achim on 2026-12-06:
 | Q4 | Must `identity` carry a SunSpec role, be valid now? | No: showing a certificate without a role or out of its validity is what such a test is for; only a switched-off identity is refused. |
 | Q5 | Other functions: coils (1, 2, 5, 15), *Read Device Identification* (43/14)? | Not yet: SunSpec needs registers only; added when a device needs them. |
 | Q6 | Another login over a WebSocket or SSH, with its secret in the request, to test another role? | No: secrets of other logins do not go over OCPP for a test; a CSMS that wants another role changes `Login` and `Password` of the meter's connection (G8) and asks again. |
-| Q7 | Besides the meters of the EVSEs, other Modbus devices of a station or Local Controller ([Secure Modbus](README.md), section 9.7)? | Later, by a `device` instead of `evseId`, once such devices are configured in the Device Model; never by a free address. |
+| Q7 | Besides the meters of the EVSEs, other Modbus devices of a station or Local Controller ([Secure Modbus](README.md), section 9.7)? | Later, by a `device` instead of `evseId`, once such devices are configured in the Device Model; never by a free address. The meters of a Local Controller are named by `meter`, their id (decided on 2026-12-11, section 1). |
 | Q8 | Security events for a QueryModbus that found a meter not believed? | No: the response is the report, and the station's own connection tells its own events (G3). |
 
 
 ## 9. Relation to other white papers
 
-- [Secure Modbus](README.md): the transports, the meters of a station, `ModbusTLSClientController` whose instances `evseId` names, the certificate status of G1 and the meter connections of G8 that QueryModbus signs in over.
+- [Secure Modbus](README.md): the transports, the meters of a station, `ModbusTLSClientController` whose instances `evseId` and `meter` name, the certificate status of G1 and the meter connections of G8 that QueryModbus signs in over.
 - [Modbus/TLS](ModbusTLS.md): the SunSpec roles, the station's identities and how it chooses the read and the write identity, which `identity` overrides, and how a meter's certificate is believed.
 - [Modbus over SSH](ModbusSSH.md): how the station signs in over SSH, which `credentials` varies, and the host key verdicts of section 3.
 - [QueryDNS](../SecureDNS/QueryDNS.md): the sibling tool for name resolution, whose shape QueryModbus follows.

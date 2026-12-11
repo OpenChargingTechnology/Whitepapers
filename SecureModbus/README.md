@@ -182,10 +182,20 @@ transport of section 1.
 | `WriteIdentity` | string, up to 64 | read/write | The id of the TLS identity shown to write; empty: nothing is written. |
 | `ReadRole` | string | read only | The SunSpec role of the identity the meter is read with right now; empty where there is none. |
 | `WriteRole` | string | read only | The SunSpec role of the identity the meter is written with right now; empty where there is none. |
-| `State` | string | read only | `notRead`, `connecting`, `reading`, `noIdentity`, `untrusted`, `refused`, `unreachable`, `notSunSpec` or `failed`. |
+| `State` | string | read only | `notRead`, `connecting`, `reading`, `noIdentity`, `untrusted`, `refused`, `unreachable`, `notSunSpec` or `failed`. A meter whose last reading no longer counts (`ReadingTimeout`) is `unreachable`. |
+| `Purpose` | OptionList | read/write | What the meter is read for beside being shown: `GridConnection`, `Generation` or `Other`, the default (section 9.7.3). |
+| `ReadingTimeout` | integer, 1..3600 s | read/write | How long the meter's last reading counts without a new one; empty for three read intervals and the five seconds of a timeout. |
+| `PowerImported` | decimal, W | read only | The real power drawn through the meter at its last reading; 0 while power flows back. |
+| `PowerExported` | decimal, W | read only | The real power flowing back through the meter at its last reading; 0 while power is drawn. |
+| `EnergyImported` | decimal, Wh | read only | The energy the meter counted drawn, at its last reading. |
+| `EnergyExported` | decimal, Wh | read only | The energy the meter counted flowing back, at its last reading. |
+| `ReadAt` | dateTime | read only | When the reading the four values are of was read. |
 
 - **All variables may be monitored.** A CSMS that sets a `Delta` monitor on `ReadRole`, `WriteRole`
-  or `State` is told when a meter is read as somebody else, or stops being read.
+  or `State` is told when a meter is read as somebody else, or stops being read; one that sets an
+  `UpperThreshold` on `PowerImported` is told when the meter reads more.
+- **The readings are empty without a reading that counts**: while no meter is read, and while the
+  last reading is older than `ReadingTimeout`.
 - **A `SetVariables` request is applied as a whole.** The variables of one request are checked
   together and written into the configuration file at once; where one is refused, the others are
   answered `Rejected` with the reason `NotApplied`, and nothing is changed.
@@ -302,8 +312,10 @@ following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (W
 2ace4f1, 5312ee5, 72fbcd96a639bdc5a757c02bca9b0a6434baf367 and 40615740cb2011839d7dfaa956867e3c3e158d60, WWCP_OCPP fa6df4c5, a9d19898c27dabc68c433bb81002858eb9d37331 and bbefe4d2db8d388c329dc8dc6f3bee7f18bf073b, ChargingStation
 300b29b, 78b8b70, 2882bc88b184558624a4ab95f82af202869fe84d and a876b954667dcb460266a506a65f2295fdcea86c); G4 is **built** with `EnrollCertificate` (WWCP_OCPP 2ac82dcd612eb1aa166441c99d46dbd952f981fa, ChargingStation 58ebdde1ca9632ae606be5d4d4254a6bd6f284a5); of G7, the meter reader shared by every kind of node (section 9.7) is **built** (WWCP_Node
 849a95ac327022306964f2cfa9e4995ae83fec13, ChargingStation dd6cab36e523a9e77e712068280f0893bddc77ba); G6 is **built** (WWCP_OCPP
-69fe459c13307df8bd110c29bc5c47e0793b0376, ChargingStation e9657ce24067ad13d997d9cc1ed90c93a499ed33); the
-meters of the Local Controller (G7) are **not built yet**; what it reads them for, and what was decided
+69fe459c13307df8bd110c29bc5c47e0793b0376, ChargingStation e9657ce24067ad13d997d9cc1ed90c93a499ed33); of
+G7b, what every kind of node shares - a purpose and a reading timeout per meter, the readings as
+variables, a meter named by its id in QueryModbus - is **built** (WWCP_Node 0513fbad279f77498f88f421e437db305dce14a4, WWCP_OCPP
+b863661a27ad1dfa3b3732e121a97ce70e787d1b, ChargingStation 2d9f5df065f5583288c981b48cbb201e5162ea09); the meters of the Local Controller (G7) are **not built yet**; what it reads them for, and what was decided
 for it on 2026-12-11, are in section 9.7.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
@@ -521,7 +533,9 @@ Achim named four uses on 2026-12-06. None of them is built; the Local Controller
 #### 9.7.3 Decisions (G7b)
 
 Achim decided all eight on 2026-12-11, as recommended except the sixth: the Local Controller gets a
-*Meters* page of its own. Not built yet.
+*Meters* page of its own. What every kind of node shares of them - the first, the third, the fourth
+and the seventh - is built for a station (section 9.7.4); the Local Controller's own part - its
+meters, its page, the reports of the fifth - is not.
 
 1. **Which meter counts for what.** *Decided:* a `purpose` per entry of `meters`:
    `gridConnection` (the meter at the grid connection point: load management and OpenADR use it),
@@ -558,6 +572,34 @@ Achim decided all eight on 2026-12-11, as recommended except the sixth: the Loca
    meters have no write identity unless one is configured. A Local Controller has no transactions,
    so a write by QueryModbus is answered as at a station outside a transaction: the meter decides,
    by the role of the identity it is shown.
+
+#### 9.7.4 What is built of G7b
+
+*Built* (2026-12-11): WWCP_Node [0513fbad](https://github.com/OpenChargingCloud/WWCP_Node/commit/0513fbad279f77498f88f421e437db305dce14a4), WWCP_OCPP [b863661a](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/b863661a27ad1dfa3b3732e121a97ce70e787d1b),
+ChargingStation [2d9f5df0](https://github.com/OpenChargingCloud/ChargingStation/commit/2d9f5df065f5583288c981b48cbb201e5162ea09).
+
+- **The settings.** `MeterSettings` has a `Purpose` - `"purpose"` in an entry of `meters`:
+  `gridConnection`, `generation` or `other`, read in any case and written only where it is not
+  `other` - and a `ReadingTimeout`, `"readingTimeout"` in seconds, 1 to 3600. A change of the
+  purpose alone leaves the meter being read as it is; a change of the timeout reads it anew.
+- **A meter that cannot be read.** A `MeterReader` whose last reading is older than its timeout -
+  by default three read intervals and the five seconds of a timeout, as before - is `unreachable`
+  and has no reading, whatever its reading loop is waiting for, until it is read again.
+- **The variables** of section 5.2: `Purpose` and `ReadingTimeout` read/write, `PowerImported`,
+  `PowerExported`, `EnergyImported`, `EnergyExported` and `ReadAt` read only, with their units,
+  so that a CSMS monitors them as any variable. OCPP 1.6 has them as `meters.<n>.purpose`,
+  `meters.<n>.readingTimeout`, `meters.<n>.powerImported` and so on (G6); the readings are
+  read-only keys there as well.
+- **At a station.** A purpose or a timeout set over OCPP goes into the meter's entry of the file,
+  and stays when the *Meters* page saves the entry, whose form has neither. A station's meter ids
+  are the numbers of its EVSEs.
+- **QueryModbus** takes `meter` beside `evse` (`evseId`), one of the two
+  ([QueryModbus](QueryModbus.md), sections 1, 4 and 5); the command lines of the CSMS and the central
+  system take `meter:<id>` in place of the EVSE.
+- **Tests.** WWCP_Node `MeterReaderTests` (the settings read and written, a reading that no longer
+  counts), WWCP_OCPP `QueryModbusTests` of the TestKit and the requests of 1.6 with `meter`,
+  ChargingStation `MeterTests.Readings` (the readings as variables, read only; a purpose kept when
+  the page saves; `unreachable` between two readings; a meter named by its id).
 
 ### 9.8 G8 - Meter connections over OCPP
 
@@ -617,7 +659,9 @@ through `ModbusTLSClientController[evse]` as well:
   (the meter connections, G8), [`ChargingStation.MeterPinChanges.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterPinChanges.cs)
   (changes told to the CSMS, G1), [`MetersConfiguration.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/Configuration/MetersConfiguration.cs),
   [`Meters/`](https://github.com/OpenChargingCloud/ChargingStation/tree/master/ChargingStation/Meters)
-  (`EVSEMeter`, the signed sessions on top of the shared reader).
+  (`EVSEMeter`, the signed sessions on top of the shared reader),
+  [`ChargingStation.MeterQueries.cs`](https://github.com/OpenChargingCloud/ChargingStation/blob/master/ChargingStation/ChargingStation.MeterQueries.cs)
+  (QueryModbus, a meter by its id).
 - OCPP: [`ModbusTLSClientController.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPPv2.1/Components/Logical/ModbusTLSClientController.cs),
   [`DeviceModelBridge.Events.cs`](https://github.com/OpenChargingCloud/WWCP_OCPP/blob/master/WWCP_OCPP_Node/DeviceModelBridge.Events.cs)
   (the security events of G3),
