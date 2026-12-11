@@ -17,6 +17,7 @@ ways a station reads its meters, and how each is configured:
 | [Modbus/TLS](ModbusTLS.md) | SunSpec roles in TLS client certificates, the station's client identities, which one reads and which one writes, and how a meter is authenticated: root CAs, root groups, certificate, root and key pins, trust on first use |
 | [Modbus over SSH](ModbusSSH.md) | the SSH subsystem `modbus@open.charging.cloud`, how the station signs in, host key pins and trust on first use with probation, and a role given to a login instead of a certificate |
 | [QueryModbus](QueryModbus.md) | a diagnostic request of a CSMS: the station sends one Modbus read or write to the meter of an EVSE as it talks to it, or signed in deliberately otherwise, and reports what came back (draft; built in the reference implementation) |
+| [Signed Charging Sessions](SignedSessions.md) | how a station tells its meter that a session begins, ends, and that the tariff changes in between - now or at a given moment -, the session model 64900, and the one OCMF document the meter signs for it, with a reading at every change of the tariff (draft; built in the reference meter) |
 
 The papers are a **configuration reference** of what is built in the reference implementation,
 plus the decisions taken on 2026-12-06 for what is not built yet (section 9).
@@ -73,7 +74,8 @@ where the role comes from, differs.
   after five seconds.
 
 What the meter is used for beyond reading - meter values sent to the CSMS, charging sessions signed
-by the meter as OCMF documents - is outside these papers. It matters here only because signing a
+by the meter as OCMF documents - is outside these papers, but for the commands that begin, end and
+cut a signed session ([Signed Charging Sessions](SignedSessions.md)). It matters here only because signing a
 session needs the **write identity** ([Modbus/TLS](ModbusTLS.md), section 3): beginning and ending a
 session at the meter is a write.
 
@@ -640,6 +642,8 @@ through `ModbusTLSClientController[evse]` as well:
 
 ## 10. Relation to other white papers
 
+- [Signed Charging Sessions](SignedSessions.md): the session model 64900 and its commands - start,
+  stop and a reading at a change of the tariff - which need the write identity of section 2.
 - [QueryModbus](QueryModbus.md): the diagnostic request with which a CSMS has a station ask its
   meter, over the transports, identities and connections of this directory.
 - [Modbus/TLS](ModbusTLS.md) and [Modbus over SSH](ModbusSSH.md): the two secure transports of
