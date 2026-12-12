@@ -796,7 +796,7 @@ OCPP 2.1 represents every network profile slot as an instance of the component
   authorize it at the Local Controller.
 - Dependent variables (pins only with TLS, `RawPublicKeys` only with pins) follow the rule of the
   SecureDNS paper: set in the right order, or as one change with `ACID` from
-  [Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md).
+  [Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md).
 - *As built:* the variables are not on `NetworkConfiguration` but on a component of their own,
   `TLSClientController`, with one instance per connection of the station, named by the station's
   identification of that connection: `URL`, `ServerKeyPins`, `ServerKeyPinsVersion`,

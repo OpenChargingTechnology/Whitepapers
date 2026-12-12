@@ -1668,7 +1668,7 @@ of the connection.
 - [Secure Name Resolution for OCPP v1.6 and v2.x](../SecureDNS/README.md)
 - [Metrological CBOR (CBOR Tag 44252)](../MetrologicalCBOR/README.md)
 - [OCPP 2.x Firmware Updates with Software Separation](../FirmwareUpdateSeparation/README.md)
-- [Safe & Secure OCPP v2.x Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md)
+- [Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
 
 ---
 

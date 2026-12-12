@@ -429,7 +429,7 @@ applies them in the order of the request, and each one that is accepted stays ac
 
 *Reference implementation*: With `IndependentRequests` (standard OCPP), the peers are written one
 entry at a time in request order, as this section describes. With `dataConsistencyModel: "ACID"` or
-`"BASE"` ([Safe & Secure OCPP v2.x Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md)),
+`"BASE"` ([Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)),
 entries are validated and applied inside an atomic `ConnectionStore` transaction (`TryTransaction`)
 in semantic dependency order (`Url` → `Identity` → credentials/version/profile → `Kind`/`MayTakeOver`
 → `Enabled = true` → `ConnectionMode = Persistent` → `Role = Primary` → `ConnectionMode = OnDemand`
@@ -441,7 +441,7 @@ zero orphan credentials and no `OnConnectionsChanged` event). Under `BASE`, each
 ### 4.4 Why atomic Device Model updates would matter here
 
 OCPP has no atomic `SetVariables`. The white paper
-[Safe & Secure OCPP v2.x Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md)
+[Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
 proposes transactions (`ACID`, `BASE`) and conditional updates (the expected old value of a
 variable, like HTTP `If-Match`). For this use case they would be **very important**, and the
 migration is one of the clearest arguments for them:

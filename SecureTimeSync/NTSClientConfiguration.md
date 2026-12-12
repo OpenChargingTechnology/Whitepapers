@@ -587,7 +587,7 @@ The rules of [Secure Time Synchronization](README.md), sections 3.2.5 and 3.3, i
 
 - **Dependent settings in one change.** A new server needs its `ServerURL`, a new group its id in
   `NTPController.ClientGroups`, and both are made only with the *DataConsistencyModel* `ACID` or
-  `BASE` of [Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md):
+  `BASE` of [Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md):
   `ACID` checks and applies the whole request as one change, `BASE` each group with its servers
   as one change, the legal group together with `ClockCtrlr`. Groups are made first and removed
   last. With `IndependentRequests` each entry is checked against the configuration as it is after
@@ -878,7 +878,7 @@ Built in the reference implementation, with tests: everything above, unless list
   [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md): how a CSMS connection is
   authenticated, which is what a time server on a shared connection inherits, and the stricter
   trust on first use with probation.
-- [Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md): `ACID` and
+- [Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md): `ACID` and
   `BASE` changes of dependent variables.
 - [Signed OCPP Messages](../SignedMessages/README.md): the permission `nts:run` of the requests of
   section 10.

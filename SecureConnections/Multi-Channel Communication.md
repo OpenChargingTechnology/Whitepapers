@@ -2071,7 +2071,7 @@ the primary and sees an ordinary station.
 **Parallel peers** need two components (names decided, question 25), named as in the
 [Secure Name Resolution](../SecureDNS/README.md) paper (`…Controller`, instances created through a
 list variable, changes as `ACID` or `BASE` of
-[Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md)):
+[Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)):
 
 `OCPPPeersController` (no instance):
 
@@ -2887,7 +2887,7 @@ version.
 - [HTTP Basic Authentication with Time-Based One-Time Passwords](../OCPP/OCPPwithHTTPBasicAuthPlusTOTP.md)
   and [Time-Based One-Time Passwords for M2M Authentication](../TimeBasedOneTimePasswords/README.md)
 - [Secure Name Resolution for OCPP](../SecureDNS/README.md)
-- [Safe & Secure OCPP v2.x Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md)
+- [Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
 
 **Implementations:**
 

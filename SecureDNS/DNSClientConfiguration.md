@@ -410,7 +410,7 @@ The rules of [Secure Name Resolution](README.md), section 3.1.3, and of
 
 - **Dependent settings in one change.** A pin needs an encrypted transport, `OnPinMismatch` a pin,
   the SSH settings the transport `SSH`. With the *DataConsistencyModel* `ACID` (or `BASE`) of
-  [Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md) a request is
+  [Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md) a request is
   checked and applied as one change. Without it (`IndependentRequests`, and always in OCPP 1.6),
   each entry is checked against the configuration as it is after the entries before it: set the
   transport before the pins, and remove the pins before switching back to clear text. A new server
@@ -630,7 +630,7 @@ Built in the reference implementation, with tests: everything above, unless list
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md): TLS settings in
   general; its section 1.24 asks which name servers a connection uses - in the reference
   implementation, always those of this paper.
-- [Safe & Secure Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md): `ACID` and
+- [Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md): `ACID` and
   `BASE` changes of dependent variables.
 
 
