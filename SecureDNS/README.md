@@ -124,7 +124,7 @@ Encrypted transports authenticate the *resolver*, not the *data*: a compromised 
 - The *Authenticated Data* (AD) bit of an answer is only meaningful when the channel to a validating resolver is itself authenticated ([RFC 4035 §4.9.3](https://datatracker.ietf.org/doc/html/rfc4035#section-4.9.3)), i.e. over DoT or DoH with strict authentication.
 - Local validation on the charging station, including the automated trust anchor rollover of [RFC 5011](https://datatracker.ietf.org/doc/html/rfc5011), is required before DANE (TLSA) or DNS-published policies can be trusted.
 
-*Reference implementation*: The DO bit is configurable and the DNSSEC status of an answer is shown in the diagnostic look-up, which a CSMS can also have a charging station make: [*QueryDNS*](QueryDNS.md). Hermod contains a DNSSEC validator, but resolution does not validate inline yet; aggressive NSEC caching ([RFC 8198](https://datatracker.ietf.org/doc/html/rfc8198)) stays dormant until it does.
+*Reference implementation*: The DO bit is configurable and the DNSSEC status of an answer is shown in the diagnostic look-up, which a CSMS can also have a charging station make: [*QueryDNS*](QueryDNS.md). Hermod contains a DNSSEC validator. Resolution does not validate inline, but a node validates the pushed changes of the zones in `dns.dnssec.validateZones` before a connection moves ([DNS Push in Operation](DNS-Push-Operations.md), chapter 4), with the root's trust anchors and a CPO's own, without RFC 5011; aggressive NSEC caching ([RFC 8198](https://datatracker.ietf.org/doc/html/rfc8198)) stays dormant until it does.
 
 
 ### 2.7 Robustness and Privacy
@@ -501,7 +501,7 @@ When no name server can be reached or authenticated, a charging station cannot r
 ## ToDo's
 
 - Define DNS-over-QUIC (RFC 9250) as a further transport.
-- Local DNSSEC validation in the reference implementation, for the zones listed in `DNSClientController.ValidateZones`: those used by DANE, by DNS-published policies and for the endpoints a station moves between ([DNS Push in Operation](DNS-Push-Operations.md), section 4.7 and decision Q6).
+- Local DNSSEC validation in the reference implementation beyond the moves of DNS Push, which are validated, for the zones listed in `DNSClientController.ValidateZones`: those used by DANE and by DNS-published policies; and the trust anchor rollover of RFC 5011 ([DNS Push in Operation](DNS-Push-Operations.md), section 4.7 and decision Q6).
 - A variable that leaves the root CAs of the operating system out for name servers, so that only `NameServerRootCertificate` root CAs and pinned roots vouch for them.
 - Decide whether `Priority` bands (section 2.4) become required, and whether a station may then fall back from an encrypted band to a clear text band at all.
 - Whether name servers should be configurable per `NetworkConnectionProfile` (e.g. a resolver reachable only through a VPN).

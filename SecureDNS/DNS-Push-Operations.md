@@ -402,6 +402,10 @@ validated. A validated change of the TLSA records of a server the station is con
 
 An unvalidated TLSA change does nothing, as an unvalidated TLSA record does nothing.
 
+*Not built* (decided by Achim Friedland on 2026-12-12): this section waits for DANE on the OCPP
+connections themselves. As long as a station does not check the certificate of its CSMS against
+TLSA records, a change of them has nothing to act on.
+
 ### 4.6 Signing the endpoint zone
 
 A CSMS that serves its endpoint zone itself (section 2.3) and has it validated by its stations signs
@@ -432,10 +436,10 @@ variable `DNSClientController.ValidateZones` lists them (section 6.2); for all o
 station believes its authenticated name server. This turns the ToDo `RequireDNSSEC` of
 [Secure Name Resolution](README.md) into a list of zones (decision Q6).
 
-The reference implementation's DNS client does not validate inline yet
-([Secure Name Resolution](README.md), section 2.6): Hermod has a validator, but resolution does not use
-it. Section 4 therefore depends on that step, and until it is built a station follows pushes of every
-zone as an unvalidated name.
+The reference implementation validates in the node, not in its DNS client: a pushed change of a
+name of `ValidateZones` is validated before a connection moves (chapter 8, *As built* for chapter 4).
+Resolution as such does not validate inline ([Secure Name Resolution](README.md), section 2.6): a
+dial by a name of such a zone takes the answer of its authenticated name server, as every other dial.
 
 
 ## 5. Testing subscriptions from the CSMS
@@ -712,8 +716,9 @@ Following [DNS Push](DNS-Push.md) (section 10.3), whose steps 1 to 3 Hermod has 
    endpoint zone a CSMS serves (section 2.3), and draining a node as one operation.
 5. **WWCP_OCPP**: `SubscribeDNS` / `PushDNS`; `GetDNSSubscriptions`, `TestDNSPush`,
    `NotifyDNSPushTestResult` for 2.1 and 1.6; the variables and events of chapter 6.
-6. **Hermod**: inline DNSSEC validation in the DNS client, and approach A of section 4.2 for
-   `ValidateZones`.
+6. **WWCP_Node**: approach A of section 4.2 for `ValidateZones`, with Hermod's validator in the
+   node (decided by Achim Friedland on 2026-12-12, instead of inline validation in Hermod's DNS
+   client).
 7. **Tests**: the criteria of chapter 9 over TLS, SSH and OCPP, with a station behind a Local Controller
    behind a CSMS.
 
@@ -752,7 +757,7 @@ included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/O
   is no target: `DNSChangeMoveFailed`, and the connection stays. `Reconnect` closes the SSH
   connection first. A connection through a jump host's tunnel knows no address of its own and does
   not move.
-- Not built: the DNSSEC of chapter 4. Tested end to end in
+- The DNSSEC of chapter 4 is a step of its own (below). Tested end to end in
   [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`): O1 and O9 against two nodes of one CSMS on two addresses,
   O2 with a node that cannot be reached and with one that answers `409`, O3, O6 with a budget of
   one, O7, and O8 against nodes without `KeepExisting`. Over SSH in
@@ -814,7 +819,8 @@ the DNS page showing the inventory), in [Hermod #490](https://github.com/Vanahei
   `includeRecords`, the records; every connection dialled by a name with `dialledThrough`, `current`,
   a pending move, the last one and the moves of the hour; and of a node with a push proxy, `proxied`
   from the proxy's upstreams (Hermod #490). `Disabled` where the node subscribes nowhere. At most 64
-  subscriptions are listed. `dnssec` waits for chapter 4.
+  subscriptions are listed. `dnssec` says, per subscription of a validated zone, what its name
+  validated as at its last change (chapter 4, below).
 - `TestDNSPush` refuses, before anything is asked, `Disabled`, `UnknownServer`, `NotPermitted` (an
   address, `localhost`, a name under `.local`, no name), `InvalidRecordType`, `NoPushServer` (no name
   server over TLS, SSH or OCPP whose `push` is true, or not the one named) and `Busy` (a test running,
@@ -825,7 +831,8 @@ the DNS page showing the inventory), in [Hermod #490](https://github.com/Vanahei
   `Subscribed` follows the first push, with its records; `Completed` with `Received` when `expect`
   arrives (compared as presentation format, with or without quotes), `NoPush` after `timeout`,
   `NotConnected` when the session ends, `Refused` or `NotSupported` where the subscription was not
-  taken. `Bogus` waits for chapter 4.
+  taken; `Bogus` where `expect` arrived for a name of a validated zone and validated neither as
+  `Secure` nor as `Insecure` (chapter 4, below), `dnssec` saying what it came to.
 - Every node has `dnsSubscriptions` and `testDNSPush` on its command line, and
   `GET v1/configuration/dns/subscriptions`, `GET` and `POST v1/configuration/dns/pushTest` on its
   JSON API; the DNS page shows the inventory, read only.
@@ -844,6 +851,47 @@ the DNS page showing the inventory), in [Hermod #490](https://github.com/Vanahei
   carries one push client at a time -, and kept away for a Retry Delay; seen once in a full station
   run. Fixed in [Hermod #495](https://github.com/Vanaheimr/Hermod/pull/495) (merged as 4651b7e4):
   the push client is let go of before the next watch can take the session.
+
+**As built**, the DNSSEC of chapter 4 (decided by Achim Friedland on 2026-12-12: validated in the
+node, for moves only; the root's trust anchors built in and a CPO's own in the configuration, not
+over OCPP; TLSA not now), in [WWCP_Node 2e1e750](https://github.com/OpenChargingCloud/WWCP_Node/commit/2e1e750), [WWCP_OCPP faf6dc8e](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/faf6dc8e) and
+[ChargingStation 3db65ba](https://github.com/OpenChargingCloud/ChargingStation/commit/3db65ba):
+
+- `dns.dnssec` in the node's configuration: `validateZones`, at most 16 zones, the root refused, and
+  `trustAnchors`, at most 16 DS records in presentation format (`cpo.example. IN DS 12345 13 2 ...`,
+  digest types 1, 2 and 4). The root's KSK-2017 and KSK-2024 are built in. The chain is walked to the
+  closest anchor, so private zones under an anchor of their own and public ones under the root are
+  validated side by side. No rollover of RFC 5011: a CPO's own anchor is changed in the configuration.
+- A pushed change of a name at or under a validated zone is a reason to ask (section 4.3). The node
+  asks its name servers in their order with the DO bit, each with a client of its own and no cache,
+  and validates A and AAAA with Hermod's validator; the worse result of the two counts.
+  - `Secure`: the move of section 3.4 goes on, and only to an address of that answer. A dial that
+    ended elsewhere is let go of and is `DNSChangeMoveFailed`, over SSH as well.
+  - `Insecure`: the name is treated as one that is not validated.
+  - `Bogus`, or `Indeterminate` (no answer, no signatures): nothing moves. `DNSChangeBogus` is said
+    once per name until a change validates again, with the result and why in its techInfo.
+- Until its time servers have set the clock, the node validates nothing: `DNSSECStatus` is `NoTime`,
+  every change of a validated zone is `Indeterminate`, and nothing moves (section 4.4, O15).
+  `NoTrustAnchor` is never said, as the root's anchors are always there.
+- Ordinary dials, and names outside the zones, are not validated: resolution does not validate
+  inline. Records kept by a subscription are not held to the expiry of their signatures (section
+  4.4); a validated answer is asked for anew at every change instead.
+- OCPP 2.1: `DNSClientController.ValidateZones` and `DNSSECStatus`. `ValidateZones` is a
+  comma-separated list, as `PushNames` is, since a MemberList takes its members from a ValuesList.
+  OCPP 1.6: `dns.validateZones` and, read only, `dns.dnssecStatus`. Setting the zones over OCPP
+  leaves the trust anchors as the configuration has them. `DNSChangeBogus` is a security event in
+  2.1 and 1.6. The inventory of chapter 5 says `dnssec` per subscription of a validated zone, and
+  `TestDNSPush` answers `Bogus`.
+- The DNS page shows the status and edits the zones and trust anchors, one a line. The JSON API takes
+  `dnssec` with the rest of the DNS configuration.
+- Not built: TLSA (section 4.5, which waits for DANE on OCPP connections), approach B, and keeping
+  validated records to the expiry of their signatures.
+- Tested in WWCP_Node: `DNSSECPushTests` covers O12, O13, O14 (an unsigned change, then a change that
+  validates), O15, a name outside the zones, the inventory and the probe; `DNSSECConfigurationTests`
+  covers the configuration. In WWCP_OCPP, for a bare node and the station: the variables and the keys.
+  End to end in [ChargingStation 3db65ba](https://github.com/OpenChargingCloud/ChargingStation/commit/3db65ba)
+  (`DNSPushMoveEndToEndTests`): O15 against two nodes of one CSMS, with `DNSChangeBogus` told to the
+  CSMS.
 
 
 ## 9. Test criteria
@@ -890,6 +938,14 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1.
 | Q8 | `GetDNSSubscriptions` and `TestDNSPush` as diagnostic tools of Advanced Diagnostics, specified here as QueryDNS is? | Yes, for OCPP 2.1 and 1.6. |
 | Q9 | Should nodes of one CSMS share their registry of continuity tokens (section 3.5)? | Yes for clusters that use push to drain: otherwise a move under `Probe` meets `409`. The reference implementation's CSMS needs it. |
 | Q10 | Default of `maxMovesPerHour`? | 3. |
+
+Decided by Achim Friedland on 2026-12-12, for building chapter 4:
+
+| # | Question | Decision |
+|---|---|---|
+| Q11 | Validate inline in Hermod's DNS client, or in the node for the changes that move connections? | In the node, for moves: a push of a validated zone makes the node ask again with the DO bit and validate; ordinary dials stay unvalidated. |
+| Q12 | Which trust anchors, and from where? | The root's KSK-2017 and KSK-2024 built in, and a CPO's own DS records in `dns.dnssec.trustAnchors` (file, JSON API, DNS page), not over OCPP; no RFC 5011. |
+| Q13 | Build TLSA (section 4.5) now? | No: it waits for DANE on OCPP connections. |
 
 
 ## 11. Relation to other white papers

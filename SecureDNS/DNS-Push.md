@@ -621,9 +621,9 @@ push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
 of Critical Legal Time Services; of step 5c moves to SRV and
-HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then) and the DNSSEC of
-[DNS Push in Operation](DNS-Push-Operations.md), chapter 4 (see its chapter 8); and step 6 of
-section 10.3. T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`), and over SSH in [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`). T13 and T14 are tested end to end in
+HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then); and step 6 of section 10.3.
+Section 6.4 is built for the changes that move connections, in the node rather than the DNS client
+([WWCP_Node 2e1e750](https://github.com/OpenChargingCloud/WWCP_Node/commit/2e1e750); [DNS Push in Operation](DNS-Push-Operations.md), chapter 8). T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`), and over SSH in [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`). T13 and T14 are tested end to end in
 [ChargingStation 92f54ef](https://github.com/OpenChargingCloud/ChargingStation/commit/92f54ef) (`DNSPushOverOCPPEndToEndTests`), and T5 over OCPP 1.6 against a central system that
 answers `UnknownVendorId`.
 
