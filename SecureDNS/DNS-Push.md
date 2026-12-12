@@ -591,7 +591,9 @@ In Hermod, as of 2026-12-11:
 | DANE for the TLS push servers found by discovery (section 4.4; RFC 8765 section 7.2, RFC 7673), by option and with a DNS client of its own that asks with the DNSSEC OK bit: SRV records that do not validate leave the service unused; a target that the signed SRV records do not name, or whose address or TLSA records do not validate, is skipped; a certificate is matched against the DANE-EE and DANE-TA records (DANE-TA with the name of the target or the zone) and nothing else is asked. Unsigned zones and targets without usable TLSA records are checked as before | [Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469) |
 | What a node needs to serve it: the limits per identity of section 5.2, counted over all sessions of an identity (for the SSH channel the login); events for every `SUBSCRIBE`, its answer and why it was refused, every end of a subscription and every change the proxy passes on (section 5.4); the SSH login for a push server found by discovery, asked per zone; a server that serves SSH channels alone ends its DSO sessions with a Retry Delay when it is replaced | [Vanaheimr/Hermod#477](https://github.com/Vanaheimr/Hermod/pull/477) |
 | The DSO session carried by another protocol (section 4.3): on the client a delegate that sends DSO messages in batches and takes what is pushed, on the server a session per connection that answers `SUBSCRIBE`, `UNSUBSCRIBE` and `RECONFIRM` in batches and pushes `PUSH` and the Retry Delay; a subscription admitted per name and type, as a query would be; no Keepalive, as the connection keeps itself; a session whose push does not arrive is ended. A watch subscribes at once when the connection that carries its session is ready again | [Vanaheimr/Hermod#482](https://github.com/Vanaheimr/Hermod/pull/482) |
+| The upstreams of the push proxy - each name and type with its subscribers, how it is held and the last change -, and a watch held to the name servers it picks (`SubscribeOnlyAt`), for the inventory and the test of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5 | [Vanaheimr/Hermod#490](https://github.com/Vanaheimr/Hermod/pull/490), [Vanaheimr/Hermod#492](https://github.com/Vanaheimr/Hermod/pull/492) |
 | What a station needs for the names it dials (section 6.1): the name servers subscribed at chosen one by one (`SubscribeAt`), and asked again after a change; over TLS the port of DNS Push, dialled in a DSO session of its own where the connection for queries answers `NOTIMP` or `DSOTYPENI` (decision Q3); what each attempt at a name server came to - `Subscribed`, `NotSupported`, `Refused`, `RetryLater`, `NotConnected` - and how many subscriptions are held there; a push proxy that whoever runs it watches names of its own through | [Vanaheimr/Hermod#479](https://github.com/Vanaheimr/Hermod/pull/479) |
+| A watch that takes the push client of a DSO session carried by OCPP while the last one is let go of is no longer told `NotConnected`: the push client is let go of before the session can be taken again | [Vanaheimr/Hermod#495](https://github.com/Vanaheimr/Hermod/pull/495) |
 
 In WWCP_Node, as of 2026-12-11:
 
@@ -601,6 +603,8 @@ In WWCP_Node, as of 2026-12-11:
 | Step 5a for the names a node dials: `push` and `pushPort` per name server, `pushNames` and `pushMoveSpread`; subscribed at the name servers over TLS and SSH whose `push` is true to the hosts of the OCPP connections it makes by itself (HTTPS over `wss://`, A, AAAA), its NTS-KE servers (A, AAAA) and `pushNames`, at most 16; through the push proxy where it serves DNS Push to its logins; the status per name server, and a refusal told once per name server and name | [WWCP_Node 8b336fd](https://github.com/OpenChargingCloud/WWCP_Node/commit/8b336fd) |
 | Step 5b: a name server over an OCPP connection (`transport` `OCPP`) takes subscriptions in the DSO session of that connection, which is ready once its back end accepted the node and ends with it; `SubscribeDNS` served to the connections a node is dialled over where it serves `ResolveDNS`, one session per connection, with the push proxy of the node for names outside its zone; its own zone pushed at once when it changes | [WWCP_Node bbc9c57](https://github.com/OpenChargingCloud/WWCP_Node/commit/bbc9c57) |
 | Step 5c: `dnsChanges` per peer ([DNS Push in Operation](DNS-Push-Operations.md), section 6.1); a WebSocket connection dialled by a name follows a pushed change of its addresses as its peer says - moved make-before-break within the spread, or hung up and dialled under `Reconnect`, staying where nothing is left or the new node refuses -, within its budget of moves; the Connections page shows and writes it. The hosts of the OCPP connections are subscribed to by a node that makes its connection store itself as well | [WWCP_Node 37f7169](https://github.com/OpenChargingCloud/WWCP_Node/commit/37f7169) |
+| The inventory and the test of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5: what the DNS client holds, the connections dialled by a name and what the push proxy holds for others; a probe subscribed to and told as it goes; `dnsSubscriptions` and `testDNSPush` on the command line and the JSON API, the inventory on the DNS page | [WWCP_Node 1303ad4](https://github.com/OpenChargingCloud/WWCP_Node/commit/1303ad4) |
+| Step 5c over SSH: an `ssh://` connection dialled by a name follows a pushed change as a WebSocket connection does, and its whole SSH connection moves ([DNS Push in Operation](DNS-Push-Operations.md), section 3.7) - make-before-break, held to the pins of the connection, the new SSH connection the peer's once OCPP is accepted on it | [WWCP_Node 335eb9f](https://github.com/OpenChargingCloud/WWCP_Node/commit/335eb9f) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
@@ -608,16 +612,18 @@ In WWCP_OCPP, as of 2026-12-11:
 |---|---|
 | Step 5a: the variables of sections 7.1 and 7.2, the OCPP 1.6 keys of section 7.4 and the security event `DNSPushRefused` of section 7.3 (OCPP 2.1 and 1.6); a `Transport` away from TLS and SSH refused while `Push` is true, unless the same request sets it false | [WWCP_OCPP d402b6e0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d402b6e0) |
 | Step 5b: `SubscribeDNS` and `PushDNS` of section 4.3 as OCPP 2.1 messages and as `DataTransfer` over 2.0.1 and 1.6, sent and served by the station, a Local Controller and a CSMS beside `ResolveDNS`; the right `dns:run`; both in the OCPP log as DNS | [WWCP_OCPP d3ad14d3](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d3ad14d3) |
+| Step 5c, the continuity token: given with the `101` over TLS, presented on the next connection, replacing the identity's current connection at once; `TokenGrace`, `PreferPreviousHolder`; kept by a node per endpoint on disk and presented by every client it dials, the move included | [Hermod #488](https://github.com/Vanaheimr/Hermod/pull/488), [WWCP_Core 9fa5754](https://github.com/OpenChargingCloud/WWCP_Core/commit/9fa5754), [WWCP_Node 613a340](https://github.com/OpenChargingCloud/WWCP_Node/commit/613a340) |
+| `GetDNSSubscriptions`, `TestDNSPush` and `NotifyDNSPushTestResult` of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5, for OCPP 2.1 and 1.6, answered by every node and a Local Controller, sent by the CSMS and the central system; `diagnostics:read` | [WWCP_OCPP 1f1862a0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/1f1862a0) |
 | Step 5c: the variables of `OCPPPeerController` and the 1.6 keys `MultiHoming.<peer>.*` of [DNS Push in Operation](DNS-Push-Operations.md), section 6.1; the security events `DNSPushMovedTarget`, `DNSChangeMoveFailed`, `DNSChangeNoTarget` and `DNSChangeMoveBudget`; the CALLs outstanding to a peer waited for before its old connection is closed | [WWCP_OCPP 02a265cf](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/02a265cf) |
 
 Not built: DNS Push on DNS over TLS at a node, as no node serves DNS over TLS yet; DANE for the TLS
 push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
-of Critical Legal Time Services; of step 5c the continuity token, moves over SSH, moves to SRV and
+of Critical Legal Time Services; of step 5c moves to SRV and
 HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then) and the DNSSEC of
 [DNS Push in Operation](DNS-Push-Operations.md), chapter 4 (see its chapter 8); and step 6 of
-section 10.3. T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`). T13 and T14 are tested end to end in
+section 10.3. T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`), and over SSH in [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`). T13 and T14 are tested end to end in
 [ChargingStation 92f54ef](https://github.com/OpenChargingCloud/ChargingStation/commit/92f54ef) (`DNSPushOverOCPPEndToEndTests`), and T5 over OCPP 1.6 against a central system that
 answers `UnknownVendorId`.
 
@@ -643,8 +649,9 @@ answers `UnknownVendorId`.
      *Built.*
    - 5c. The station's reactions of section 6.2 and [DNS Push in Operation](DNS-Push-Operations.md),
      section 3: the move within `PushMoveSpread`, all four modes of `onDNSChange`, and
-     `DNSPushMovedTarget`. *Built, without the continuity token, for WebSocket connections and
-     following addresses (decided by Achim Friedland on 2026-12-11); the token and SSH follow.*
+     `DNSPushMovedTarget`. *Built for WebSocket and SSH connections - over SSH the whole SSH
+     connection moves - and following addresses (decided by Achim Friedland on 2026-12-11), with the
+     continuity token of WebSocket connections.*
 6. [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests): the criteria of chapter
    11 for client and server, against a scripted peer and against an independent implementation of
    RFC 8765 where one can be found.

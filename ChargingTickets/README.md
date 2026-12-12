@@ -523,15 +523,24 @@ the status list:
 ```
 {
   "operators": [ { "cpo": "DE*GEF",
-                   "roots": [ { "kid": "<SHA-256 of the certificate, hex>", "notAfter": "...",
-                                "pem": "-----BEGIN ..." } ] } ]
+                   "roots": [ { "kid": "<SHA-256 of the certificate, hex>", "subject": "...",
+                                "notAfter": "...", "pem": "-----BEGIN ..." } ] } ]
 }
 ```
 
 The EMSP learns them where it learns of the CPO - its OCPI peering, or a roaming network that
 attests the CPO and its keys -, as a CPO learns the EMSP's issuers. They are public keys; what
 the list tells is with whom the EMSP peers, and so it is given to the apps of its accounts
-alone. A root is believed until its `notAfter`, and not after.
+alone. A root is believed until its `notAfter`, and not after, and while the EMSP peers with
+its CPO: a CPO that is no longer a roaming partner takes its roots with it.
+
+Each root is one certificate of a CA (`cA` true in its basic constraints), of any algorithm,
+not a chain: the chain up to it comes with the challenge (§10.5). Its `kid` is the SHA-256 of
+its DER, as an issuer's. OCPI carries no roots today (§13), so the reference implementation
+takes them from the EMSP's partner managers: `POST /api/v1/tickets/operators`
+`{"cpo", "pem"}` adds one, `DELETE /api/v1/tickets/operators/{cpo}/roots/{kid}` takes it
+away. A partner manager is shown the roots that are over as well, under `"over"`; an app
+never.
 
 ### 10.3 The status list
 
@@ -1016,9 +1025,10 @@ M', both halves, the key files and certificate requests - it checks against the 
   station that checks ES256 alone start ES256 tickets offline. Not done: a station offline
   believes for long, and is to check the composite.
 - **The CPO's root on a phone offline** (§10.5): the EMSP hands out the roots of the CPOs it
-  knows over OCPI, read with the tickets and again with every status list (§10.2); a station
+  peers with, read with the tickets and again with every status list (§10.2); a station
   the app cannot prove there and then is checked once the app is online again. Decided
-  (Achim, 2026-12-11). How OCPI itself might carry a CPO's roots is open.
+  (Achim, 2026-12-11). OCPI carries no roots: the reference implementation's partner managers
+  enter them; how OCPI itself might carry them is open.
 - **A signed answer of the station** (§10.7): the station might sign its answer with its key,
   over the SHA-256 of the start request, as the holder's evidence beside the meter's.
 - **Required conditions told in the ticket.** Today an app learns what is required from the
