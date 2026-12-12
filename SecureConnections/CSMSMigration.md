@@ -427,10 +427,16 @@ Without atomic updates a CSMS writes in this order, each step valid on its own:
 which order they are applied, nor what happens to the others when one is rejected. The station
 applies them in the order of the request, and each one that is accepted stays accepted.
 
-*Reference implementation*: A request for `OCPPPeerController` with the data consistency model
-`ACID` or `BASE` is answered `Rejected` with `reasonCode` `UnsupportedRequest` for every entry:
-the peers are written one entry at a time, as this section describes, and nothing would be rolled
-back.
+*Reference implementation*: With `IndependentRequests` (standard OCPP), the peers are written one
+entry at a time in request order, as this section describes. With `dataConsistencyModel: "ACID"` or
+`"BASE"` ([Safe & Secure OCPP v2.x Device Model Updates](../SafeAndSecureDeviceModelUpdates/README.md)),
+entries are validated and applied inside an atomic `ConnectionStore` transaction (`TryTransaction`)
+in semantic dependency order (`Url` → `Identity` → credentials/version/profile → `Kind`/`MayTakeOver`
+→ `Enabled = true` → `ConnectionMode = Persistent` → `Role = Primary` → `ConnectionMode = OnDemand`
+→ other roles → `Enabled = false` → `Remove`), persisted together to `authentications.json` and
+`peers.json`, and announced once — or rolled back completely (`Rolledback` for valid siblings, with
+zero orphan credentials and no `OnConnectionsChanged` event). Under `BASE`, each peer
+(`OCPPPeerController[<id>]`) is one atomic unit of its own.
 
 ### 4.4 Why atomic Device Model updates would matter here
 

@@ -29,6 +29,7 @@ Let’s advance the future of interoperable, secure, and open electric vehicle i
 - [DNS over OCPP](SecureDNS/DNS-over-OCPP.md): DNS messages inside OCPP, to the Local Controller or CSMS a station is connected to anyway (EU RED/CRA) *(Draft)*
 - [DNS Push Notifications for OCPP](SecureDNS/DNS-Push.md): changed records pushed to the stations at once, over TLS, SSH or OCPP (EU RED/CRA) *(Draft)*
 - [QueryDNS](SecureDNS/QueryDNS.md): a CSMS has a charging station resolve a name with its own name servers, pins and root CAs, and learns what it got (EU RED/CRA) *(Draft)*
+- [SSH Host Key Fingerprints in the DNS (SSHFP)](SecureDNS/SSHFP.md): SSH clients adopt host key pins from SSHFP records, at a DNSSEC level per entry (EU RED/CRA) *(Draft)*
 
 - DNS Service Records for High-Availability *(Upcoming)*
 
@@ -67,6 +68,7 @@ JSON has become the de facto standard for data representation within the EV char
 A more expressive alternative is *Concise Binary Object Representation (CBOR)*, a compact, binary data format that extends the JSON data model with additional data types and more precise representations and extension points, addressing many of JSON's limitations. EVQI therefore builds upon CBOR, extending it with domain-specific data structures and semantics for the precise, interoperable, and verifiable exchange of metrological measurements and related information.
 
 - [Metrological CBOR (CBOR Tag 44252)](MetrologicalCBOR/README.md) (EU MID)
+- [OCPP over CBOR and Metrological CBOR (mCBOR)](MetrologicalCBOR/OCPP-over-CBOR.md): why CBOR and Tag 44252 are a better fit for OCPP than JSON, WebSocket and SSH subprotocol negotiation (`ocpp2.1cbor` / `ocpp2.1+cbor`), COSE signatures across mixed JSON/CBOR hops, and the `MessageEncodingController` device model component (EU RED/CRA, EU MID) *(Draft)*
 
 
 ### 2.2 EVQI End-to-End Security

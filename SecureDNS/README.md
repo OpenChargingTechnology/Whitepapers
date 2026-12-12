@@ -19,6 +19,7 @@ This directory holds the papers on name resolution for OCPP:
 - [DNS Push Notifications for OCPP](DNS-Push.md) *(draft)*: subscriptions to the records a station depends on, and changes pushed at once over TLS, SSH or OCPP, with the Local Controller as push proxy of its station network.
 - [DNS Push in Operation](DNS-Push-Operations.md) *(draft)*: putting DNS Push to work in a station network - who subscribes and who serves, whether and how a connection follows a pushed change (a setting per connection, make-before-break with the continuity token), DNSSEC for pushed records, and tests of subscriptions from the CSMS (`GetDNSSubscriptions`, `TestDNSPush`).
 - [QueryDNS](QueryDNS.md): the request of a CSMS that has a charging station resolve a name the way it resolves names itself, and its response - which name server answered, what was made of its certificate and whether the answer is DNSSEC-secure; a diagnostic tool of [Advanced Diagnostics for OCPP](../AdvancedDiagnostics/README.md#diagnostic-tools).
+- [SSH Host Key Fingerprints in the DNS (SSHFP)](SSHFP.md) *(draft)*: SSH clients look up the SSHFP records of their server before they connect and adopt a matching one as a host key pin - at a level per entry (`Off`, `Any`, `Resolver`, `DNSSEC`), following key rotations or not; a variant of trust on first use.
 
 <!--  -->
 <!--  -->
