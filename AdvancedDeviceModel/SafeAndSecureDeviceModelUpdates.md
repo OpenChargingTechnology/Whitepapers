@@ -634,7 +634,7 @@ sequenceDiagram
 
 ### 8.1 Interaction with End-to-End Message Signatures and Signer Roles
 
-In [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md) (sections 5.2 and 5.3, decision Q6), `SetVariables` requests are authorized **per entry** against the station's policy table and node role permissions (`<resource of the component>:edit`, e.g., `dns:edit`, `nts:edit`, `configuration:edit`, `signatures:edit`).
+In [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md) (Sections 3 and 4, decision D5) and [RBAC for the OCPP v2.x Device Model](RoleBasedDeviceModelAccess.md), `SetVariables` requests are authorized **per entry** against the station's policy table and node role permissions (`<resource of the component>:edit`, e.g., `dns:edit`, `nts:edit`, `configuration:edit`, `signatures:edit`).
 
 Combining per-entry authorization with transactional models follows a strict fail-closed rule:
 
@@ -1095,7 +1095,8 @@ An implementation claiming conformance to this white paper should pass the follo
 - [Advanced OCPP v2.x Device Model (Overview)](README.md) — Overview of the OCPP v2.x Device Model, its architectural limitations, and companion specifications.
 - [Structured & Typed Values for the OCPP v2.x Device Model](StructuredDeviceModelValues.md) — Companion specification introducing wire-format-agnostic `Array`, `Object`, `Binary`, and `Any` data types, `NativeJSON` / `NativeCBOR` value encodings, semantic CAS, structured patches (`MergePatch` / `JsonPatch` / `SetAddRemove`), and `DeviceDataCtrlr` capability discovery.
 - [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](RoleBasedDeviceModelAccess.md) — Applying the unified node role model (`systemadmin`, `installer`, `cpo`, `support`, `viewer`, `ReadSecrets`) to Device Model reads, writes, reports, monitoring, and privileged secret access.
-- [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md) — End-to-end JWS/COSE message signatures, per-entry RBAC for `SetVariables` / `GetVariables`, and policy enforcement.
+- [Role-Based Access Control (RBAC) in EV Charging Infrastructure](../RBAC/README.md) & [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md) — Unified RBAC architecture, bidirectional OCPP request/response authorization, policy enforcement, and EU CRA / NIS2 compliance.
+- [Signed OCPP Messages](../SignedMessages/README.md) — End-to-end JWS/COSE message signatures, protected OCPP frame headers, and canonicalization.
 - [Roles and Rights of Connections](../SecureConnections/ConnectionRolesAndRights.md) — Connection-level roles and permissions.
 - [Secure Name Resolution for OCPP](../SecureDNS/README.md) & [DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md) — Real-world consumer of `ACID`, `BASE`, `INewInstancesSource`, `oldAttributeValue`, and CSMS/NTS-KE liveness pre-flight checks.
 - [Secure Time Synchronization for OCPP](../SecureTimeSync/README.md) & [NTS Client Configuration](../SecureTimeSync/NTSClientConfiguration.md) — Real-world consumer of `ACID`, `BASE` per client group, `oldAttributeValue`, and legal metrological logging.

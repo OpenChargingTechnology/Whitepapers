@@ -1,7 +1,7 @@
-# Signed OCPP Messages and Signer Roles
+# Signed OCPP Messages
 
-**Version 0.2, Draft**, 2026-11-12
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (signature policies, user roles), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the signed OCPP messages), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (station)
+**Version 0.3, Draft**, 2026-12-12
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · companion specifications: [EVQI Role-Based Access Control](../RBAC/README.md), [OCPP Role-Based Access Control from Signed Requests and Responses](../RBAC/OCPPRoleBasedAccess.md), [RBAC for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md) · reference implementations: [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (JWS/COSE signatures, protected header, signed data objects), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the signed OCPP messages), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (station)
 
 TLS authenticates a hop, not an author. A Local Controller, a load balancer, a protocol gateway
 or a CSMS that relays a command for somebody else ends the TLS connection and can read and change
@@ -16,34 +16,25 @@ For several years the WWCP_OCPP reference implementation has carried an answer t
 - Every OCPP request and response may carry a `signatures` array.
 - A *signature policy* decides which messages a node signs with which key, and how it verifies
   what it receives.
-- *User roles* bind public keys to roles, so that a station can make the execution of a request
-  depend on who signed it.
+- *Signer roles* bind public keys to roles, so that a node can make the execution of a request —
+  or the acceptance of a response — depend on who signed it.
 
-The extensions have tests, but they were never written down outside the code.
+This paper specifies the **cryptographic wire and verification layer** of signed OCPP messages
+and signed data objects:
 
-This paper writes them down and takes them further:
+- Chapter 1 documents the starting point in `WWCP_OCPP` and how it relates to the signed messages
+  of OCPP 2.1 (Part 4, chapter 7).
+- Chapter 2 lists the audit findings on the original Format-0 implementation.
+- Chapter 3 states the cryptographic requirements and non-goals.
+- Chapter 4 specifies **what a signature covers**: the protected OCPP header, detached General JWS
+  over RFC 8785 (JCS) canonical JSON, `COSE_Sign1` over RFC 8949 deterministic CBOR across
+  JSON/CBOR hops, relayed requests, and `SignedDataObject`.
+- Chapter 5 defines the handoff from verified signatures to **[Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md)**, where the policy table, unified node roles, bidirectional request/response RBAC, and role/key provisioning (formerly Chapters 5 and 6 of v0.2) are now consolidated.
 
-- Chapter 1 documents what is implemented and how it relates to the signed messages of OCPP 2.1
-  (Part 4, chapter 7).
-- Chapter 2 lists what is wrong with it. In particular it answers three questions that were left
-  open:
-  - What does a signature cover? Is the OCPP frame, with the action, protected?
-  - What can the rule engine that maps messages to keys and roles express?
-  - How do roles and their keys get onto a charging station?
-- Chapters 4 to 6 propose the answers: what a signature covers (chapter 4), a policy that maps
-  messages to signer roles (chapter 5), and the provisioning of roles and keys with new device
-  model components and messages (chapter 6).
-
-[EVQI Transport](../EVQITransport/README.md), chapter 7, already sets the direction for CBOR
-channels:
-
-- COSE signatures with the OCPP context in the protected header;
-- messages signed by default;
-- effective permission = connection role ∩ signer role.
-
-This paper is the detailed design of the JSON side and of the *signer role* that EVQI refers to.
-The rights profile of a peer, for a station connected to several back ends (EVQI section 11.3.3),
-is the third factor of the same intersection.
+[EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), chapter 7, sets the same
+cryptographic direction for CBOR channels: COSE signatures with the OCPP context in the protected
+header, messages signed by default, and effective permissions formed by intersecting transport and
+end-to-end signer roles ([RBAC Overview](../RBAC/README.md)).
 
 ---
 
@@ -54,90 +45,53 @@ is the third factor of the same intersection.
 2. [Findings](#2-findings)
 3. [Requirements and non-goals](#3-requirements-and-non-goals)
 4. [What a signature covers](#4-what-a-signature-covers)
-5. [From messages to signer roles: the policy](#5-from-messages-to-signer-roles-the-policy)
-6. [Provisioning roles and keys on a charging station](#6-provisioning-roles-and-keys-on-a-charging-station)
-7. [Implementation plan](#7-implementation-plan)
-8. [Questions and decisions](#8-questions-and-decisions)
-9. [References](#9-references)
+5. [Authorization, signer roles, and provisioning (moved to `RBAC/`)](#5-authorization-signer-roles-and-provisioning-moved-to-rbac)
+6. [Implementation plan](#6-implementation-plan)
+7. [Questions and decisions](#7-questions-and-decisions)
+8. [References](#8-references)
 
 ---
 
 ## 0. Summary
 
-**What exists.** WWCP_OCPP signs and verifies the payload of every OCPP 1.6 and 2.1 request and
-response, and of every OCPP 2.1 SEND message:
+**What existed at the start.** WWCP_OCPP signed and verified the payload of every OCPP 1.6 and 2.1
+request and response, and of every OCPP 2.1 SEND message:
 
-- The signature is ECDSA over secp256r1, secp384r1 or secp521r1.
-- It is carried in a `signatures` array inside the payload.
-- Signature policies of signing and verification rules select keys and actions by the message's
-  JSON-LD context, which can be matched by prefix.
-- A user role is an id with a set of public keys. One handler, `SetVariables` of the test station
-  node, executes only for the `admin` role once roles are configured.
-- Messages to manage roles and policies over OCPP exist in name.
+- The signature was ECDSA over secp256r1, secp384r1 or secp521r1.
+- It was carried in a `signatures` array inside the payload.
+- Signature policies of signing and verification rules selected keys and actions by the message's
+  JSON-LD context, matched by prefix.
+- A user role was an id with a set of public keys; one handler (`SetVariables` of the test station
+  node) checked for `admin`.
 
-**What is wrong.** The most important findings of chapter 2 are these:
+**What was wrong (Chapter 2).**
 
-1. **The action is protected; the frame is not.** A signature covers the payload plus a
-   JSON-LD `@context` that names the action, its direction and, for the core messages, the
-   protocol version. The receiver rebuilds that context from the action of the frame. A payload
-   therefore cannot be moved to another action, which answers the first open question better
-   than feared.
-   - Not covered: the message ID, the destination, the source, a time and a nonce. A signed
-     request can be replayed at any time, and to any station that trusts the same key. A signed
-     response can be passed off as the answer to another request of the same action.
-   - The signer's name, description, timestamp and algorithm lie outside the signature.
-2. **A valid signature only says "signed by the key it carries".** The verifier takes the public
-   key from the signature itself. Trust only begins with the role check, and the code base has a
-   single one.
-3. **Stripping the signatures is enough.** A message without signatures passes a `VerifyAll`
-   rule, because then the policy's default action (`AcceptUnverified`) decides.
-   - The verification actions `Drop` and `Reject` let the message through.
-   - The signing actions other than `Sign` have no effect.
-4. **What is verified is the library's own re-serialization of the parsed message**, not the
-   bytes received.
-   - Only another WWCP_OCPP can verify it, and fields the parser does not know are not covered.
-   - A standard peer validating against the OCPP 2.1 schemas refuses the message, because every
-     schema says `additionalProperties: false`.
-5. **The management messages cannot carry what they manage.**
-   - `AddUserRole` sends neither the role's id nor its keys, and its own parser requires the id.
-   - `UpdateUserRole` and `DeleteUserRole` carry nothing at all.
-   - A signature policy loses its rules on the wire.
-   - The station accepts all of them and stores nothing.
-   - Since WWCP_Core d082f10a and WWCP_OCPP bc018f17 (2026-11-13) the first and the third
-     no longer hold: a role is sent with its id and its keys, a policy with its rules, and
-     both with public keys alone (section 1.3.7). The other two stand.
+1. **The action was protected; the frame was not.** Not covered: message ID, destination, source,
+   signing time, expiry, nonce, response-to-request hash, and signer metadata.
+2. **A valid signature only said "signed by the key it carries".** Trust only began with a role
+   check.
+3. **Stripping the signatures was enough** under the old `VerifyAll` fallback (`F1`–`F3`).
+4. **Verification ran on re-serialized models rather than received bytes**, and violated strict
+   OCPP 2.1 `additionalProperties: false` schemas.
+5. **Management messages for roles and policies were incomplete.**
 
-**What is proposed.**
+**What is specified and built.**
 
-1. **A protected header in every signature, carrying the OCPP context.** It holds the protocol
+1. **A protected header in every signature, carrying the OCPP context** (Chapter 4): protocol
    version, message type, action, message ID, source, destination, signing time and expiry,
-   optionally a nonce, the key id and algorithm, and for a response the hash of the signed request
-   (chapter 4).
+   optional nonce, key id and algorithm, and — for a response — `OCPPRequestHash` over the
+   signatures of the request it answers.
    - The same field set serves two encodings:
-     - the embedded `signatures` array, as a detached General JWS over the RFC 8785
-       canonicalization of the payload;
-     - COSE on EVQI's CBOR channels.
-   - The OCPP 2.1 `<Action>-Signed` wrapper is not among them: it is not built, and a standard
-     peer is sent no signature (Q9).
-2. **A policy table instead of hand-written checks** (chapter 5).
-   - Each action, and each component and variable of the device model, says which signer roles
-     it requires and how many of them (a quorum).
-   - Each entry also says what happens when that is not met.
-   - The adapter evaluates the table before any handler runs, together with the connection role
-     and the peer's rights profile.
-3. **One role model for every way into a node.** A role is the node's `Role`: a name and
-   permissions of the form `resource:operation`. It is the same whether somebody signs in to the
-   web interface, opens the SSH console or signs an OCPP message.
-4. **Provisioning with a root of trust** (chapter 6).
-   - An *owner* key is installed out of band: at manufacture, or on site with physical presence.
-   - Role assignments are signed, versioned data objects. They are installed by
-     `AddSignerRole` / `UpdateSignerRole` / `DeleteSignerRole`, which replace today's
-     `AddUserRole` / `UpdateUserRole` / `DeleteUserRole`, and read by a new `GetSignerRoles`. Or
-     they come as certificates with EVQI's role extension under a `MessageSigningRootCertificate`.
-   - Two device model components, `MessageSignatureController` and
-     `SignerRoleController[<role>]`, plus OCPP 1.6 configuration keys, configure the rest.
-5. **Fix the verification semantics first.** It is the smallest step, it can be tested on its
-   own, and it needs no new message (chapter 7, phase 1).
+     - the embedded `signatures` array, as a detached General JWS over the RFC 8785 (JCS)
+       canonicalization of the received payload;
+     - `COSE_Sign1` over deterministic CBOR on EVQI's CBOR channels (`ocpp2.1cbor`, `ocpp1.6cbor`),
+       surviving JSON ↔ CBOR translation hops.
+   - The OCPP 2.1 `<Action>-Signed` wrapper is not used; a standard peer is sent no signature (Q9).
+2. **Role-based access control and provisioning** — consolidated in **[OCPP Role-Based Access Control from Signed Requests and Responses](../RBAC/OCPPRoleBasedAccess.md)** and **[RBAC for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md)**:
+   - Declarative policy table with M-of-N quorums, payload field conditions, and per-variable Device Model delegation;
+   - Unified `WWCP_Node` role model (`resource:operation`) across Web UI, SSH console, and bidirectional OCPP requests *and* responses;
+   - Out-of-band `systemadmin` root of trust, versioned `SignedDataObject` role assignments (`AddSignerRole` / `UpdateSignerRole` / `DeleteSignerRole` / `GetSignerRoles` / `SetSignaturePolicy` / `GetSignaturePolicy`), X.509 role certificates, and `MessageSignatureController` / `SignerRoleController[<role>]`.
+3. **Verification semantics fixed first** (Chapter 6, Phase 1 & Phase 2), backed by cross-language test vectors ([test-vectors/](test-vectors/README.md)).
 
 ---
 
@@ -728,7 +682,7 @@ Local Controller without touching the original.
 
 **Until phase 4: key pin sets.** Signed data objects are verified only from phase 4 on. Until
 then, the key pin sets of
-[Key Pins and TLS 1.3 Raw Public Keys](../EVQITransport/RawPublicKeys.md) (section 5.7, work
+[Key Pins and TLS 1.3 Raw Public Keys](../SecureConnections/RawPublicKeys.md) (section 5.7, work
 package K4) are protected by a message signature, as on the SSH path (a signed `SetVariables`):
 
 - The station's verification rule for pin sets opts out of the `iat`/`exp` check, so that a
@@ -743,510 +697,30 @@ package K4) are protected by a message signature, as on the SSH path (a signed `
 
 ---
 
-## 5. From messages to signer roles: the policy
+## 5. Authorization, signer roles, and provisioning (moved to `RBAC/`)
 
-### 5.1 The decision chain
+Cryptographic verification (Chapter 4) proves **mathematical integrity, frame binding, freshness,
+and request-response correlation (`OCPPRequestHash`)**, producing a set of verified signature records
+(`VerificationStatus.ValidSignature`) identified by canonical key thumbprint (`kid`) or certificate
+hash (`x5t#S256`), together with the verified frame claims (`OCPPAction`, `OCPPMessageTypeId`,
+`OCPPSource`, `OCPPDestination`, `iat`).
 
-```mermaid
-flowchart LR
-  A[Frame received] --> B{Connection role<br/>and peer rights allow<br/>the action?}
-  B -- no --> X1[CALLERROR SecurityError]
-  B -- yes --> C{Signatures valid,<br/>header matches frame,<br/>fresh?}
-  C -- invalid --> X2[CALLERROR SecurityError<br/>+ security event]
-  C -- valid or none --> D[Signer roles:<br/>key → role assignments<br/>or certificate role]
-  D --> E{Policy entry for<br/>action / component / variable<br/>satisfied?}
-  E -- no --> X3[CALLERROR SecurityError<br/>or per-entry Rejected]
-  E -- yes --> H[Handler]
-```
+How a Charging Station, Local Controller, or CSMS derives **roles** and **Role-Based Access Control
+(RBAC) permissions** from those verified signatures — and how keys, role assignments, and signature
+policies are provisioned — has been consolidated into the dedicated [`RBAC/`](../RBAC/README.md)
+specification suite (replacing Chapters 5 and 6 of v0.2 of this document):
 
-**Effective permission = connection role ∩ peer rights ∩ signer role** (EVQI 7.4 and
-11.3.3). The chain runs **in the adapter, once, for every action**, before the handler. Today it is
-the handler's job, and only one handler does it.
-
-### 5.2 The policy table
-
-A policy entry:
-
-```json
-{
-    "id":            "firmware",
-    "match":         { "action": "UpdateFirmware", "direction": "CSMS->CS", "versions": ["ocpp2.0.1", "ocpp2.1"] },
-    "require":       { "anyOf": ["release-manager"], "count": 2 },
-    "onViolation":   "Refuse",
-    "description":   "Firmware updates need two release managers"
-}
-```
-
-| Field | Meaning |
-|---|---|
-| `match.action` | the OCPP action as on the wire, or `*`; no library-internal context names |
-| `match.direction` | `CSMS->CS` or `CS->CSMS`; on a Local Controller per side |
-| `match.versions` | optional, default all |
-| `match.component`, `match.variable`, `match.instance`, `match.evse` | for `SetVariables`, `GetVariables`, `SetVariableMonitoring`, `GetReport`: one entry per device model target; wildcards allowed |
-| `match.where` | optional conditions on payload fields with a closed set of operators (`equals`, `in`), e.g. `{ "type": { "in": ["Immediate"] } }` for `Reset`, `{ "chargingProfile.chargingProfilePurpose": { "equals": "ChargingStationMaxProfile" } }` for `SetChargingProfile` |
-| `require` | `Unsigned` (no requirement), `AnySigner` (a valid signature by any assigned role), or `anyOf` / `allOf` of role ids with `count` (quorum, n of m distinct keys) |
-| `onViolation` | `Refuse` (CALLERROR `SecurityError`, security event) or `Record` (execute, security event; for a migration) |
-
-Resolution and defaults:
-
-- **The most specific entry wins.** Component and variable beat component, component beats the
-  action, an action beats `*`, and `where` beats no `where`. Two equally specific entries that
-  both match are a configuration error, refused when the policy is written.
-- **The default entry** (`*`) decides everything else: `Unsigned` while
-  `MessageSignatureController.Mode` is `Off` or `Observe`, the configured default when it is
-  `Enforce` (Q5).
-- **`SetVariables` and friends are decided per entry.** An entry outside the signer's rights gets
-  `Rejected` with `reasonCode` `NotAuthorized` (Q6). The rest is applied as the request's
-  *DataConsistencyModel* says, so `ACID` refuses the whole request.
-- **The policy protects itself.** Writing the policy, the roles or the components of section 6.3
-  requires the permission `signatures:edit`, whatever the table says. By default only the node's
-  `systemadmin`, the owner of section 6.1, holds it.
-
-### 5.3 Roles are the node's roles
-
-[WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node/blob/ae966592/WWCP_Node/Web/Role.cs)
-has a role model already:
-
-- **Role.** A role is a name with permissions of the form `resource:operation`, e.g. `dns:edit`
-  or `*:read`.
-- **Operations.** There are three: `read`, `edit` and `run`.
-- **Configuration.** Roles are data, and the configuration file may add roles or change them.
-- **Usage.** The web interface and the SSH console check against it.
-- **The node's roles.** The node brings two: `systemadmin` (`WWCPNode.AdminRole`, every operation
-  on `*`, which the configuration file cannot narrow) and `viewer` (`*:read`). Each kind of node
-  adds its own: `cpo` and `installer` on a charging station, `cpo` on a Local Controller. Q12
-  adds a third role to the node: `support`.
-- **The resources.** The node's are `configuration`, `dns`, `nts`, `certificates`, `ssh` and
-  `log` (`NodeResources`). Each kind of node adds what it is made of:
-  - a charging station `evses`, `rfid`, `availability`, `power`, `calibration`, `display`,
-    `session`, `connections`, `v2g`, `meters`, `providers`, `nameplate` and `commissioning`
-    (`StationAccess`);
-  - a Local Controller `csms`, `stations` and `openadr` (`LocalControllerAccess`).
-
-This paper uses the same roles for signed messages:
-
-- A role assignment (section 6.2) binds keys to a node role. There is no separate "user role"
-  vocabulary.
-- Each OCPP action is mapped to the permission it needs. The mapping is a table the station
-  ships, and the policy table of section 5.2 can override it. On a charging station:
-
-| Action | Permission | Note |
-|---|---|---|
-| `GetVariables`, `GetBaseReport`, `GetReport` | `<resource of the component>:read` | per entry. `DNSClientController` → `dns`, `NTPClientController` → `nts`, unknown → `configuration`. A report leaves out what its signers may not read |
-| `SetVariableMonitoring` | `<resource of the component>:edit` | per entry: a monitor changes what the station does with its variable. Decided 2026-11-12 for now; to be refined |
-| `SetVariables` | `<resource of the component>:edit` | per entry |
-| `GetMonitoringReport` | `monitoring:read` | new resource. Decided 2026-11-13: the monitoring of the station as a whole is a right of its own |
-| `ClearVariableMonitoring`, `SetMonitoringBase`, `SetMonitoringLevel` | `monitoring:edit` | as a whole, not per entry |
-| `InstallCertificate`, `DeleteCertificate`, `CertificateSigned` | `certificates:edit` | |
-| `GetLog` | `log:read` | |
-| `Reset` `OnIdle` (2.1, also with `evseId`), `Soft` (1.6) | `reset:run` | new resource. A 1.6 station waits with a `Soft` reset until nothing is charging, as with `OnIdle`, instead of ending running transactions as the 1.6 text says |
-| `Reset` `Immediate` or `ImmediateAndResume` (2.1), `Hard` (1.6) | `reset-immediate:run` | new resource |
-| `TriggerMessage` for `StatusNotification` | `state:run` | new resource: the EVSE status reported again |
-| `TriggerMessage` for `SignChargingStationCertificate`, `SignV2GCertificate`, `SignV2G20Certificate`, `SignCombinedCertificate` | `certificates:edit` | a new key and certificate are requested |
-| `TriggerMessage` for any other message | `node:run` | new resource |
-| `SyncNetworkTime`, `TestTimeServer` | `nts:run` | as `syncNTS` on the command line ([Synchronization and Time Server Tests on Demand](../SecureTimeSync/SyncNetworkTime.md)) |
-| `RequestStartTransaction`, `RequestStopTransaction` | `session:run` | |
-| `UnlockConnector` | `unlock:run` | new resource of the station |
-| `ChangeAvailability` | `availability:edit` | |
-| `ReserveNow`, `CancelReservation` | `session:run` | an outlet held for somebody or let go: what `session` is about at the station. Decided 2026-11-13, as the next three rows |
-| `GetLocalListVersion` | `authorization:read` | new resource: the local authorization list and the authorization cache |
-| `SendLocalList`, `ClearCache` | `authorization:edit` | both change who may charge without the CSMS being asked |
-| `DataTransfer` | `node:run` | whatever a vendor made of it; the policy table can ask for more by `vendorId` and `messageId` |
-| `SetChargingProfile` with `TxProfile`, `TxDefaultProfile` or `PriorityCharging` | `session:run` | the operator's everyday load management |
-| `SetChargingProfile` with `ChargingStationMaxProfile` or `LocalGeneration` | `power:edit` | what the station may draw and deliver: the installer's |
-| `SetChargingProfile` with `ChargingStationExternalConstraints` | – | refused whatever the role: external constraints come from an energy management system or the grid operator, not from a CSMS (K01.FR.22, the same in OCPP 2.0.1 and in OCPP 2.1 Edition 2; a Local Controller counts as a CSMS here, use cases K24 and K25) |
-| `ClearChargingProfile` | the permissions of the profiles it would clear | criteria without a purpose need all of them together; criteria that name `ChargingStationExternalConstraints` or `LocalGeneration` are refused whatever the role (OCPP 2.1 K10.FR.06): a profile of local generation a CSMS has set is cleared by its identification |
-| `UpdateFirmware`, `PublishFirmware` | `firmware:edit` | new resource; a metrologically relevant station also needs `calibration:edit` (EVQI 6.3) |
-| `SetNetworkProfile` | `connections:edit` | where the station dials and what it proves itself with there |
-| `AddSignerRole`, `UpdateSignerRole`, `DeleteSignerRole`, `SetSignaturePolicy` | `signatures:edit` | new resource; `systemadmin` only |
-| `GetSignerRoles`, `GetSignaturePolicy` | `signatures:read` | every role with `*:read` |
-
-**In OCPP 1.6** the table is the same in the words of 1.6:
-
-| Action at a 1.6 charge point | Permission |
-|---|---|
-| `Reset` `Soft` | `reset:run` |
-| `Reset` `Hard` | `reset-immediate:run` |
-| `TriggerMessage`, `ExtendedTriggerMessage` for `StatusNotification` | `state:run` |
-| `ExtendedTriggerMessage` for `SignChargePointCertificate` | `certificates:edit` |
-| `TriggerMessage`, `ExtendedTriggerMessage` for anything else | `node:run` |
-| `InstallCertificate`, `DeleteCertificate`, `CertificateSigned` | `certificates:edit` |
-| `GetLog`, `GetDiagnostics` | `log:read` |
-| `SyncNetworkTime`, `TestTimeServer` | `nts:run` |
-| `RemoteStartTransaction`, `RemoteStopTransaction` | `session:run` |
-| `UnlockConnector` | `unlock:run` |
-| `ChangeAvailability` | `availability:edit` |
-| `ReserveNow`, `CancelReservation` | `session:run` |
-| `GetLocalListVersion` | `authorization:read` |
-| `SendLocalList`, `ClearCache` | `authorization:edit` |
-| `DataTransfer` | `node:run` |
-| `SetChargingProfile`, `ClearChargingProfile` with `TxProfile` or `TxDefaultProfile` | `session:run` |
-| `SetChargingProfile`, `ClearChargingProfile` with `ChargePointMaxProfile` | `power:edit` |
-| `ClearChargingProfile` without a purpose | both |
-| `UpdateFirmware`, `SignedUpdateFirmware` | `firmware:edit`, and `calibration:edit` on a metrologically relevant charge point |
-| `ChangeConfiguration`, `GetConfiguration` | key by key, see below |
-
-OCPP 1.6 has neither external constraints nor local generation. `ChangeConfiguration` and
-`GetConfiguration` are decided key by key, as `SetVariables` and `GetVariables` are entry by
-entry: the first part of a key says which component it belongs to (`dns.` the DNS client,
-`ntp.`, `nts.` and `ntske.` the network time), the component says the resource, and every
-other key belongs to `configuration`. A key its signers may not change is answered
-`Rejected`. A key they may not read is an unknown key when asked for by name, and left out
-when all keys are asked for. Reservations, the local list, the cache and `DataTransfer` are
-not in the table yet and fall to the default of Q5.
-
-**New resources (Q12).** Six go into the node's list, because every kind of node has them:
-
-- `node`: the node itself. `run` makes it send a message no other resource covers.
-- `reset`: `run` restarts the node once it is idle.
-- `reset-immediate`: `run` restarts it at once, ending what is running. On a Local Controller
-  that disconnects every station behind it from the CSMS.
-- `state`: what is going on, apart from how the node is configured. `read` shows it, `run` has it
-  reported again. On a charging station that is the state of each EVSE. On a Local Controller it
-  is whether the line to the CSMS stands and since when, which stations were last seen when, and
-  the limits in force.
-- `firmware`: its firmware.
-- `signatures`: its signer roles and its signature policy.
-
-One goes into the station's list: `unlock`, whose `run` releases a connector.
-
-The first draft proposed six names: `station`, `charging`, `firmware`, `metrology`, `network` and
-`signatures`. Where the station already has a resource for the same thing, that resource is used:
-
-- `network` is `connections`;
-- `charging` is split by purpose into `session` and `power`;
-- `metrology` is `calibration`;
-- `station` is split into `node`, `reset`, `reset-immediate`, `state` and `unlock`. They name any
-  kind of node, except `unlock`.
-
-**The role `support`.** The node brings a third role, the same on every kind of node, for an
-operator's telephone support. Many people will hold it, so it may do almost nothing:
-
-- `state:read` and `state:run`: see what is going on, and have the EVSE status reported again;
-- `reset:run`: restart the node once it is idle;
-- `unlock:run`: release a stuck cable, on a charging station.
-
-Nothing else: no configuration, no `log:read`, no `session:run`, no `firmware`, and no
-`reset-immediate` (decided 2026-11-12: the support does not restart a node at once). An
-operator gives single accounts more through a further role.
-
-**Who holds them by default:**
-
-- `signatures:edit`: `systemadmin` only.
-- `node:run`, `reset:run`, `reset-immediate:run`, `state:run` and `firmware:edit`: `cpo` on a
-  charging station and on a Local Controller, on a charging station `unlock:run` as well. The
-  station's `installer` inherits them. Restarts and firmware rollouts are the everyday business
-  of the operator's CSMS. A metrologically relevant station is protected by `calibration:edit`, which only the
-  installer holds.
-- Reading `signatures`, `firmware` and `state`: every role with `*:read`, `viewer` included.
-  Signer roles and the policy hold public keys and rules, nothing secret.
-- Reading the log: only roles with `log:read`. A Local Controller asks for it as the station does
-  (`NodeHTTPAPI.ToReadTheLog`), because the log shows its stations and their connections.
-
-The rights hold on all three ways in: the web page, the SSH console and a signed OCPP message.
-
-**Metrologically relevant.** In 1.6 and 2.1, `UpdateFirmware` names no component, so the firmware
-is the station's.
-
-- A station is metrologically relevant when it holds at least one calibration certificate
-  (`calibration`) *or* signs sessions over a meter it reads (`meters`).
-- The station derives this itself. The message does not say it; otherwise a signer could leave
-  it out and so avoid `calibration:edit`.
-- Both sources are changed only with `calibration:edit` or `meters:edit`, i.e. by the installer.
-  A `cpo` signer cannot downgrade the station.
-- The nameplate has no field for it, and needs none: a derived classification cannot be
-  forgotten.
-
-**A Local Controller** applies its own resources to the messages addressed to itself:
-
-| Action at the Local Controller | Permission |
-|---|---|
-| `SetNetworkProfile`, and anything that changes the line to the CSMS or the login there | `csms:edit` |
-| DNS and NTS settings | `dns:edit`, `nts:edit`, as on the web page and the SSH console |
-| `InstallCertificate`, `DeleteCertificate`, `CertificateSigned` | `certificates:edit` |
-| `Reset` | `reset:run` or `reset-immediate:run`, by type as on the station |
-| `TriggerMessage` | `node:run`, or `certificates:edit` for a certificate |
-| `InstallSSHKey`, `DeleteSSHKey` | `stations:edit` |
-| `GetInstalledSSHKeys` | `stations:read` |
-| `GetFile`, `ListDirectory` | `configuration:read` |
-| `SendFile`, `DeleteFile` | `configuration:edit` |
-| `SetVariables`, `GetVariables` | per entry, by the resource of the component as on the station: the DNS controllers `dns`, the NTS ones `nts`, the certificates `certificates`, the line to the CSMS `csms`. Not built yet, see below |
-| `GetLog` | `log:read` |
-
-No signed message gets `stations:*`, the Local Controller's server for its stations, with one
-exception: the three SSH key messages (white paper "OCPP over SSH", section 9.3) change and list
-the logins of the stations on the Local Controller itself, and that is this resource. A message
-the Local Controller forwards is checked by the station, against the station's own resources.
-The Local Controller's role is no power of attorney for the station.
-
-A Local Controller manages its DNS, its NTS and its connections as a charging station does, and
-shows them through the OCPP device model in the same way (decided 2026-11-12). LocalController
-78f9a3a5 does not: it is not on WWCP_OCPP_Node's device model bridge, and decides a
-`SetVariables` or a `GetVariables` as a whole, by `configuration:edit` and
-`configuration:read`. That is a placeholder until it has its device model.
-It serves the configuration keys of OCPP 1.6 for the same settings, as the station does. Its
-server for its stations gets device model variables as well, by a controller that is still to
-be defined: writing them needs `stations:edit`, the second exception to the rule above.
-
-One policy decides everything addressed to the Local Controller itself, whether it comes from
-the CSMS or from one of its stations, and its direction is `CSMS->CS`: an entry a CSMS writes
-for its stations applies to the Local Controller as well. With the mode `Enforce` the default
-of Q5 therefore asks for a signature also on what a station addresses to the Local Controller,
-a `BootNotification` it answers itself for one.
-
-**Implementing it.** Every resource added to `NodeResources.All` changes what `*` means. The full
-suites of every kind of node must run, not only the new tests. When `ssh` came in, tests turned
-red in WWCP_Node, in the Local Controller and in the EV, and the refusal texts list the resources
-too. `state` is real work besides: every kind of node has to separate what is going on from how
-it is configured, on its pages and in its API, so that `support` sees the one without the other.
-
-The result:
-
-- one place to read who may do what (Configuration > Roles);
-- one audit trail;
-- no drift between what a technician may do on the web page and what the same technician may
-  sign for OCPP.
-
-EVQI's certificate roles (`evqi:operational`, `evqi:security-admin`, …) are role *names* in the
-same model. A signer certificate with the EVQI role extension (OID `1.3.6.1.4.1.60483.42.1`)
-names a node role.
-
-### 5.4 Errors and events
-
-**Refusal.** A refused message is answered with CALLERROR `SecurityError` (Part 4 §4.2.3). The
-`errorDescription` gives the reason, the offending policy entry or role, and never key material.
-Device model entries refused one by one stay `Rejected` in the normal response (section 5.2).
-
-**New security events.** `SecurityEventNotification` gets new types:
-
-- `MessageSignatureMissing`;
-- `MessageSignatureInvalid`;
-- `MessageSignerUnknown`;
-- `MessageSignerNotAuthorized`;
-- `MessageReplayed`;
-- `MessageSignatureExpired`;
-- `RoleTableChanged`.
-
-The CSMS learns about every refusal, and about every change of roles, also one made locally.
-
-**Audit log.** Every signed message that changed something is written as received, with its
-signatures, into the node's signed log (EVQI 6.7), so that it can be verified again later.
+- **[Role-Based Access Control (RBAC) in EV Charging Infrastructure (`RBAC/README.md`)](../RBAC/README.md)** — Unified `resource:operation` permission vocabulary across Web UI, SSH CLI, transport connections, and signed protocol messages; the four-layer intersection formula (`Transport / Peer / Connection Cap ∩ Signer Role`); and regulatory mapping to **EU CRA (EN 40000)**, **EU NIS2**, **EU RED (EN 18031)**, and **EU MID**.
+- **[Role-Based Access Control from Signed OCPP Requests and Responses (`RBAC/OCPPRoleBasedAccess.md`)](../RBAC/OCPPRoleBasedAccess.md)**:
+  - *Section 2 & 3:* Mapping verified `kid` / X.509 role certificates (`1.3.6.1.4.1.60483.42.1`) to roles (including subject-bound `station` and `meter` roles) and evaluating the declarative policy table (`MessagePolicyEntry`, M-of-N quorums `anyOf`/`count`, co-signing `allOf`, `where` field conditions, and unoverrideable `signatures:edit` self-protection);
+  - *Section 4:* Request & `SEND` authorization catalogues across `CSMS → CS` (OCPP 2.1 and 1.6), `CSMS → LC`, and `CS → CSMS`;
+  - *Section 5:* Bidirectional Response (`CALLRESULT`) RBAC (`DecideResponse`), combining `OCPPRequestHash` with responder role and subject verification;
+  - *Section 6 & 7:* Out-of-band `systemadmin` root of trust, `SignerRoleAssignment` signed data objects, `MessageSignatureController` and `SignerRoleController[<role>]`, OCPP 1.6 `signatures.*` keys, management messages (`AddSignerRole`, `UpdateSignerRole`, `DeleteSignerRole`, `GetSignerRoles`, `SetSignaturePolicy`, `GetSignaturePolicy`), security events, and audit logging.
+- **[Role-Based Access Control (RBAC) for the OCPP v2.x Device Model (`AdvancedDeviceModel/RoleBasedDeviceModelAccess.md`)](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md)** — Per-entry authorization across `GetVariables`, `SetVariables` (`IndependentRequests`, `BASE`, `ACID`), `GetBaseReport` / `GetReport` filtering, `SetVariableMonitoring`, and dual-control `IsSecret` reading (`ReadSecrets`).
 
 ---
 
-## 6. Provisioning roles and keys on a charging station
-
-### 6.1 Root of trust
-
-- **Owner.** The owner is the node's role `systemadmin`. It holds every permission,
-  `signatures:edit` among them, and no other role holds `signatures:edit` by default (Q12). An
-  *owner key* is a signer key bound to `systemadmin`. Whoever holds an owner key decides who may
-  sign what on this station.
-- **The first owner key comes out of band.** There are three ways, and all of them are configured
-  locally:
-  1. **At manufacture.** The manufacturer installs the operator's owner key or owner root
-     certificate, ordered with the station.
-  2. **At commissioning, with physical presence.** On the station's local web interface or SSH
-     console, as the station's local administrator. This is the same trust the station already
-     places in its first `root` SSH key.
-  3. **By the CSMS, once.** Only when `MessageSignatureController.AllowFirstOwnerByCSMS` is
-     `true`, and only while no owner exists: trust on first use, off by default (Q2).
-- **Owner keys change only by owner signature.** After that, only a request signed by the owner
-  (quorum per policy) changes owner keys: rotation means adding the new key and removing the old
-  one.
-- **No lockout** (R7). The last owner key cannot be removed over OCPP. Recovery is local: a
-  factory reset of the role table at the station, which is a security event.
-- **The CSMS itself is not owner** unless the operator decides so (Q1). The point of U5 is that a
-  compromised CSMS cannot rewrite the role table.
-
-### 6.2 Two ways to bind a key to a role
-
-| | Role assignment (raw keys) | Role certificate |
-|---|---|---|
-| What the station stores | a signed role assignment object per role | a trust anchor per role group (`MessageSigningRootCertificate`) |
-| Who is trusted | exactly the listed keys | every key with a valid certificate under the anchor, whose role extension names the role |
-| Rotation of a signer | `UpdateSignerRole` signed by the owner | issue a new certificate; nothing on the station |
-| Revocation | remove the key | short-lived certificates (hours to days, EVQI 6.2), or OCSP/CRL where reachable |
-| Fits | small operators, few signers, bootstrap | fleets, operators with a PKI, short-lived technician certificates |
-| How a message names the key | `kid` (JWK thumbprint) | `x5t#S256`, the certificate in `x5c` (JWS) or `x5chain` (COSE) |
-
-Both are proposed; a station supports at least role assignments.
-
-A **role assignment** is a signed data object (section 4.4). It is the *signed role assignment*
-that EVQI section 7.4 names as the alternative to a role certificate:
-
-```json
-{
-    "role":         "service",
-    "description":  "Service technicians of ACME Ltd.",
-    "permissions":  [ "log:read", "reset:run", "session:run", "configuration:read" ],
-    "keys": [
-        {
-            "kid":        "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs",
-            "jwk":        { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
-            "label":      "Technician 4711",
-            "notBefore":  "2026-11-10T00:00:00Z",
-            "notAfter":   "2027-11-10T00:00:00Z"
-        }
-    ],
-    "version":      7,
-    "issued":       "2026-11-10T12:00:00Z",
-    "signatures":   [ { "protected": "…", "signature": "…" } ]
-}
-```
-
-Acceptance rules:
-
-- **Signers.** The object is signed by keys holding `signatures:edit`, with the quorum the policy
-  requires for `AddSignerRole` and `UpdateSignerRole`.
-- **Version.** `version` is greater than the stored version of that role, which protects against
-  rollback and replay.
-- **Permissions.** `permissions` is optional. Without it the station's own definition of the role
-  applies. A role defined on the station cannot be widened over OCPP unless the policy allows
-  it (Q4).
-- **Private keys.** They are never part of the object. A station refuses an object that contains
-  `d` or `private`.
-- **Algorithms.** Keys are accepted as JWK (`EC` P-256, P-384, P-521, brainpool; `OKP` Ed25519;
-  the first three are built, see phase 4)
-  or COSE_Key. The thumbprint `kid` is checked against the key.
-
-The station stores the object **as received**. It can show it, export it and prove later who
-authorized which key.
-
-### 6.3 Device model
-
-Two components, following the `…Controller` naming of the
-[Secure DNS](../SecureDNS/README.md) and [Secure Time Synchronization](../SecureTimeSync/README.md)
-papers:
-
-#### 6.3.1 `MessageSignatureController` (no instance)
-
-| Variable | Mutability | Type | Default | Description |
-|---|---|---|---|---|
-| `Enabled` | rw | boolean | true | Whether signatures are produced and verified at all. |
-| `Mode` | rw | OptionList `Off`, `Observe`, `Enforce` | `Off` | `Off`: signatures ignored (today's behaviour). `Observe`: verified, policy evaluated, violations only reported (`onViolation: Record` for every entry). `Enforce`: the policy applies. Switching away from `Enforce` requires `signatures:edit`. |
-| `Formats` | rw | MemberList `Embedded`, `COSE` | per connection | Which encodings the station sends; it accepts all it supports. Where nothing is said, the embedded JWS alone (Q25). |
-| `AcceptFormat0` | rw | boolean | false | Accept the current format (section 4.2) as `Unverified`. |
-| `Algorithms` | ro | MemberList | – | The algorithms this station verifies. |
-| `SignResponses` | rw | boolean | true | Sign every response to a signed request (OCPP 2.1 §7.2 requires it). |
-| `SignOwnMessages` | rw | MemberList of actions | `""` | Requests the station signs by itself, e.g. `TransactionEvent`, `MeterValues`, `SecurityEventNotification`. |
-| `MaxClockSkew` | rw | integer (s) | 300 | Tolerance for `iat` in the future. |
-| `MaxSignatureAge` | rw | integer (s) | 900 | Validity of a signature without `exp`. |
-| `ReplayCacheSize` | ro | integer | – | How many (`kid`, nonce/ID) pairs the station keeps. |
-| `Roles` | rw | string, comma separated ids | `systemadmin` | The `SignerRoleController` instances, each a node role (section 5.3). A new id with its variables in the same request (`ACID`/`BASE`, as in the DNS paper) creates a role definition without keys; keys come by section 6.4 only. |
-| `PolicyVersion` | ro | integer | 0 | Version of the policy table (section 6.4). |
-| `OwnKeyId` | ro | string | – | `kid` of the station's own signing key (section 6.5). |
-| `AllowFirstOwnerByCSMS` | rw | boolean | false | Section 6.1, option 3. Writable only locally. |
-
-#### 6.3.2 `SignerRoleController[<role>]`
-
-| Variable | Mutability | Type | Description |
-|---|---|---|---|
-| `Description` | rw | string | Text. |
-| `Permissions` | rw | string, comma separated `resource:operation` | The role's permissions on this station. Writing requires `signatures:edit`. Those of `systemadmin` are every operation on `*` and cannot be written. |
-| `KeyIds` | ro | string, comma separated | The `kid`s of the keys currently assigned. |
-| `CertificateGroup` | rw | string | The `certificateGroup` of `MessageSigningRootCertificate` anchors whose certificates may carry this role (section 6.2). |
-| `Version` | ro | integer | The version of the stored role assignment. |
-| `LastUsed` | ro | dateTime | When a signature of this role was last accepted. |
-
-Keys are deliberately **read-only** in the device model:
-
-- A public key as a JWK is longer than a comfortable variable.
-- Adding a key must carry the owner's signature over the *assignment*, not merely over a
-  `SetVariables` request.
-- The station must store the signed object as evidence.
-
-### 6.4 Messages
-
-`AddSignerRole`, `UpdateSignerRole` and `DeleteSignerRole` replace today's `AddUserRole`,
-`UpdateUserRole` and `DeleteUserRole` (Q10), and get a defined payload:
-
-- **Why the new names.**
-  - *User* belongs to a vocabulary the node has given up (its `UserRole` is obsolete, section
-    5.3), and in OCPP a user is usually the driver.
-  - A bare *Role* would read as the connection role of EVQI chapter 6, which EVQI 7.4 intersects
-    with the signer role. It would also suggest that the message defines a role, when it assigns
-    keys to one.
-  - `…SignerRole` matches `SignerRoleController[<role>]` of section 6.3.
-- **What the rename costs.** No peer loses anything: today's messages carry no payload a peer
-  could rely on (F5).
-
-Each message is signed as section 4 describes, and the policy entry for it requires
-`signatures:edit`:
-
-| Message | Request | Response |
-|---|---|---|
-| `AddSignerRole` | `signerRole`: a role assignment (section 6.2) for a role without keys yet | `status` `Accepted` / `Rejected`, `reasonCode` (below) |
-| `UpdateSignerRole` | `signerRole`: a role assignment with a higher `version`; replaces the keys of the role, and its permissions only as far as section 6.2 lets an assignment carry them (Q4) | as above |
-| `DeleteSignerRole` | `role`, `version` (the version being deleted, so that a stale delete is refused) | as above |
-| `GetSignerRoles` *(new)* | optional `roles` filter | `signerRoles`: the stored role assignments as received |
-| `SetSignaturePolicy` *(replaces Add/Update/DeleteSignaturePolicy)* | `policy`: the policy table of section 5.2 as a signed data object with `version` | as above |
-| `GetSignaturePolicy` *(new)* | – | `policy` as stored |
-
-`reasonCode` values:
-
-- `NotAuthorized`;
-- `VersionNotNewer`;
-- `UnknownRole`;
-- `RoleExists`;
-- `InvalidKey`;
-- `KeyLimitReached`;
-- `WouldLockOut` (removing the last owner key);
-- `InvalidPolicy` (e.g. two equally specific entries, section 5.2);
-- `InvalidRoleAssignment` (the object is no role assignment: no role, no version, permissions
-  that are none).
-
-OCPP 2.1 says the reason as the `reasonCode` of the `statusInfo` of the response. OCPP 1.6 has
-no `statusInfo`: there the response itself has `reasonCode` and `additionalInfo`.
-
-**Role certificates** use the certificate messages that exist already:
-
-- `InstallCertificate` with a new `certificateType` `MessageSigningRootCertificate` and a
-  `certificateGroup`, as the DNS and NTS papers do for their root certificates.
-- `GetInstalledCertificateIds` and `DeleteCertificate` work as for every other type.
-
-**OCPP 1.6:**
-
-- The same messages are sent as actions of the OCPP 1.6 security extensions, as WWCP_OCPP
-  already does for the other extension messages.
-- Configuration keys stand for the variables of section 6.3:
-  - `signatures.enabled`, `signatures.mode`, `signatures.formats`;
-  - `signatures.acceptFormat0`, `signatures.maxClockSkew`, `signatures.maxSignatureAge`;
-  - `signatures.roles` and `signatures.roleCertificateGroups`.
-  The rules for comma separated lists are those of the Secure DNS paper (its section 3.2).
-- `InstallCertificate.req` of the 1.6 security extensions gets `MessageSigningRootCertificate` in
-  the same way.
-
-### 6.5 The station's own keys
-
-The station signs responses, and the messages listed in `SignOwnMessages`, with a key of its own:
-
-- **Not the TLS key.** It is a different key from the TLS client key (key separation, EVQI 6.8).
-  It is generated on the station, in a secure element or TPM where one exists.
-- **Certificate.** The station obtains a certificate for it by `SignCertificate` with a new
-  `certificateType` `MessageSigningCertificate`, answered by `CertificateSigned`.
-- **Raw key.** Without a PKI, the CSMS learns the key's thumbprint from
-  `MessageSignatureController.OwnKeyId`, and the key itself from `GetSignerRoles` for the built-in
-  role `station`.
-- **Meters.** Meter keys (signed meter values) stay the meters' own. The station countersigns
-  where it forwards them.
-
-### 6.6 Local provisioning
-
-The station's web interface and SSH console get a page and commands for signer roles:
-
-- list the roles, their keys and their versions;
-- import a role assignment file;
-- install the first owner key (section 6.1, option 2);
-- reset the role table, a security event that needs the station's local administrator.
-
-They write through the same code path as the OCPP messages, so a role assignment imported locally
-is checked exactly as one received over OCPP. The first owner key is the only exception, because
-nothing exists yet to check it against.
-
----
-
-## 7. Implementation plan
+## 6. Implementation plan
 
 Each phase is one commit series that stays green; tests first, as negative tests where possible.
 
@@ -1342,220 +816,31 @@ What the implementation does:
   - Tests that signed messages an hour in the past, or compared signing times to the millisecond,
     now sign at the current time and compare whole seconds (`iat` is a NumericDate).
 
-### Phase 3: policy table and roles
+### Phase 3 and Phase 4: RBAC policy table, roles, provisioning, and `SignedDataObject`
 
-1. The decision chain of section 5.1 moves into the adapter.
-2. The policy table of section 5.2 is added, with the action → permission mapping of section 5.3.
-3. Roles become node roles.
-   - `node`, `reset`, `reset-immediate`, `state`, `firmware` and `signatures` are added to
-     WWCP_Node's `NodeResources`, `unlock` to the station's `StationAccess`, and the role
-     `support` to WWCP_Node.
-   - `cpo` gets the new rights of section 5.3 on the charging station and the Local Controller.
-   - Every kind of node separates its state from its configuration, on its pages and in its API.
-   - The Local Controller asks for `log:read`.
-   - A 1.6 station waits with a `Soft` reset until nothing is charging.
-   - The full suites of every kind of node run, because `*` changes (section 5.3).
-4. The `SetVariables` gate in `TestChargingStationNode` is replaced by the table.
-5. The rule against `ChargingStationExternalConstraints` from a CSMS is checked against the
-   OCPP 2.1 text (section 5.3).
+The RBAC policy engine, unified node roles, per-entry Device Model authorization, and role/policy
+provisioning (Phases 3 and 4, all built and tested in `WWCP_Core`, `WWCP_Node`, `WWCP_OCPP`,
+`ChargingStation`, and `LocalController`) are documented in
+**[OCPP Role-Based Access Control §8](../RBAC/OCPPRoleBasedAccess.md#8-implementation-status-and-design-decisions)**
+and **[RBAC for the OCPP v2.x Device Model §10](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md#10-implementation-status-and-test-criteria)**.
 
-*Status:* items 1, 2 and 4 are built (2026-11-12) in WWCP_Core ec3ec309 and WWCP_OCPP de004abd,
-both on master and pushed. Of item 3, the six resources and the role `support` are in WWCP_Node
-baf880e (2026-11-12, pushed). The Local Controller's part is LocalController 78f9a3a5
-(2026-11-12, pushed); it has no route for `state:run` and no device model yet. The charging station's part is
-ChargingStation d5a79d1 (2026-11-12, pushed), read against section 5.3:
+On the cryptographic side of Phase 4 (built on 2026-11-13 in `WWCP_Core` 627372c2 / 4c0087a6 /
+9cf03087 and `WWCP_OCPP` d2550b5f / c355219e / 8cc6b5cd):
 
-- **As the section says:** the resource `unlock`; the station's own `support`, the node's three
-  rights and `unlock:run`; the new rights of `cpo`, which `installer` inherits; the signature
-  policy of the OCPP 2.1 node held to the station's roles, with the table of WWCP_OCPP and the
-  direction `CSMS->CS`; `SetVariables` and `GetVariables` decided per entry, with
-  `SSHClientController` and `TLSClientController` counted as `connections`. The station is
-  metrologically relevant when it holds a calibration certificate or reads a meter for one of
-  its EVSEs. The EVSEs page, `GET api/v1/status/evses` and the `evses` command ask for
-  `state:read`.
-- **Beyond the section:** the four pin set variables of section 4.4 have policy entries that
-  ask for no signer role, because the station holds them to the pin set signers of their
-  connection itself, whatever the mode.
-- **Open:** a 1.6 station does not wait with a `Soft` reset yet, and its 1.6 node is not held
-  to the roles yet: the table for OCPP 1.6 came after d5a79d1. `reset`, `reset-immediate`, `unlock`,
-  `firmware:edit`, `node:run` and `state:run` are asked for by signed requests only: neither
-  the page nor the console has an action for them.
-
-Item 5 is checked (2026-11-12) against OCPP 2.1 Edition 2, part 2 (2025-12-03):
-
-- **K01.FR.22 is unchanged:** "The CSMS SHALL NOT set chargingProfilePurpose to
-  ChargingStationExternalConstraints in a SetChargingProfileRequest." The rule of section 5.3
-  stands. Use cases K24 and K25 say the same of a Local Controller, which "is not seen as an External
-  Control System".
-- **`LocalGeneration` may come from a CSMS:** the purpose "is usually originating from an external
-  system, or a local controller, [...] but can also be provided by a CSMS". `power:edit` stands.
-- **Clearing differs:** K10.FR.06 in its 2.1 wording forbids the CSMS a
-  `ClearChargingProfileRequest` whose criteria name `ChargingStationExternalConstraints` *or*
-  `LocalGeneration`, and a clearing by criteria leaves profiles of both purposes alone. The table
-  refuses both since WWCP_OCPP a2f470b8 (decided 2026-11-12); in de004abd it still let the second pass
-  with `power:edit`.
-
-- **The policy table** (`MessagePolicyEntry`) and **what each action needs**
-  (`ActionPermission`) are in WWCP_Core. An entry is read and written as the JSON of section 5.2.
-- **The chain runs in the signature policy.** Every incoming adapter verifies through it, so that
-  is the one place for every action. `SignaturePolicy.Decide` runs after the signatures are
-  verified and before the handler; `DecideVariable` decides one entry of a device model request.
-- **`Mode`** is `Off`, `Observe` or `Enforce`, and `Off` by default: a node then behaves as
-  before. With another mode, the signatures of a request are verified also where no verification
-  rule asks for them.
-- **The station's table** (`ChargingStationActionPermissions`, WWCP_OCPP) is the one of
-  section 5.3. The entries of `SetVariables` and `GetVariables` are decided one by one; with
-  `ACID` and `BASE` none of the request is applied.
-- **The node says** who a key belongs to and what a role may do. WWCP_OCPP's nodes answer the
-  first from their user roles; the test charging station knows one role, `admin`.
-- **The table for OCPP 1.6** (`ChargePointActionPermissions`, WWCP_OCPP 85ea5a64) is the one of section
-  5.3 in the words of 1.6. The test charge point decides `ChangeConfiguration` and
-  `GetConfiguration` key by key.
-- **A refusal is a CALLERROR `SecurityError`** (WWCP_OCPP 9cecf85a, OCPP 2.1 and 1.6), as section
-  5.4 asks: its description names the permission that was missing or the policy entry that
-  refused, and no response of the action is sent.
-- **The security events of section 5.4 are sent** (WWCP_Core c3053df1, WWCP_OCPP b977a5a2, OCPP
-  2.1 and 1.6), all but `RoleTableChanged`, which waits for the role messages of phase 4.
-  - A policy violation says what was wrong with the signatures: `MessageSignatureMissing`,
-    `MessageSignatureInvalid`, `MessageSignerUnknown`, `MessageSignerNotAuthorized`,
-    `MessageReplayed` or `MessageSignatureExpired`. A request whose signatures do not hold is
-    reported as well, not only one whose signers lack a permission.
-  - The station queues one security event per request, also for one that was executed all the
-    same (`Observe`, `onViolation: Record`). Its `techInfo` names the action and the reason.
-    A request whose entries are refused one by one is one event.
-  - A refused response is not reported: the answer to a security event must not be the next
-    one.
-- **`GetBaseReport`, `GetReport` and `SetVariableMonitoring` are decided per entry** (WWCP_OCPP
-  4f687cf8), with `match.instance` and `match.evse` matched as for `SetVariables`.
-  - A report leaves out what its signers may not read. A report of which nothing is left is
-    an `EmptyResultSet`, and no `NotifyReport` follows.
-  - A monitor on a variable its signers may not edit is `Rejected` with the reason code
-    `NotAuthorized`; the other monitors of the request are set. In 4f687cf8 the right to read
-    was enough; since WWCP_OCPP 50e80f77 a monitor needs the right to edit.
-  - `GetMonitoringReport`, `ClearVariableMonitoring`, `SetMonitoringBase` and
-    `SetMonitoringLevel` are decided as a whole, by a resource of their own: the report needs
-    `monitoring:read`, the other three `monitoring:edit`. Built in the table of WWCP_OCPP
-    (1e98a113). The station names `monitoring` among its resources since ChargingStation
-    d4dcc65: its operator reads and edits it, the installer with him, the support does not.
-- **Reservations, the local list, the cache and `DataTransfer` have their rights** in both
-  tables, OCPP 2.1 and 1.6 (WWCP_OCPP a451bc43). Until then any known signer
-  was enough for them while the policy is enforced.
-  - The station names `authorization` among its resources since ChargingStation c5a3893: its
-    operator reads and edits it, the installer with him, the support does not, and so does
-    not clear the cache either.
-- **The first step of the chain is built** (WWCP_Core fd594584, WWCP_OCPP 3443b7d4, OCPP 2.1 and
-  1.6): the connection role and the peer's rights profile.
-  - The incoming adapter asks its node what a connection may carry (`RightsOfConnection`): the
-    permissions of its role, and the requests the rights profile of its peer accepts.
-  - The signature policy holds a request against both before it verifies a signature. What the
-    connection may not carry is refused with CALLERROR `SecurityError`, whoever signed.
-  - A request decided per entry passes this step, and each entry is held against the
-    connection by itself: over a connection that may only read, a variable is read and not set.
-  - A node that fails to say what a connection may carry lets nothing over it. A node that
-    says nothing lets over it what its signers may do.
-  - Nothing of it is looked at while the mode of the policy is `Off`.
-  - No security event is sent for this step: the chain of section 5.1 has none there, and
-    section 5.4 names no type for it.
-  - **Open:** the station does not say yet what its connections may carry. An entry of a rights
-    profile with a qualifier, as `SetChargingProfile:ChargingStationExternalConstraints`, is not
-    understood: only the name of the request is compared.
-- **Tests:** `MessagePolicyTests` (the modes, the station's table, quorum, specificity, entries
-  refused when written, JSON) and `SetVariablesUserRoleTests` (a request with entries of
-  different sensitivity over the network). WWCP_Core 249, Overlay 28, OCPP 2.1 2171, OCPP 1.6 689,
-  OCPP_Node 197, ChargingStation 946, all green.
-
-### Phase 4: provisioning
-
-1. Role assignments are signed data objects.
-2. The messages of section 6.4 are built, with persistence in the station. In WWCP_OCPP, for 1.6
-   and 2.1, `AddSignerRole`, `UpdateSignerRole` and `DeleteSignerRole` replace `AddUserRole`,
-   `UpdateUserRole` and `DeleteUserRole`, `SetSignaturePolicy` replaces the three signature
-   policy messages, and `GetSignerRoles` and `GetSignaturePolicy` are new.
-3. The device model components of section 6.3 are added, with the 1.6 keys.
-4. The web page and the CLI of section 6.6 follow.
-5. `RoleTableChanged` is sent. The other security events of section 5.4 are sent since phase 3.
-6. Charging tariffs (E2EChargingTariffs) are signed in the form of section 4.4 too (Q21).
-7. Key pin sets (EVQI Transport, K4) move from a message signature without the time check to a
-   signed data object (section 4.4).
-
-*Status:* items 1 to 6 are built (2026-11-13) in WWCP_Core 627372c2, 4c0087a6 and 9cf03087,
-WWCP_OCPP d2550b5f, c355219e and 8cc6b5cd, and ChargingStation 4920230, all on master and pushed.
-Item 7 is not built.
-
-- **Signed data objects** (`SignedDataObject`, WWCP_Core) are the embedded JWS of section 4.4 on
-  the object itself.
-  - The protected header has `alg`, `kid`, `typ`, `iat` and, where the signer says so, `exp`.
-    `typ` is `ocpp-signer-role` for a role assignment and `ocpp-signature-policy` for a policy
-    table; for a charging tariff and what else signs itself it is the JSON-LD context of the
-    object.
-  - Verifying gives the keys whose signatures hold. One signature that does not hold refuses
-    the object as a whole. A signature does not age by itself: what is stored is verified
-    later, so only `exp` and a signing time in the future are held against the clock.
-  - An object has to be read as it was written. A JSON parser that makes dates of the texts
-    that look like one writes them back otherwise, and the signatures hold no longer
-    (`SignedDataObject.ParseAsReceived`).
-- **Role assignments** (`SignerRoleAssignment`, `SignerRoleTable`, WWCP_Core) follow section 6.2.
-  - What writes a role comes through the table, whether a message, a file or a page brought
-    it. An assignment is signed by the owners, as many as the quorum says. Its version counts
-    upwards, also over a delete and a reset of the table. It says no more than the node says
-    of the role (Q4), and nothing of what the owner may do. No change leaves a node that has an
-    owner without one.
-  - The first owner is made at the node. Over the network it comes only where the node is told
-    so, and while there is none: then the first assignment for the owner's role that a key of
-    its own signed is taken, in a request that needs nobody's signature, since nobody could
-    have signed it yet.
-  - Keys are those of the curves the JWS code knows: P-256, P-384 and P-521. Brainpool,
-    Ed25519 and COSE_Key of section 6.2 are not built.
-  - Role certificates (`MessageSigningRootCertificate`, `CertificateGroup`) are not built: a
-    station supports role assignments, which is what section 6.2 asks of it at least.
-- **The messages of section 6.4** are in WWCP_OCPP, for OCPP 2.1 and 1.6, with JSON and CBOR.
-  The six they replace are gone.
-  - A role assignment and a policy table travel as received. Over a CBOR connection they are
-    the CBOR of their JSON, and are read back as the same JSON: their signatures hold on
-    either side.
-  - `AddSignerRole`, `UpdateSignerRole`, `DeleteSignerRole` and `SetSignaturePolicy` need
-    `signatures:edit`, `GetSignerRoles` and `GetSignaturePolicy` `signatures:read`.
-  - **The policy protects itself** (section 5.2). Until now an entry of the policy table that
-    matched a request decided alone, also the default entry `*`: an entry that asked for less
-    could have let anybody write the roles. A request whose action needs `signatures:edit`,
-    and an entry of the device model whose component is `signatures`, needs the permission
-    whatever an entry says.
-  - A policy table replaces the one before it, entry for entry, as a whole or not at all. What
-    a node made of entries itself stays.
-- **`RoleTableChanged`** is sent for every change of the roles or the policy, also for one made
-  at the node. Its `techInfo` says what was changed, of which role, and to which version.
-- **The station** keeps one table of signer roles for both of its OCPP nodes, beside its
-  configuration file (`signatures/signer-roles.json`), with the policy table and the settings
-  of the policy.
-  - The owner is `systemadmin`. What a role may do is the station's role model, for a signed
-    request as for an account.
-  - `MessageSignatureController` answers `Mode`, `AcceptFormat0`, `Algorithms`, `MaxClockSkew`,
-    `MaxSignatureAge`, `Roles`, `PolicyVersion` and `AllowFirstOwnerByCSMS`, and writes the
-    first four of those that are settings. `Enabled`, `Formats`, `SignResponses`,
-    `SignOwnMessages`, `ReplayCacheSize` and `OwnKeyId` are not answered: the station has no
-    signing key of its own yet (section 6.5).
-  - `SignerRoleController[<role>]` answers `Description`, `Permissions`, `KeyIds`, `Version`
-    and `LastUsed`, read-only. `Roles` is read-only too: the roles are those of the station's
-    role model, and a role is not defined over OCPP.
-  - OCPP 1.6 has the keys `signatures.mode`, `signatures.acceptFormat0`,
-    `signatures.algorithms`, `signatures.maxClockSkew`, `signatures.maxSignatureAge`,
-    `signatures.roles`, `signatures.policyVersion` and `signatures.allowFirstOwnerByCSMS`, and
-    for each role `signatures.roles.<role>.permissions`, `.keyIds`, `.version` and
-    `.lastUsed`.
-  - Q4 is a setting of the station, written at the station alone, and not a policy entry:
-    whether a role assignment may say what a role may do beyond what the station says of it.
-    So is the quorum of owners.
-  - The page "Signer roles", its JSON API and the command `signerroles` (section 6.6) write
-    through the same table. Forgetting every key is asked twice.
-- **Charging tariffs** (Q21), and every other object that signs itself through
-  `ACustomSignableData`, are signed in the form of section 4.4. A signature of format 0 on a
-  data object is no longer counted. The signing time is in whole seconds.
-- **Open:**
-  - Item 7. A pin set is still a signed `SetVariables` request. As a data object it needs a
-    place to travel in, on the station and on the CSMS alike, which
-    [Key Pins and TLS 1.3 Raw Public Keys](../EVQITransport/RawPublicKeys.md) has to say first.
-  - The audit log of section 5.4.
-  - The Local Controller and the CSMS do not send the messages by a command of their own yet.
+- **Signed data objects** (`SignedDataObject`, `WWCP_Core`) implement the embedded detached JWS of
+  section 4.4 on the object itself:
+  - The protected header carries `alg`, `kid`, `typ`, `iat` and optional `exp` (`typ` is
+    `ocpp-signer-role` for a role assignment, `ocpp-signature-policy` for a policy table, and the
+    JSON-LD context for charging tariffs and other `ACustomSignableData` objects).
+  - One invalid signature refuses the object as a whole; stored objects do not expire by
+    `MaxSignatureAge` (only explicit `exp` and future `iat` skew are checked).
+  - `SignedDataObject.ParseAsReceived` preserves exact date/number formatting so canonical JCS
+    verification holds across JSON and CBOR transports.
+- **Charging tariffs** (`E2EChargingTariffs`, Q21) now sign and verify in the `SignedDataObject`
+  JWS format; Format-0 signatures on data objects are no longer counted.
+- **Open:** Key pin sets ([Key Pins and TLS 1.3 Raw Public Keys](../SecureConnections/RawPublicKeys.md))
+  continue to travel as signed `SetVariables` requests until a standalone pin-set transport is
+  finalized.
 
 ### Phase 5: standard and EVQI encodings
 
@@ -1596,50 +881,36 @@ negative tests: a changed header field, a changed ciphertext, a changed tag, an 
 
 ---
 
-## 8. Questions and decisions
+## 7. Questions and decisions
 
-All fourteen were decided on 2026-11-10, for now: Q10 with other names than first proposed, the
-others as proposed. A phase that finds a reason against one reopens it.
-
-Q15 to Q21 came up while phase 2 was built, and were decided on 2026-11-11.
-
-Q22 to Q26 came up while the COSE signature was built for OCPP 2.1 as CBOR, and were decided
-on 2026-11-12. Q27 came up the same day, when the signatures a node writes became a matter
-of the connection.
+Cryptographic and wire-encoding decisions (RBAC policy and provisioning decisions Q1, Q2, Q4–Q6,
+Q10–Q12 are maintained in [OCPP Role-Based Access Control §8.2](../RBAC/OCPPRoleBasedAccess.md#82-summary-of-architectural-decisions)):
 
 | No. | Question | Decision |
 |---|---|---|
-| Q1 | Is the CSMS an `owner` by default? | No. The operator decides; by default the CSMS holds the everyday roles only, so that a compromised CSMS cannot rewrite roles (U5). |
-| Q2 | May the CSMS install the first owner key (trust on first use)? | Offered, off by default, writable only locally (section 6.1). |
 | Q3 | Relayed requests: signer-chosen message ID, nonce, or both? | Both: signer-chosen `OCPPMessageId` when the relay can use it, `OCPPNonce` with `OCPPMessageId: "*"` otherwise (section 4.3). |
-| Q4 | May a role assignment over OCPP define or widen a role's permissions, or only bind keys to roles defined on the station? | Only bind keys by default; defining permissions over OCPP needs a policy entry that allows it. |
-| Q5 | Default for actions without a policy entry in `Enforce` mode? | `AnySigner` for CSMS → station requests, `Unsigned` for station → CSMS messages and for `Heartbeat`; exceptions per EVQI 7.3. |
-| Q6 | `SetVariables` with mixed entries: per entry `Rejected`, or the whole request? | Per entry with `NotAuthorized`, unless the request asks for `ACID`. |
 | Q7 | Format 0: how long is it accepted? | Behind `AcceptFormat0`, off by default from phase 2; removed one release after phase 5. |
 | Q8 | A station without synchronized time: refuse all signed commands, or accept with station-issued nonces? | Accept only messages carrying an `OCPPNonce` the station handed out (a new `GetSigningNonce` exchange), otherwise refuse; time sync is a precondition of `Enforce`. |
-| Q9 | Embedded `signatures` towards standard peers: inside `customData`, or only `-Signed`? | Neither: a standard peer is sent no signature, and `<Action>-Signed` is not built in either direction (decided anew on 2026-11-13). The first answer was `-Signed` towards standard peers and `customData` only where a peer is known to need the embedded form. That a connection can be told to carry no signature at all is not built: a node signs where a signing rule says so. |
-| Q10 | Keep the message names `AddUserRole`/`UpdateUserRole`/`DeleteUserRole`, or rename (the node's web roles are also called user roles)? | Rename them to `AddSignerRole`/`UpdateSignerRole`/`DeleteSignerRole`, with a new `GetSignerRoles` (section 6.4 gives the reasons). The first proposal, keeping the names because they are on the wire already, did not hold: nothing on the wire can carry a role today (F5). The three signature policy messages are replaced by `SetSignaturePolicy`/`GetSignaturePolicy`. |
-| Q11 | Component names `MessageSignatureController`, `SignerRoleController`, certificate types `MessageSigningRootCertificate`, `MessageSigningCertificate`, 1.6 prefix `signatures.`? | As proposed. |
-| Q12 | Resource names `station`, `charging`, `firmware`, `metrology`, `network`, `signatures` in the node's permission model? | Agreed on 2026-11-12 with the sessions working on the Local Controller and the charging station, and decided by Achim (section 5.3). New in the node's list: `node`, `reset` (when idle), `reset-immediate`, `state`, `firmware` and `signatures`; new in the station's: `unlock`. For the rest the station's own resources are used: `connections`, `session` and `power` by purpose, `calibration`, `availability`. A 1.6 `Soft` reset is treated as `OnIdle` and needs `reset`, the station waiting until nothing is charging; `Hard` needs `reset-immediate`. `TriggerMessage` is checked per requested message. A new node role `support` for telephone support holds `state:read`, `state:run`, `reset:run` and `unlock:run`, nothing else. The owner is `systemadmin`, the only holder of `signatures:edit`. `cpo` gets the new rights on the station and the Local Controller. Every role with `*:read` reads `signatures`. Whether a station is metrologically relevant it derives itself, from its calibration certificates and signing meters. |
-| Q13 | Remove the stale copy of the signature classes in `WWCP_OverlayNetworking`? | Yes, if nothing outside WWCP_Core references it. Nothing does: the only reference is WWCP_Core's own `WWCP_OverlayNetworking_Tests`. Done after phase 1 in WWCP_Core ba199945, on master and pushed, and pinned in the ChargingStationCLI superproject since cb4ee69. The overlay now uses WWCP_CoreData's classes, and its copies of `ACustomData`, `CustomData` and `Vendor_Id` went too, because the signable base class needs them from the same assembly. |
-| Q14 | Where does the paper live? | Its own folder `SignedMessages`, listed under the OCPP papers of the repository README. |
-| Q15 | When do nodes whose messages pass a relay that renumbers them (WWCP_OCPP's Local Controller) sign with `OCPPMessageId: "*"` and `OCPPNonce`? | When the operator sets it: `SignaturePolicy.NonceInsteadOfMessageId`, off by default. Signed messages through such a relay need it. |
-| Q16 | Is `OCPPDestination` checked on responses too? | No (section 4.1). The message id and `OCPPRequestHash` bind a response more tightly than a name, and nodes are known under aliases (`CSMS`, `CentralSystem`). |
+| Q9 | Embedded `signatures` towards standard peers: inside `customData`, or only `-Signed`? | Neither: a standard peer is sent no signature, and `<Action>-Signed` is not built in either direction (decided anew on 2026-11-13). |
+| Q13 | Remove the stale copy of the signature classes in `WWCP_OverlayNetworking`? | Done after phase 1 in `WWCP_Core` ba199945 (`WWCP_OverlayNetworking` uses `WWCP_CoreData`'s classes). |
+| Q14 | Where do the papers live? | `SignedMessages/` for the cryptographic signature format; [`RBAC/`](../RBAC/README.md) for signer roles, policy evaluation, and provisioning. |
+| Q15 | When do nodes whose messages pass a relay that renumbers them (`WWCP_OCPP`'s Local Controller) sign with `OCPPMessageId: "*"` and `OCPPNonce`? | When the operator sets it: `SignaturePolicy.NonceInsteadOfMessageId`, off by default. Signed messages through such a relay need it. |
+| Q16 | Is `OCPPDestination` checked on responses too? | No (section 4.1). The message id and `OCPPRequestHash` bind a response more tightly than a name, and nodes are known under aliases (`CSMS`, `CentralSystem`). Responder identity is enforced by subject-bound RBAC ([OCPPRoleBasedAccess §5](../RBAC/OCPPRoleBasedAccess.md#5-response-callresult-authorization-in-both-directions)). |
 | Q17 | Does `OCPPVersion` name the library's protocol or each connection's? | The library's for now (`ocpp2.1`, `ocpp1.6`), which keeps 1.6 and 2.x apart. Each connection's comes with phase 5. |
 | Q18 | Does a signer write `exp` by default? | No. The verifier's `MaxSignatureAge` applies. `exp` is written only where a signer sets it explicitly, e.g. for a command signed in advance. |
-| Q19 | When do binary messages get a form that binds the frame (F17)? | With phase 5: COSE_Sign1 with the header of section 4.1. Until then they keep format 0, with the semantics of phase 1. |
+| Q19 | When do binary messages get a form that binds the frame (F17)? | With phase 5: `COSE_Sign1` with the header of section 4.1. Until then they keep format 0, with the semantics of phase 1. |
 | Q20 | What happens to `SecureDataTransfer` without authentication (F11)? | AES-CTR stays as it is. AES-GCM is added as a second method, selected by `Parameter` (section 2.6), and built. |
 | Q21 | Do signed data objects such as charging tariffs move to the JWS form? | Yes, with phase 4, in the form of section 4.4, as role assignments do. |
-| Q22 | How does a COSE signature carry the signer's public key, where it carries one? | As a `COSE_Key` in the unprotected header, under the text label `OCPPSignerKey` - what `jwk` is to the JWS. COSE has no header parameter of its own for a bare public key. |
-| Q23 | Does a COSE signature end where a node translates the message to JSON? | No. It signs the deterministic CBOR of the message, which every node that knows the message builds alike, so it travels in a JSON message as `{ "cose": "<base64url>" }` and is verified behind a JSON connection as behind a CBOR one. It ends at a node that does not know the message: that node carries it along and cannot verify it. |
-| Q24 | Which precision has a point in time in what a COSE signature signs? | Whole milliseconds, as the JSON form of a message has them. The payload is the CBOR of the message as read from its JSON form, so that a signer does not sign what no receiver sees. |
+| Q22 | How does a COSE signature carry the signer's public key, where it carries one? | As a `COSE_Key` in the unprotected header, under the text label `OCPPSignerKey` - what `jwk` is to the JWS. |
+| Q23 | Does a COSE signature end where a node translates the message to JSON? | No. It signs the deterministic CBOR of the message, so it travels in a JSON message as `{ "cose": "<base64url>" }` and is verified behind a JSON connection as behind a CBOR one. |
+| Q24 | Which precision has a point in time in what a COSE signature signs? | Whole milliseconds, as the JSON form of a message has them. |
 | Q25 | Which signatures does a node write where nothing is said? | The embedded JWS alone. A node writes COSE, or both, only where it is set to (`Formats`); it verifies every signature it can read. |
 | Q26 | Which COSE algorithm identifiers? | `ES256`, `ES384` and `ES512` are written, as for the JWS. The fully-specified `ESP256`, `ESP384` and `ESP512` of RFC 9864 are read as well. |
-| Q27 | How is `Formats` "per connection" where a node signs before it sends? | The policy asks, for each message it signs, what the connection that message leaves over says; where the connection says nothing, the policy's own `Formats` applies. A request and a message without an answer leave for the next node of their destination; a response leaves for the node its request came from - by that node's name, so two connections to nodes of one name are not told apart for a response. The station has it as `signatureFormats` of a connection. |
+| Q27 | How is `Formats` "per connection" where a node signs before it sends? | The policy asks, for each message it signs, what the connection that message leaves over says (`signatureFormats`); where the connection says nothing, the policy's own `Formats` applies. |
 
 ---
 
-## 9. References
+## 8. References
 
 **OCPP** (Open Charge Alliance):
 
@@ -1661,14 +932,16 @@ of the connection.
 
 **Related white papers in this repository:**
 
-- [EVQI Transport: Multi-Channel Communication between Charging Stations and CSMS](../EVQITransport/README.md)
-  (chapter 6 role certificates, chapter 7 COSE-signed messages, section 11.3.3 rights profiles
-  of several back ends)
+- [Role-Based Access Control (RBAC) in EV Charging Infrastructure](../RBAC/README.md) and
+  [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md)
+- [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md)
+- [Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
+- [Roles and Rights of Connections: Signatures, Logins and Peers](../SecureConnections/ConnectionRolesAndRights.md)
+- [EVQI Transport: Multi-Channel Communication between Charging Stations and CSMS](../SecureConnections/Multi-Channel%20Communication.md)
 - [Secure Time Synchronization for OCPP v1.6 and v2.x](../SecureTimeSync/README.md)
 - [Secure Name Resolution for OCPP v1.6 and v2.x](../SecureDNS/README.md)
-- [Metrological CBOR (CBOR Tag 44252)](../MetrologicalCBOR/README.md)
+- [Metrological CBOR (CBOR Tag 44252)](../MetrologicalCBOR/README.md) and [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md)
 - [OCPP 2.x Firmware Updates with Software Separation](../FirmwareUpdateSeparation/README.md)
-- [Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
 
 ---
 

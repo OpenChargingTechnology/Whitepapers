@@ -12,11 +12,10 @@ signer may ask for it.
 
 Three papers of this repository each describe one part of that decision:
 
-- [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md): signatures, the policy
-  table and the roles of signers;
-- [EVQI Transport](../EVQITransport/README.md): the roles of connections from their certificates
+- [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md) and [Signed OCPP Messages](../SignedMessages/README.md): signatures, the policy table and the roles of signers (see also the [EVQI RBAC Overview](../RBAC/README.md) and [Device Model RBAC](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md));
+- [EVQI Transport](Multi-Channel%20Communication.md): the roles of connections from their certificates
   (§6, §7.4), and the roles and rights of several back ends of one station (§11);
-- [CSMS Migration](../CSMSMigration/README.md): what a successor may do to take over.
+- [CSMS Migration](CSMSMigration.md): what a successor may do to take over.
 
 The fourth part, rights profiles for logins and peers, so far lives only in the design notes of
 the reference implementation (Node-Connections-Concept.md §3.4 and §3.6 in ChargingStationCLI).
@@ -160,7 +159,7 @@ to 4: a signer either holds the permissions of the entry or does not.
 
 ## 3. Signed messages and signer roles
 
-The details are in [SignedMessages](../SignedMessages/README.md). What matters here:
+The cryptographic details are in [Signed OCPP Messages](../SignedMessages/README.md); the policy table, unified roles, bidirectional request/response RBAC and provisioning are in [OCPP Role-Based Access Control](../RBAC/OCPPRoleBasedAccess.md). What matters here:
 
 ### 3.1 Two layers in one class
 
@@ -486,10 +485,12 @@ Each with a recommendation; only question 3 is decided.
 
 ## 10. References
 
-- [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md), version 0.2
-- [EVQI Transport](../EVQITransport/README.md), version 0.3; [Raw Public Keys](../EVQITransport/RawPublicKeys.md)
-- [CSMS Migration with EVQI Transport Extensions](../CSMSMigration/README.md)
-- [OCPP over SSH](../OCPP-over-SSH/README.md), §5 (SSH access rules)
+- [Role-Based Access Control (RBAC) in EV Charging Infrastructure](../RBAC/README.md) and [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md)
+- [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md)
+- [Signed OCPP Messages](../SignedMessages/README.md), version 0.3
+- [EVQI Transport](Multi-Channel%20Communication.md), version 0.3; [Raw Public Keys](RawPublicKeys.md)
+- [CSMS Migration with EVQI Transport Extensions](CSMSMigration.md)
+- [OCPP over SSH](SSH-Transport.md), §5 (SSH access rules)
 - Node-Connections-Concept.md, §3.4 and §3.6, in
   [OpenChargingCloud/ChargingStationCLI](https://github.com/OpenChargingCloud/ChargingStationCLI)
   268f67b

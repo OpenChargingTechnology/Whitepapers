@@ -3,7 +3,7 @@ White Paper
 # Role-Based Access Control (RBAC) for the OCPP v2.x Device Model
 
 *Draft 0.1, 2026-12-12.*
-*Companion specification to [Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates.md), [Structured & Typed Values for the OCPP v2.x Device Model](StructuredDeviceModelValues.md), [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md), and [Roles and Rights of Connections](../SecureConnections/ConnectionRolesAndRights.md). See also the [Advanced OCPP v2.x Device Model overview](README.md).*
+*Companion specification to [Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates.md), [Structured & Typed Values for the OCPP v2.x Device Model](StructuredDeviceModelValues.md), [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md), [EVQI Role-Based Access Control](../RBAC/README.md), [Signed OCPP Messages](../SignedMessages/README.md), and [Roles and Rights of Connections](../SecureConnections/ConnectionRolesAndRights.md). See also the [Advanced OCPP v2.x Device Model overview](README.md).*
 
 Standard OCPP v2.0.1 and v2.1 define a static, actor-blind mutability model on every Device Model variable: `ReadOnly`, `ReadWrite`, or `WriteOnly`. Every authenticated connection is treated as an all-powerful CSMS with identical privileges across every component — from display language and EVSE availability down to grid power limits, fiscal meter parameters, TLS trust anchors, and Basic Authentication passwords.
 
@@ -47,7 +47,7 @@ In standard OCPP v2.1, a variable's `VariableAttribute.mutability` is a single g
 
 ## 2. One Unified Role and Permission Model
 
-Rather than inventing an OCPP-specific permission vocabulary, Device Model access control reuses the exact same role and permission model used by every `WWCP_Node`'s Web UI and SSH CLI (`WWCP_Node/Web/Role.cs`, `WWCP_Node/Web/NodeResources.cs`, specified in [Signed OCPP Messages §5.3](../SignedMessages/README.md#53-roles-are-the-nodes-roles)).
+Rather than inventing an OCPP-specific permission vocabulary, Device Model access control reuses the exact same role and permission model used by every `WWCP_Node`'s Web UI and SSH CLI (`WWCP_Node/Web/Role.cs`, `WWCP_Node/Web/NodeResources.cs`, specified in [OCPP Role-Based Access Control §4.1](../RBAC/OCPPRoleBasedAccess.md#41-unified-node-resources-and-default-role-matrix)).
 
 ### 2.1 Permission Grammar
 
@@ -335,7 +335,9 @@ Consistent with [Safe & Secure OCPP v2.x Device Model Updates §7.4](SafeAndSecu
 - [Advanced OCPP v2.x Device Model (Overview)](README.md) — Summary of OCPP v2.x Device Model limitations and companion specifications.
 - [Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates.md) — Transactional `ACID`/`BASE` updates, CAS (`oldAttributeValue`), and `DeviceDataCtrlr` transactional capability discovery.
 - [Structured & Typed Values for the OCPP v2.x Device Model](StructuredDeviceModelValues.md) — Wire-format-agnostic `Array`/`Object`/`Binary`/`Any` types, `valueSchema` (`"writeOnly": true`), and semantic CAS.
-- [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md) — Signature verification, policy tables (§5.2), node roles and permissions (§5.3), and role provisioning (§6).
+- [Role-Based Access Control (RBAC) in EV Charging Infrastructure](../RBAC/README.md) — Cross-protocol EVQI RBAC architecture and EU CRA / NIS2 / RED (EN 18031) / EU MID compliance mapping.
+- [Role-Based Access Control from Signed OCPP Requests and Responses](../RBAC/OCPPRoleBasedAccess.md) — Policy tables, unified node roles and permissions, bidirectional request/response RBAC, and role provisioning.
+- [Signed OCPP Messages](../SignedMessages/README.md) — End-to-end JWS/COSE cryptographic framing, protected headers, canonicalization, and `SignedDataObject`.
 - [Roles and Rights of Connections](../SecureConnections/ConnectionRolesAndRights.md) — Inbound login groups, outbound peer roles (`Primary`, `Successor`, `Observer`), and connection-level rights profiles.
 - [Key Pins Specification](../SecureConnections/KeyPinsSpecification.md) — Connection-bound pin-set signers as an explicit policy-table delegation.
 - [EU RED / EN 18031](../RegulationsAndStandards/EN18031.md) & [EU CRA / EN 40000](../RegulationsAndStandards/EN40000.md) — Cybersecurity access-control and role-separation requirements.

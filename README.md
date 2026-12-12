@@ -77,8 +77,10 @@ EV charging infrastructure inherently relies on multi-hop communication, where d
 
 Therefore, an additional layer of end-to-end digital signatures, encryption, and enforceable security policies is required to preserve data authenticity and confidentiality across communication boundaries, reduce the attack surface, and protect against compromised or malicious intermediaries, including internal attackers.
 
-- [Signed OCPP Messages and Signer Roles](SignedMessages/README.md) (EU RED/CRA)
-- [Roles and Rights of Connections: Signatures, Logins and Peers](ConnectionRolesAndRights/README.md) (EU RED/CRA)
+- [Signed OCPP Messages](SignedMessages/README.md) (EU RED/CRA)
+- [Role-Based Access Control (RBAC) in EV Charging Infrastructure](RBAC/README.md) (EU RED/CRA, EU NIS2, EU MID):
+  - [Role-Based Access Control from Signed OCPP Requests and Responses](RBAC/OCPPRoleBasedAccess.md) (EU RED/CRA, EU NIS2, EU MID) *(Draft)*
+- [Roles and Rights of Connections: Signatures, Logins and Peers](SecureConnections/ConnectionRolesAndRights.md) (EU RED/CRA)
 - [Advanced OCPP v2.x Device Model](AdvancedDeviceModel/README.md):
   - [Safe & Secure OCPP v2.x Device Model Updates](AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
   - [Structured & Typed Values for the OCPP v2.x Device Model](AdvancedDeviceModel/StructuredDeviceModelValues.md) *(Draft)*
