@@ -834,8 +834,16 @@ the DNS page showing the inventory), in [Hermod #490](https://github.com/Vanahei
   station (`DNSPushTestTests` of the TestKit, 2.1 and 1.6), and end to end over OCPP 2.1 in
   [ChargingStation 90b38b5](https://github.com/OpenChargingCloud/ChargingStation/commit/90b38b5)
   (`DNSSubscriptionTestsEndToEndTests`): O17, O19 and O20 in P1, the station subscribed at its name
-  server over SSH. O18 on a Local Controller and O19 in P2 and P3, the probe zone of the reference
-  CSMS, and O22 are not built yet.
+  server over SSH; on a Local Controller in
+  [LocalController 5d24c0f](https://github.com/OpenChargingCloud/LocalController/commit/5d24c0f)
+  (`DNSPushTestTests`): O18, its own name held through its push proxy by one subscriber, itself, and
+  a probe told to the CSMS above it as `Subscribed`, then `Completed` with `Received`. O19 in P2 and
+  P3, the probe zone of the reference CSMS, and O22 are not built yet.
+- A watch at a name server over OCPP was told `NotConnected` where it took its push client while the
+  last push client of that session was still being let go of - the DSO session of an OCPP connection
+  carries one push client at a time -, and kept away for a Retry Delay; seen once in a full station
+  run. Fixed in [Hermod #495](https://github.com/Vanaheimr/Hermod/pull/495) (merged as 4651b7e4):
+  the push client is let go of before the next watch can take the session.
 
 
 ## 9. Test criteria
