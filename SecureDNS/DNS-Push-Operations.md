@@ -752,7 +752,7 @@ included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/O
   is no target: `DNSChangeMoveFailed`, and the connection stays. `Reconnect` closes the SSH
   connection first. A connection through a jump host's tunnel knows no address of its own and does
   not move.
-- Not built: the DNSSEC of chapter 4, `GetDNSSubscriptions` and `TestDNSPush` of chapter 5. Tested end to end in
+- Not built: the DNSSEC of chapter 4. Tested end to end in
   [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`): O1 and O9 against two nodes of one CSMS on two addresses,
   O2 with a node that cannot be reached and with one that answers `409`, O3, O6 with a budget of
   one, O7, and O8 against nodes without `KeepExisting`. Over SSH in
@@ -791,6 +791,51 @@ connection, kept per endpoint on disk, `TokenGrace` 24 h, one registry per serve
 - Tested in Hermod (`WebSocketContinuityTokenTests`) and end to end in
   [ChargingStation dbcf322](https://github.com/OpenChargingCloud/ChargingStation/commit/dbcf322) (`DNSPushMoveEndToEndTests`): C1, a move to another address of the same server under
   `Probe`; C2, the same without tokens, refused with `409`; C3, the token on disk.
+
+**As built**, the tests of chapter 5 (decided by Achim Friedland on 2026-12-11: both requests with
+`diagnostics:read`, as QueryDNS; `NotPermitted` only for names nobody subscribes to, the push server
+deciding the rest; answered by the station and the Local Controller, sent by the CSMS of WWCP_OCPP;
+the DNS page showing the inventory), in [Hermod #490](https://github.com/Vanaheimr/Hermod/pull/490)
+(merged as 1afed97a), [Hermod #492](https://github.com/Vanaheimr/Hermod/pull/492) (merged as 54dfd9c2),
+[WWCP_Node 1303ad4](https://github.com/OpenChargingCloud/WWCP_Node/commit/1303ad4),
+[WWCP_OCPP 1f1862a0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/1f1862a0) and
+[ChargingStation 90b38b5](https://github.com/OpenChargingCloud/ChargingStation/commit/90b38b5):
+
+- `GetDNSSubscriptions`, `TestDNSPush` and `NotifyDNSPushTestResult` of sections 5.2 and 5.3 as OCPP
+  2.1 messages and in OCPP 1.6 (section 5.5), answered by every node through its bridge and by a
+  Local Controller, sent by the CSMS and the central system of WWCP_OCPP with the commands
+  `getDNSSubscriptions [@server] [name] [records]` and
+  `testDNSPush <name> <expect> [type] [@server] [timeout]`, which wait for `Completed`. Both requests
+  need `diagnostics:read`, and so does the notification at a node that is sent one; both are logged
+  with whoever asked.
+- The inventory is what the node's DNS client holds: per subscription its name server by id
+  (in 1.6 by its place in `dns.servers`, counted from 1; one outside the list is left out there),
+  transport, state, `since`, `lastPush`, `pushes`, the connections dialled through it and, with
+  `includeRecords`, the records; every connection dialled by a name with `dialledThrough`, `current`,
+  a pending move, the last one and the moves of the hour; and of a node with a push proxy, `proxied`
+  from the proxy's upstreams (Hermod #490). `Disabled` where the node subscribes nowhere. At most 64
+  subscriptions are listed. `dnssec` waits for chapter 4.
+- `TestDNSPush` refuses, before anything is asked, `Disabled`, `UnknownServer`, `NotPermitted` (an
+  address, `localhost`, a name under `.local`, no name), `InvalidRecordType`, `NoPushServer` (no name
+  server over TLS, SSH or OCPP whose `push` is true, or not the one named) and `Busy` (a test running,
+  one at a time, or a name the node holds itself, whose subscription the test would end). Anything
+  else is for the push server to decide: its refusal is the outcome `Refused`. The watch of the probe
+  is held to the name server named, or to the first that takes subscriptions (Hermod #492), with the
+  node's own watcher, made for the test where the node holds nothing yet, and let go of after it.
+  `Subscribed` follows the first push, with its records; `Completed` with `Received` when `expect`
+  arrives (compared as presentation format, with or without quotes), `NoPush` after `timeout`,
+  `NotConnected` when the session ends, `Refused` or `NotSupported` where the subscription was not
+  taken. `Bogus` waits for chapter 4.
+- Every node has `dnsSubscriptions` and `testDNSPush` on its command line, and
+  `GET v1/configuration/dns/subscriptions`, `GET` and `POST v1/configuration/dns/pushTest` on its
+  JSON API; the DNS page shows the inventory, read only.
+- Tested in WWCP_Node (`DNSPushTestTests`: O17, O18 through the push proxy, O19, O20 as far as a node
+  decides, O21, `Refused` for a name outside the zone, `Busy`), in WWCP_OCPP for a bare node and the
+  station (`DNSPushTestTests` of the TestKit, 2.1 and 1.6), and end to end over OCPP 2.1 in
+  [ChargingStation 90b38b5](https://github.com/OpenChargingCloud/ChargingStation/commit/90b38b5)
+  (`DNSSubscriptionTestsEndToEndTests`): O17, O19 and O20 in P1, the station subscribed at its name
+  server over SSH. O18 on a Local Controller and O19 in P2 and P3, the probe zone of the reference
+  CSMS, and O22 are not built yet.
 
 
 ## 9. Test criteria
