@@ -1094,6 +1094,7 @@ An implementation claiming conformance to this white paper should pass the follo
 
 - [Advanced OCPP v2.x Device Model (Overview)](README.md) — Overview of the OCPP v2.x Device Model, its architectural limitations, and companion specifications.
 - [Structured & Typed Values for the OCPP v2.x Device Model](StructuredDeviceModelValues.md) — Companion specification introducing wire-format-agnostic `Array`, `Object`, `Binary`, and `Any` data types, `NativeJSON` / `NativeCBOR` value encodings, semantic CAS, structured patches (`MergePatch` / `JsonPatch` / `SetAddRemove`), and `DeviceDataCtrlr` capability discovery.
+- [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](RoleBasedDeviceModelAccess.md) — Applying the unified node role model (`systemadmin`, `installer`, `cpo`, `support`, `viewer`, `ReadSecrets`) to Device Model reads, writes, reports, monitoring, and privileged secret access.
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md) — End-to-end JWS/COSE message signatures, per-entry RBAC for `SetVariables` / `GetVariables`, and policy enforcement.
 - [Roles and Rights of Connections](../SecureConnections/ConnectionRolesAndRights.md) — Connection-level roles and permissions.
 - [Secure Name Resolution for OCPP](../SecureDNS/README.md) & [DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md) — Real-world consumer of `ACID`, `BASE`, `INewInstancesSource`, `oldAttributeValue`, and CSMS/NTS-KE liveness pre-flight checks.

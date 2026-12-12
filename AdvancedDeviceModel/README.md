@@ -41,12 +41,20 @@ Despite that solid foundation, the official OCPP v2.x Device Model inherits seve
 - **Impedance mismatch with OCPP-over-CBOR:** Over [OCPP-over-CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), keeping Device Model values as UTF-8 strings and CSV throws away native CBOR arrays, maps, integers, booleans, Tag 1 timestamps, Tag 4 exact decimals, and `bstr` byte strings.
 
 
+### 2.3 Access Control and Role-Separation Flaws
+
+- **Static, actor-blind mutability:** Standard OCPP only knows a single global `mutability` (`ReadOnly`, `ReadWrite`, `WriteOnly`) per variable regardless of *who* is calling. Every connected CSMS receives the same all-or-nothing access to display settings, power limits, fiscal meters, TLS trust anchors, and credentials.
+- **No separation between CPO / CSMS, installer, support, and owner (`systemadmin`):** If a variable is `ReadWrite` so an installer can commission electrical or metrological settings, the CSMS can silently alter it too; conversely, `WriteOnly` hides passwords and shared secrets even from the station's owner (`systemadmin`) during recovery or audit.
+- **Unfiltered inventory dumps:** `GetBaseReport` and `GetReport` return the entire Device Model inventory without filtering out sensitive components that a limited role (e.g., support or third-party operator) is not authorized to see.
+
+
 ## 3. Specifications in This Directory
 
 | White Paper | Focus | Status |
 |---|---|---|
 | **[Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates.md)** | Atomic transactions (`ACID` / `BASE`), conditional updates (`oldAttributeValue` CAS), atomic instance lifecycle (`INewInstancesSource`), recursive transactions, RBAC/signing integration, and transactional `DeviceDataCtrlr` discovery. | Draft 0.2 — Layer 1 implemented & tested in `WWCP_OCPP` & `WWCP_Node` |
 | **[Structured & Typed Values for the OCPP v2.x Device Model](StructuredDeviceModelValues.md)** | Wire-format-agnostic `Array`, `Object`, `Binary`, and `Any` data types, negotiated `OCPPString` / `NativeJSON` / `NativeCBOR` encodings, self-describing `VariableCharacteristics` (`valueSchema`, `nullable`, `itemDataType`), semantic CAS (`oldValueHash`), structured patch operations (`MergePatch`, `JsonPatch`, `AddItems`, `RemoveItems`), and value-capability discovery on `DeviceDataCtrlr`. | Draft 0.1 — Proposal |
+| **[Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](RoleBasedDeviceModelAccess.md)** | Applying the unified `WWCP_Node` role and permission model (`systemadmin`, `installer`, `cpo`, `support`, `viewer`, `ReadSecrets`) to every Device Model operation, four-layer decision chain, privileged secret reading, per-entry report/monitoring filtering, real code examples, and variable-level RBAC extensions. | Draft 0.1 — Core model implemented & tested; §8 extensions proposed |
 
 ### 3.1 [Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates.md)
 
@@ -65,9 +73,17 @@ Addresses the **data model, typing, and wire-encoding** flaws across `SetVariabl
 - Advertises value capabilities and DoS bounds on `DeviceDataCtrlr` using wire-format-agnostic names (`SupportedValueEncodings`, `SupportedDataTypes`, `SupportedPatchModes`, `SemanticCASSupported`, `NullResetSupported`, `MaxStructuredValueDepth`, `MaxStructuredValueBytes`).
 
 
+### 3.3 [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](RoleBasedDeviceModelAccess.md)
+
+Addresses the **access-control, role-separation, and secret-handling** flaws across OCPP messages, local Web UI, and SSH CLI:
+- Reuses one unified `resource:operation` permission vocabulary (`systemadmin`, `installer`, `cpo`, `support`, `viewer`, `ReadSecrets`) across all node interfaces.
+- Documents the four-layer decision chain (connection gate → fine-grained policy table → component/variable resource RBAC → variable mutability & `IsSecret` gate) already implemented in `WWCP_Core`, `WWCP_Node`, `WWCP_OCPP`, `ChargingStation`, and `LocalController`.
+- Covers privileged secret reading (`systemadmin` and dual-control `ReadSecrets`), installer-vs.-CPO separation (`SampledDataCtrlr` / `meters`, `power`, `calibration`), per-entry report/monitoring filtering, and next-step extensions (variable-level resources, `effectiveMutability`, and `DeviceDataCtrlr` RBAC discovery).
+
+
 ## 4. Shared Design Principles
 
-Both specifications follow four common principles:
+All three specifications follow four common principles:
 
 1. **Zero breaking changes for standard OCPP v2.0.1 / v2.1 peers:** Unextended requests default to `IndependentRequests` and `OCPPString`.
 2. **Self-discovery via standard `DeviceDataCtrlr`:** Every extension is advertised through read-only variables on `DeviceDataCtrlr`, queryable with ordinary `GetVariables` or `GetBaseReport` calls.

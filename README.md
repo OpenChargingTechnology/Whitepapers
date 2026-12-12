@@ -82,6 +82,7 @@ Therefore, an additional layer of end-to-end digital signatures, encryption, and
 - [Advanced OCPP v2.x Device Model](AdvancedDeviceModel/README.md):
   - [Safe & Secure OCPP v2.x Device Model Updates](AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
   - [Structured & Typed Values for the OCPP v2.x Device Model](AdvancedDeviceModel/StructuredDeviceModelValues.md) *(Draft)*
+  - [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](AdvancedDeviceModel/RoleBasedDeviceModelAccess.md) *(Draft)*
 
 
 

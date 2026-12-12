@@ -359,6 +359,7 @@ In `NativeCBOR` diagnostic notation, appending a raw 32-byte SHA-256 certificate
 
 - [Advanced OCPP v2.x Device Model (Overview)](README.md) — Summary of OCPP v2.x Device Model limitations and companion specifications.
 - [Safe & Secure OCPP v2.x Device Model Updates](SafeAndSecureDeviceModelUpdates.md) — Transactional consistency models (`ACID` / `BASE`), conditional updates (`oldAttributeValue`), recursive transactions, and `DeviceDataCtrlr` transactional capability discovery.
+- [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](RoleBasedDeviceModelAccess.md) — Role-based authorization across Device Model operations, privileged secret reading (`systemadmin` / `ReadSecrets`), and `WriteOnly` vs. `IsSecret` semantics.
 - [OCPP over CBOR and Metrological CBOR (mCBOR)](../MetrologicalCBOR/OCPP-over-CBOR.md) — CBOR transport binding, Tag 1 timestamps, Tag 4 decimals, `bstr` binary fields, and COSE mixed-hop forwarding.
 - [Metrological CBOR (Tag 44252)](../MetrologicalCBOR/README.md) & [Metrological Text Format](../MetrologicalCBOR/metrological-text.md) — Exact unit-safe physical quantities and lossless JSON ↔ CBOR conversion.
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md) — Per-entry authorization and end-to-end JWS/COSE signing.
