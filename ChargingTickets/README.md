@@ -531,7 +531,8 @@ the status list:
 The EMSP learns them where it learns of the CPO - its OCPI peering, or a roaming network that
 attests the CPO and its keys -, as a CPO learns the EMSP's issuers. They are public keys; what
 the list tells is with whom the EMSP peers, and so it is given to the apps of its accounts
-alone. A root is believed until its `notAfter`, and not after.
+alone. A root is believed until its `notAfter`, and not after, and while the EMSP peers with
+its CPO: a CPO that is no longer a roaming partner takes its roots with it.
 
 Each root is one certificate of a CA (`cA` true in its basic constraints), of any algorithm,
 not a chain: the chain up to it comes with the challenge (§10.5). Its `kid` is the SHA-256 of
