@@ -26,7 +26,7 @@ questions decide whether the result helps an operator or only adds a moving part
    that the station does what its connections are set to do (chapter 5).
 
 *Status*: a proposal for discussion, version 0.2. Its ten questions are decided (chapter 10).
-Of it, the station's reactions of chapter 3 are built, without the continuity token (chapter 8).
+Of it, the station's reactions of chapter 3 are built, with the continuity token (chapter 8).
 
 ## Contents
 
@@ -752,13 +752,45 @@ included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/O
   is no target: `DNSChangeMoveFailed`, and the connection stays. `Reconnect` closes the SSH
   connection first. A connection through a jump host's tunnel knows no address of its own and does
   not move.
-- Not built: the continuity token (EVQI section 12.5), the DNSSEC of
-  chapter 4, `GetDNSSubscriptions` and `TestDNSPush` of chapter 5. Tested end to end in
+- Not built: the DNSSEC of chapter 4, `GetDNSSubscriptions` and `TestDNSPush` of chapter 5. Tested end to end in
   [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`): O1 and O9 against two nodes of one CSMS on two addresses,
   O2 with a node that cannot be reached and with one that answers `409`, O3, O6 with a budget of
   one, O7, and O8 against nodes without `KeepExisting`. Over SSH in
   [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`): O1 against two nodes that share
   their host key, O2 with a node that shows another host key than the one pinned, and O8.
+
+**As built**, the continuity token ([EVQI Transport](../EVQITransport/README.md), section 12.5;
+decided by Achim Friedland on 2026-12-11: the token with the `101`, presented on the next
+connection, kept per endpoint on disk, `TokenGrace` 24 h, one registry per server), in
+[Hermod #488](https://github.com/Vanaheimr/Hermod/pull/488) (merged as 8814286), [WWCP_Core 9fa5754](https://github.com/OpenChargingCloud/WWCP_Core/commit/9fa5754), [WWCP_Node 613a340](https://github.com/OpenChargingCloud/WWCP_Node/commit/613a340) and [ChargingStation dbcf322](https://github.com/OpenChargingCloud/ChargingStation/commit/dbcf322):
+
+- Every server of Hermod gives a connection it judges by an identity a fresh token of 128 bit in
+  `OCPP-Connection-Token` with its `101`, over TLS only: an upgrade over HTTP/1.1, a stream of
+  HTTP/2 (RFC 8441) or of HTTP/3 (RFC 9220). A newcomer that presents the token of the identity's
+  current connection in `OCPP-Previous-Connection` replaces that connection at once, closed with
+  `4000`, under every policy but `Replace` (where the newest wins anyway): `ReplacedByContinuity`.
+  A token works once. The token of a connection that ended is remembered for `TokenGrace`; its
+  holder coming back while another client holds the identity is judged as any newcomer, with a
+  critical alarm (`ChangedHandsWhileAway`), and displaces the other only with
+  `PreferPreviousHolder`. `ContinuityTokens`, `TokenGrace` and `PreferPreviousHolder` are
+  properties of each server, as the policy is; the section `duplicateConnections` of EVQI 12.8 is not
+  read yet. Nodes of one CSMS do not share their registry (question Q9 stays open): a move to
+  another node meets no connection of the identity there, and a move to the same server - another
+  address of it - is the one the token is for.
+- A node gives every WebSocket client it dials through a networking node the token kept for its
+  endpoint (`continuityTokens.json` beside its connections, the owner's alone), and keeps the one each
+  `101` gives, or forgets it where a `101` gives none. A client presents its token on every attempt,
+  its reconnects included. A connection test presents none: it is not to replace the connection it
+  tests.
+- The move of section 3.4 presents the token of the connection it moves: a server that holds the
+  old connection lets the new one in at once instead of answering `409`, and closes the old one with
+  `4000`, which the station ignores as it holds the newer connection (step 6). The token is carried
+  by the upgrade of a WebSocket connection over TLS; a move over SSH presents none. Also: the address a
+  connection runs to is known over HTTP/3 as well, and a move that fails names the addresses it was
+  decided on.
+- Tested in Hermod (`WebSocketContinuityTokenTests`) and end to end in
+  [ChargingStation dbcf322](https://github.com/OpenChargingCloud/ChargingStation/commit/dbcf322) (`DNSPushMoveEndToEndTests`): C1, a move to another address of the same server under
+  `Probe`; C2, the same without tokens, refused with `409`; C3, the token on disk.
 
 
 ## 9. Test criteria
