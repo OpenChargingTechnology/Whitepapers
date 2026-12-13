@@ -225,6 +225,16 @@ saying exactly that, instead of being normalised to u = 0.06 and losing the
 statement the certificate was issued with. Consumers that only need u
 divide by k.
 
+For a typed CBOR round trip, implementations MUST preserve whether key 2
+was present, including when its value is 1. They MUST preserve the decimal
+scale of an explicitly encoded decimal factor. For example, the bare number
+`1` and the maps `{1: 1, 2: 1}` and `{1: 1, 2: 4([-2, 100])}` give the same
+standard uncertainty but retain distinct representations. An absent key 2
+MUST stay absent even when other fields require a map. This rule does not
+apply to conversion through canonical text or its JSON string form, where
+[Section 2.5](metrological-text.md#25-uncertainty) omits numerical unity.
+Use the original signed bytes for signature verification.
+
 A map that states only the magnitude MUST NOT be written: with the coverage
 factor at its default of 1 it says exactly what the bare number says, which
 would give the same uncertainty two encodings — and decoders MUST reject the
