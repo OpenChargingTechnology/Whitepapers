@@ -14,7 +14,8 @@ GraphDefined GmbH
 
 **Implementations:**
 - [Vanaheimr Styx CBOR C#](https://github.com/Vanaheimr/Styx/tree/master/Styx/Illias/CBOR) (Apache License 2.0)
-- [Metrological CBOR Type Script](https://github.com/Vanaheimr/MetrologicalCBOR.TS) (Apache License 2.0)
+- [Metrological CBOR TypeScript](https://github.com/Vanaheimr/MetrologicalCBOR.TS) (Apache License 2.0)
+- [MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY) (Python, Apache License 2.0)
 
 **Worked example:** [tag-44252-signed-example.md](tag-44252-signed-example.md)
 carries two metrological values through three signature layers of a charging
@@ -31,7 +32,7 @@ negotiation, COSE signatures across mixed hops, and the
 
 **Test vectors:** [test-vectors/](test-vectors/) is the machine-readable
 conformance annex — golden encodings, must-reject inputs, text renderings
-and the JSON conversion — exercised continuously against both reference
+and the JSON conversion — exercised continuously against the C#, TypeScript and Python
 implementations by the
 [cross-implementation conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests).
 

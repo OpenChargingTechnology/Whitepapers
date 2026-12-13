@@ -68,6 +68,7 @@ JSON has become the de facto standard for data representation within the EV char
 A more expressive alternative is *Concise Binary Object Representation (CBOR)*, a compact, binary data format that extends the JSON data model with additional data types and more precise representations and extension points, addressing many of JSON's limitations. EVQI therefore builds upon CBOR, extending it with domain-specific data structures and semantics for the precise, interoperable, and verifiable exchange of metrological measurements and related information.
 
 - [Metrological CBOR (CBOR Tag 44252)](MetrologicalCBOR/README.md) (EU MID)
+  - Implementations in C# ([Styx](https://github.com/Vanaheimr/Styx)), TypeScript ([MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS)) and Python ([MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY)) share a [conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests).
 - [OCPP over CBOR and Metrological CBOR (mCBOR)](MetrologicalCBOR/OCPP-over-CBOR.md): why CBOR and Tag 44252 are a better fit for OCPP than JSON, WebSocket and SSH subprotocol negotiation (`ocpp2.1cbor` / `ocpp2.1+cbor`), COSE signatures across mixed JSON/CBOR hops, and the `MessageEncodingController` device model component (EU RED/CRA, EU MID) *(Draft)*
 
 
