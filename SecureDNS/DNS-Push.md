@@ -654,7 +654,23 @@ answers `UnknownVendorId`.
      continuity token of WebSocket connections.*
 6. [DNSConformanceTests](https://github.com/Vanaheimr/DNSConformanceTests): the criteria of chapter
    11 for client and server, against a scripted peer and against an independent implementation of
-   RFC 8765 where one can be found.
+   RFC 8765 where one can be found. *Built*, in
+   [DNSConformanceTests 807907f](https://github.com/Vanaheimr/DNSConformanceTests/commit/807907f),
+   whose PLAN.md, section 4.10, says where each criterion is judged:
+   - 15 in the suite, over DNS over TLS, SSH and a DSO session that another protocol carries;
+   - T3 and T14 in the station (above);
+   - T4 in [WWCP_Node 852c47a](https://github.com/OpenChargingCloud/WWCP_Node/commit/852c47a)
+     (`DNSMoveSpreadTests`): a thousand connections whose target is pushed away, on a clock of the
+     test's own. None moves before the push, and each tenth of the 600 s spread takes between 50 and
+     150 of them.
+
+   The independent implementation is Apple's Discovery Proxy (`dnssd-proxy` of mDNSResponder
+   2881.0.25, under WSL). T1 and T2 pass against it, a service on the link pushed as it appears and
+   as it goes. It needs a patch of its own: unpatched, it answers a `SUBSCRIBE` only when the client
+   hangs up, if the length and the message come in one TLS record, as RFC 7766, section 8, has them
+   sent. The criteria found one fault in Hermod: the records of a push session that ended answered
+   nothing, and were not served stale (T8, the suite's finding 118). Since [Hermod #494](https://github.com/Vanaheimr/Hermod/pull/494)
+   they answer for their TTL from the end of the session, then stale.
 
 
 ## 11. Test criteria
