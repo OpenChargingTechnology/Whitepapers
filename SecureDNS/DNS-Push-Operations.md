@@ -1,14 +1,14 @@
 # DNS Push in Operation: Station Networks, Moving Connections, DNSSEC and Tests from the CSMS
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3**, 2026-12-14
 
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations and DNS Push), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (connections, push server and proxy of every node), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations and DNS Push), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (connections, push server and proxy of every node), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
 [DNS Push Notifications for OCPP](DNS-Push.md) defines how a charging station subscribes to the
 records it depends on: DNS Stateful Operations ([RFC 8490](https://datatracker.ietf.org/doc/html/rfc8490))
 and DNS Push Notifications ([RFC 8765](https://datatracker.ietf.org/doc/html/rfc8765)) over TLS, SSH
 and OCPP, the Local Controller as a push proxy, and the variables of the Device Model. This paper is
-its companion for **putting it to work**. Hermod is building DSO and DNS Push now, and four
+its companion for **putting it to work**. Hermod has DSO and DNS Push, and four
 questions decide whether the result helps an operator or only adds a moving part:
 
 1. **Who does what** in a real station network: which node subscribes, which serves, where the
@@ -25,8 +25,12 @@ questions decide whether the result helps an operator or only adds a moving part
    it proves end to end, through Local Controllers and gateways, that a change reaches a station and
    that the station does what its connections are set to do (chapter 5).
 
-*Status*: a proposal for discussion, version 0.2. Its ten questions are decided (chapter 10).
-Of it, the station's reactions of chapter 3 are built, with the continuity token (chapter 8).
+*Status*: version 0.3, built. Its ten questions are decided (chapter 10). Built (chapter 8): the
+station's reactions of chapter 3 for WebSocket and SSH connections, with the continuity token; the
+DNSSEC of chapter 4, validated in the node for moves; and the inventory and the test from the CSMS
+of chapter 5. Not built: TLSA (section 4.5); the push server on DNS over TLS; the endpoint zone a
+CSMS serves and draining a node as one operation (section 2.3); moves to SRV and HTTPS targets; and
+of the tests, O19 in P2 and P3, the probe zone of the reference CSMS, and O22.
 
 ## Contents
 
@@ -704,9 +708,9 @@ covering NSEC, and names that carry no customer data (section 2.3).
 
 ## 8. Implementation plan
 
-Following [DNS Push](DNS-Push.md) (section 10.3), whose steps 1 to 3 Hermod has begun:
+Following [DNS Push](DNS-Push.md) (section 10.3):
 
-1. **Hermod**: the DSO codec (in progress); the session over the framed stream and in the SSH
+1. **Hermod**: the DSO codec; the session over the framed stream and in the SSH
    channel; DNS Push client and server; the cache's change events with before and after (section 2.4).
 2. **Hermod**: a delegated DSO session for transports outside Hermod (OCPP), which can send and
    receive.

@@ -1,8 +1,8 @@
 # DNS Push Notifications for OCPP
 
-**Version 0.3, Draft**, 2026-12-07
+**Version 0.4**, 2026-12-14
 
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations (planned): [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations, push client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the push server of a Local Controller or a CSMS), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations, push client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the push server of a Local Controller or a CSMS), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
 A charging station finds more and more of its endpoints in the DNS: the HTTPS, SVCB and SRV records
 by which [EVQI Transport](../EVQITransport/README.md) (section 5) chooses the CSMS node, protocol and
@@ -33,13 +33,16 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
 - **A mapping onto the Device Model** of [Secure Name Resolution](README.md): variables of
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
-*Status*: this is a proposal for discussion, version 0.3. Its nine questions are decided (chapter
-12). Hermod has DNS Stateful Operations, the push server, the push client with the subscription at
-the name servers it is configured with (decision Q3) and the discovery of section 4.4, and the push
-proxy of section 5.3; WWCP_Node serves `dns.push` on `ssh.dns`, and a station subscribes to the names
-it dials at its name servers over TLS and SSH, with the variables of chapter 7. Not built yet: the
-transport OCPP (`SubscribeDNS`, `PushDNS`) and a station's move when a push removes its target
-(chapter 10).
+*Status*: version 0.4, built. Its nine questions are decided (chapter 12), and the six steps of the
+work plan are built, step 4 on `ssh.dns` only (section 10.3). Hermod has DNS Stateful Operations,
+the push server, the push client with the subscription at the name servers it is configured with
+(decision Q3) and the discovery of section 4.4, and the push proxy of section 5.3; WWCP_Node serves
+`dns.push` on `ssh.dns`; a station subscribes to the names it dials at its name servers over TLS,
+SSH and OCPP (`SubscribeDNS`, `PushDNS`), with the variables of chapter 7, and its connections
+follow a pushed change as [DNS Push in Operation](DNS-Push-Operations.md) has them; the criteria of
+chapter 11 are judged in DNSConformanceTests. Not built: DNS Push on DNS over TLS at a node, as no
+node serves DNS over TLS yet; DANE for the push servers a node finds by discovery; and moves to SRV
+and HTTPS targets (section 10.2).
 
 
 ## Contents
@@ -621,7 +624,7 @@ push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
 of Critical Legal Time Services; of step 5c moves to SRV and
-HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then); and step 6 of section 10.3.
+HTTPS targets (`MoveToBetter` acts as `MoveOnRemoval` until then).
 Section 6.4 is built for the changes that move connections, in the node rather than the DNS client
 ([WWCP_Node 2e1e750](https://github.com/OpenChargingCloud/WWCP_Node/commit/2e1e750); [DNS Push in Operation](DNS-Push-Operations.md), chapter 8). T3 is tested end to end in [ChargingStation 1469579](https://github.com/OpenChargingCloud/ChargingStation/commit/1469579) (`DNSPushMoveEndToEndTests`), and over SSH in [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`). T13 and T14 are tested end to end in
 [ChargingStation 92f54ef](https://github.com/OpenChargingCloud/ChargingStation/commit/92f54ef) (`DNSPushOverOCPPEndToEndTests`), and T5 over OCPP 1.6 against a central system that
