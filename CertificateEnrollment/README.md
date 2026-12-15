@@ -1,6 +1,6 @@
 # Certificate Enrollment over OCPP
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2**, 2026-12-15
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (messages, OCPP 1.6 and 2.x), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (keys, signing requests, identities), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController)
 
 A CSMS that wants a charging station to have a new certificate cannot say so. It can only trigger
@@ -32,7 +32,7 @@ use case that needs more than the common fields says so in an **extension**, an 
 JSON-LD `@context` - or its CBOR-LD equivalent in the CBOR binding `ocpp2.1cbor` - so that
 a new use case is a new context, not a new message.
 
-*Status*: this is a draft for discussion, written on 2026-12-06 from what Achim decided for G4 of
+*Status*: version 0.2, built in part (below). Written on 2026-12-06 from what Achim decided for G4 of
 Secure Modbus: *a new, generic and extensible request that deprecates the old `TriggerMessage`
 procedure, for the station's WebSocket client certificate, for client certificates of external
 services such as Modbus/TLS, and for server certificates such as the Local Controller's WebSocket
