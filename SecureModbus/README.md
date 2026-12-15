@@ -1,6 +1,6 @@
 # Secure Modbus for Charging Stations and Local Controllers
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3**, 2026-12-15
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/Modbus) (Modbus frames, SunSpec roles, role extension), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (certificate store, server pins, root groups, connections over WebSocket and SSH), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 2.x Device Model), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (the meters of a charging station), [OpenChargingCloud/ModbusTLSEnergyMeter](https://github.com/OpenChargingCloud/ModbusTLSEnergyMeter) (the meter end)
 
@@ -16,7 +16,7 @@ ways a station reads its meters, and how each is configured:
 | **Secure Modbus** (this paper) | the transports side by side, plain Modbus/TCP and Modbus over a WebSocket, the meters of a station, the OCPP 2.x Device Model `ModbusTLSClientController`, status and evidence, examples, recommended profiles, and the decisions taken for what is not built yet |
 | [Modbus/TLS](ModbusTLS.md) | SunSpec roles in TLS client certificates, the station's client identities, which one reads and which one writes, and how a meter is authenticated: root CAs, root groups, certificate, root and key pins, trust on first use |
 | [Modbus over SSH](ModbusSSH.md) | the SSH subsystem `modbus@open.charging.cloud`, how the station signs in, host key pins and trust on first use with probation, and a role given to a login instead of a certificate |
-| [QueryModbus](QueryModbus.md) | a diagnostic request of a CSMS: the station sends one Modbus read or write to the meter of an EVSE as it talks to it, or signed in deliberately otherwise, and reports what came back (draft; built in the reference implementation) |
+| [QueryModbus](QueryModbus.md) | a diagnostic request of a CSMS: the station sends one Modbus read or write to the meter of an EVSE as it talks to it, or signed in deliberately otherwise, and reports what came back (built in the reference implementation) |
 | [Signed Charging Sessions](SignedSessions.md) | how a station tells its meter that a session begins, ends, and that the tariff changes in between - now or at a given moment -, the session model 64900, and the one OCMF document the meter signs for it, with a reading at every change of the tariff (draft; built in the reference meter) |
 
 The papers are a **configuration reference** of what is built in the reference implementation,
@@ -315,8 +315,8 @@ following were **decided on 2026-12-06**. G1, G2, G3, G5 and G8 are **built** (W
 69fe459c13307df8bd110c29bc5c47e0793b0376, ChargingStation e9657ce24067ad13d997d9cc1ed90c93a499ed33); of
 G7b, what every kind of node shares - a purpose and a reading timeout per meter, the readings as
 variables, a meter named by its id in QueryModbus - is **built** (WWCP_Node 0513fbad279f77498f88f421e437db305dce14a4, WWCP_OCPP
-b863661a27ad1dfa3b3732e121a97ce70e787d1b, ChargingStation 2d9f5df065f5583288c981b48cbb201e5162ea09); the meters of the Local Controller (G7) are **not built yet**; what it reads them for, and what was decided
-for it on 2026-12-11, are in section 9.7.
+b863661a27ad1dfa3b3732e121a97ce70e787d1b, ChargingStation 2d9f5df065f5583288c981b48cbb201e5162ea09); the Local Controller's own part of G7b is **built** as well (section
+9.7.4); what it reads its meters for, and what was decided for it on 2026-12-11, are in section 9.7.
 
 ### 9.1 G1 - Server pins and certificate status of a meter in the Device Model
 

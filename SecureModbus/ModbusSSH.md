@@ -1,6 +1,6 @@
 # Modbus over SSH
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3**, 2026-12-15
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · part of [Secure Modbus](README.md) · reference implementations: [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the SSH subsystem, connections, host key pins), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (the meters of a charging station), [OpenChargingCloud/ModbusTLSEnergyMeter](https://github.com/OpenChargingCloud/ModbusTLSEnergyMeter) (the meter end)
 

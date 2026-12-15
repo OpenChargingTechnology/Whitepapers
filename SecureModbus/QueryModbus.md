@@ -1,6 +1,6 @@
 # QueryModbus: How a Charging Station Asks Its Meter
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3**, 2026-12-15
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.1), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (the meters of a charging station), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 

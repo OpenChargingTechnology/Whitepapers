@@ -41,9 +41,9 @@ Let’s advance the future of interoperable, secure, and open electric vehicle i
 
 ### 1.4 Secure Energy Meter Communication (Modbus)
 
-- [Secure Modbus for Charging Stations and Local Controllers](SecureModbus/README.md): Modbus/TCP, Modbus/TLS, Modbus over WebSocket and Modbus over SSH side by side, the meters of a station, the OCPP 2.x Device Model `ModbusTLSClientController`, profiles, and what has been decided to come (EU RED/CRA, EU MID) *(Draft)*
-- [Modbus/TLS](SecureModbus/ModbusTLS.md): SunSpec roles in TLS client certificates, which identity reads and which writes, and how a meter is authenticated by root CAs, root groups, pins and trust on first use (EU RED/CRA, EU MID) *(Draft)*
-- [Modbus over SSH](SecureModbus/ModbusSSH.md): the subsystem `modbus@open.charging.cloud`, host key pins and trust on first use with probation, and SunSpec roles by login group (EU RED/CRA) *(Draft)*
+- [Secure Modbus for Charging Stations and Local Controllers](SecureModbus/README.md): Modbus/TCP, Modbus/TLS, Modbus over WebSocket and Modbus over SSH side by side, the meters of a station, the OCPP 2.x Device Model `ModbusTLSClientController`, profiles, and what has been decided to come (EU RED/CRA, EU MID)
+- [Modbus/TLS](SecureModbus/ModbusTLS.md): SunSpec roles in TLS client certificates, which identity reads and which writes, and how a meter is authenticated by root CAs, root groups, pins and trust on first use (EU RED/CRA, EU MID)
+- [Modbus over SSH](SecureModbus/ModbusSSH.md): the subsystem `modbus@open.charging.cloud`, host key pins and trust on first use with probation, and SunSpec roles by login group (EU RED/CRA)
 
 
 ## 1.5 EV Communication (ISO 15118)

@@ -1,6 +1,6 @@
 # Modbus/TLS: SunSpec Roles, Client Identities and Meter Authentication
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3**, 2026-12-15
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · part of [Secure Modbus](README.md) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/Modbus/SunSpec) (SunSpec roles, role extension), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (certificate store, server pins, root groups), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (the meters of a charging station), [OpenChargingCloud/ModbusTLSEnergyMeter](https://github.com/OpenChargingCloud/ModbusTLSEnergyMeter) (the meter end)
 
@@ -78,7 +78,7 @@ meter identity when its certificate carries one of the four mandatory SunSpec ro
 |---|---|
 | **Signing request on the station** | The certificate page or `POST` to the node's certificate API, with the template `modbus-tls` ("Modbus/TLS client (SunSpec)") and the role. The station creates the key, which never leaves it, and a CSR that already carries the role extension. The CA has to **copy the extension into the certificate**; not every CA does that unasked. The signed certificate is then imported against the request, with its intermediates. |
 | **Import** | A PKCS#12 file with certificate, key and intermediates, made elsewhere. |
-| **Over OCPP** | Decided, not built yet: `EnrollCertificateRequest` with the certificate type `ModbusTLSClientCertificate` and the role in the extension `modbus-tls` ([Secure Modbus](README.md), section 9.4; [Certificate Enrollment over OCPP](../CertificateEnrollment/README.md)). |
+| **Over OCPP** | `EnrollCertificateRequest` with the certificate type `ModbusTLSClientCertificate` and the role in the extension `modbus-tls` ([Secure Modbus](README.md), section 9.4; [Certificate Enrollment over OCPP](../CertificateEnrollment/README.md)). |
 
 The store keeps any number of identities, each with its validity, switched on or off. An identity
 whose certificate is not valid now, or which is switched off, is not shown to any meter.
