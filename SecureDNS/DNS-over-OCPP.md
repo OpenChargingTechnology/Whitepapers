@@ -1,6 +1,6 @@
 # DNS over OCPP
 
-**Version 0.2, Draft**, 2026-12-06
+**Version 0.3**, 2026-12-15
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS client and server), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the message), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (configuration, rights), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation); planned: [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 
@@ -29,6 +29,9 @@ HTTP/3 - to the node the station is connected to anyway:
 
 DNS over OCPP is a **complement**, not a replacement: where a station can reach a resolver over
 TLS, HTTPS or SSH, those keep DNS out of the queue of its OCPP messages.
+
+*Status*: version 0.3, built. Its twelve questions are decided (chapter 12), and nothing of the work
+plan is left (chapter 10).
 
 
 ## Contents

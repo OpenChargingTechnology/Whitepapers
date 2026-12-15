@@ -1,6 +1,6 @@
 # SSH Host Key Fingerprints in the DNS (SSHFP)
 
-**Version 0.3, Draft**, 2026-12-11
+**Version 0.4**, 2026-12-15
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · building blocks in: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSHFP records, DNSSEC validation), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (SSH clients of every node), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP Device Model)
 
 Every SSH client of a charging station - its OCPP connection over SSH, its time servers and name
