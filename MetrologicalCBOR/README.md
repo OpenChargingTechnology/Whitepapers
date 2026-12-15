@@ -28,7 +28,7 @@ document-level conversion between CBOR and JSON built on it.
 **OCPP binding:** [OCPP-over-CBOR.md](OCPP-over-CBOR.md)
 specifies OCPP 2.1 and 1.6 over CBOR and mCBOR, WebSocket/SSH subprotocol
 negotiation, COSE signatures across mixed hops, and the
-`MessageEncodingController` device model component *(Draft)*.
+`MessageEncodingController` device model component.
 
 **Test vectors:** [test-vectors/](test-vectors/) is the machine-readable
 conformance annex — golden encodings, must-reject inputs, text renderings

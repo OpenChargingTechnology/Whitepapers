@@ -69,7 +69,7 @@ A more expressive alternative is *Concise Binary Object Representation (CBOR)*, 
 
 - [Metrological CBOR (CBOR Tag 44252)](MetrologicalCBOR/README.md) (EU MID)
   - Implementations in C# ([Styx](https://github.com/Vanaheimr/Styx)), TypeScript ([MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS)) and Python ([MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY)) share a [conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests).
-- [OCPP over CBOR and Metrological CBOR (mCBOR)](MetrologicalCBOR/OCPP-over-CBOR.md): why CBOR and Tag 44252 are a better fit for OCPP than JSON, WebSocket and SSH subprotocol negotiation (`ocpp2.1cbor` / `ocpp2.1+cbor`), COSE signatures across mixed JSON/CBOR hops, and the `MessageEncodingController` device model component (EU RED/CRA, EU MID) *(Draft)*
+- [OCPP over CBOR and Metrological CBOR (mCBOR)](MetrologicalCBOR/OCPP-over-CBOR.md): why CBOR and Tag 44252 are a better fit for OCPP than JSON, WebSocket and SSH subprotocol negotiation (`ocpp2.1cbor` / `ocpp2.1+cbor`), COSE signatures across mixed JSON/CBOR hops, and the `MessageEncodingController` device model component (EU RED/CRA, EU MID)
 
 
 ### 2.2 EVQI End-to-End Security

@@ -1,6 +1,6 @@
 # OCPP over CBOR and Metrological CBOR (mCBOR)
 
-**Version 0.1, Draft**, 2026-12-11
+**Version 0.2**, 2026-12-15
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · companion specifications: [Metrological CBOR (Tag 44252)](README.md), [Metrological Text Format](metrological-text.md), [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md), [OCPP over SSH](../SecureConnections/SSH-Transport.md) · reference implementations: [Vanaheimr/Styx](https://github.com/Vanaheimr/Styx/tree/master/Styx/Illias/CBOR) (CBOR, Tag 44252, COSE), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.1 over CBOR), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (connection encoding and negotiation), [OpenChargingCloud/EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) (end-to-end tests over WebSocket and SSH)
 
 OCPP-J encodes every message as JSON over UTF-8 text frames. JSON was a pragmatic choice when OCPP moved away from SOAP/XML, and it remains the universal interoperability baseline. Yet electric vehicle charging infrastructure is a cyber-physical, legally regulated metering and power-control domain — and JSON is poorly suited to three things that matter most in it: **physical measurements**, **binary cryptographic artifacts**, and **deterministic end-to-end signatures**.
@@ -14,7 +14,7 @@ This white paper makes the case for **Concise Binary Object Representation (CBOR
 - **Configuration and the OCPP Device Model** — the **`MessageEncodingController`** component announcing what a node supports and configuring each connection slot independently, `SetNetworkProfile` integration, OCPP 1.6 configuration keys, and a proposal for future OCPP editions (chapter 5).
 - **Implementation status and open design decisions** — including the subprotocol naming question (`ocpp2.1cbor` vs. `ocpp2.1+cbor`), `customData` composition with SSH, and binary meter-data encodings (chapters 6–7).
 
-*Status*: this is a draft for discussion. The wire format, subprotocol negotiation (`ocpp2.1cbor`, `ocpp1.6cbor`), Tag 44252 encoding, COSE signing, and mixed-hop forwarding are implemented and exercised by end-to-end tests in the reference implementations named above. The `MessageEncodingController` device model component and the `ocpp2.1+cbor` naming discussion are proposals for review.
+*Status*: version 0.2, built except for the proposals named below. The wire format, subprotocol negotiation (`ocpp2.1cbor`, `ocpp1.6cbor`), Tag 44252 encoding, COSE signing, and mixed-hop forwarding are implemented and exercised by end-to-end tests in the reference implementations named above. The `MessageEncodingController` device model component and the `ocpp2.1+cbor` naming discussion are proposals for review, not built.
 
 ---
 
