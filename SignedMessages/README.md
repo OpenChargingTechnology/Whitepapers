@@ -1,6 +1,6 @@
 # Signed OCPP Messages
 
-**Version 0.3, Draft**, 2026-12-12
+**Version 0.4**, 2026-12-15
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · companion specifications: [EVQI Role-Based Access Control](../RBAC/README.md), [OCPP Role-Based Access Control from Signed Requests and Responses](../RBAC/OCPPRoleBasedAccess.md), [RBAC for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md) · reference implementations: [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (JWS/COSE signatures, protected header, signed data objects), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the signed OCPP messages), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (station)
 
 TLS authenticates a hop, not an author. A Local Controller, a load balancer, a protocol gateway
