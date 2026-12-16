@@ -16,6 +16,7 @@ This directory holds the papers on time synchronization for OCPP:
 - [Critical Legal Time Services](CriticalLegalTimeServices.md): why time is legal evidence, why legal time fails closed and several servers must agree, and what a provider of legal time should publish for its clients.
 - [NTS Key Establishment over SSH](NTS-over-SSH.md) *(draft)*: NTS-KE as an SSH subsystem, the mode `NTSSSH`, with its record specification [SSH Key Binding](nts-ke-ssh-key-binding.md) and [IANA registration request](NTS-over-SSH-IANA-registration.md).
 - [NTP over SSH](NTP-over-SSH.md) *(draft)*: NTP itself in a channel of an SSH connection, the mode `NTPSSH`.
+- [Time-Stamp Protocol over OCPP](TSP-over-OCPP.md) *(concept paper)*: RFC 3161 `TimeStampReq`/`TimeStampResp` inside OCPP (`RequestTimeStamp`), relayed via Local Controller or CSMS to a local Urdr TSA or external qualified TSA, and what a charging station hashes at transaction boundaries.
 - NTS-over-OCPP *(upcoming)*: the key exchange inside OCPP, after the message model of [DNS over OCPP](../SecureDNS/DNS-over-OCPP.md).
 
 <!--  -->

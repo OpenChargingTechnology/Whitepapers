@@ -18,6 +18,7 @@ Let’s advance the future of interoperable, secure, and open electric vehicle i
 - [NTS Key Establishment over SSH](SecureTimeSync/NTS-over-SSH.md) (EU RED/CRA)
 - [NTP over SSH](SecureTimeSync/NTP-over-SSH.md) (EU RED/CRA)
 - [NTS Client Configuration for OCPP](SecureTimeSync/NTSClientConfiguration.md): every setting of the time client and how time servers are authenticated over TLS and SSH, or not at all (EU RED/CRA, EU MID)
+- [Time-Stamp Protocol over OCPP](SecureTimeSync/TSP-over-OCPP.md): RFC 3161 trusted time stamps carried inside OCPP (`RequestTimeStamp`), relayed by a Local Controller or CSMS to an internal Urdr TSA or an external eIDAS QTSP without trusting the relay (EU MID, EU RED/CRA, eIDAS) *(Concept paper)*
 - [NTS-over-OCPP](SecureTimeSync/NTS-over-OCPP.md) *(Upcoming)*
 
 
@@ -86,8 +87,8 @@ Therefore, an additional layer of end-to-end digital signatures, encryption, and
   - [Safe & Secure OCPP v2.x Device Model Updates](AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
   - [Structured & Typed Values for the OCPP v2.x Device Model](AdvancedDeviceModel/StructuredDeviceModelValues.md) *(Draft)*
   - [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](AdvancedDeviceModel/RoleBasedDeviceModelAccess.md) *(Draft)*
-
 - [Signed Verification Reports: Reproducible Evidence for Market Surveillance with Chargy](ChargyVerificationReports/README.md): the checked files, the rules, the result, the software identity, an independent time stamp and the signatures of the application and of a calibration officer in one package that a third party can replay (EU MID) *(Concept paper)*
+
 
 
 
