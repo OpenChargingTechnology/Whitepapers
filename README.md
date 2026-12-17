@@ -29,7 +29,7 @@ Let’s advance the future of interoperable, secure, and open electric vehicle i
 - [DNS Client Configuration for OCPP](SecureDNS/DNSClientConfiguration.md): every setting of the DNS client and how name servers are authenticated over TLS, SSH and Multicast DNS (EU RED/CRA)
 - [DNS over OCPP](SecureDNS/DNS-over-OCPP.md): DNS messages inside OCPP, to the Local Controller or CSMS a station is connected to anyway (EU RED/CRA)
 - [DNS Push Notifications for OCPP](SecureDNS/DNS-Push.md): changed records pushed to the stations at once, over TLS, SSH or OCPP (EU RED/CRA)
-- [QueryDNS](SecureDNS/QueryDNS.md): a CSMS has a charging station resolve a name with its own name servers, pins and root CAs, and learns what it got (EU RED/CRA) *(Draft)*
+- [QueryDNS](SecureDNS/QueryDNS.md): a CSMS has a charging station resolve a name with its own name servers, pins and root CAs, and learns what it got (EU RED/CRA)
 - [SSH Host Key Fingerprints in the DNS (SSHFP)](SecureDNS/SSHFP.md): SSH clients adopt host key pins from SSHFP records, at a DNSSEC level per entry (EU RED/CRA)
 
 - DNS Service Records for High-Availability *(Upcoming)*

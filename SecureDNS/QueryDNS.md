@@ -1,6 +1,6 @@
 # QueryDNS: How a Charging Station Resolves a Name
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2**, 2026-12-17
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.1), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the look-up of every node), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 

@@ -1,6 +1,6 @@
 # DNS Client Configuration for OCPP
 
-**Version 0.1, Draft**, 2026-12-06
+**Version 0.2**, 2026-12-17
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS client and transports), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (configuration, pins, root CAs), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 2.x Device Model and OCPP 1.6 keys), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation)
 
@@ -261,7 +261,7 @@ are still asked: a mismatch tolerated is still a certificate for the right name 
   pin turns every renewal into a mismatch; its root stays for years.
 
 Trust on first use over TLS has **no probation**: unlike a key pin of a CSMS connection
-([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md), section 5.6), it narrows a
+([Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md), section 5.6), it narrows a
 check that still takes place, and the first server cannot be any server, only one with a valid
 certificate for the name or address dialled.
 
@@ -344,7 +344,7 @@ Controller.
   channel is held to what **that connection** is held to.
 - That connection may be pinned, signed by a host CA, or learn its host key on first use: with
   `TrustOnFirstUse` = `HostKey` on probation until a signed pin set confirms it
-  ([OCPP over SSH](../OCPP-over-SSH/README.md), section 10.4), or with `Ask` until an
+  ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 10.4), or with `Ask` until an
   administrator confirms it, the default for a host under `.local` (section 7). So a name server
   on a shared connection can, indirectly, be one whose key was learned - by the stricter rules of
   the connection it shares.
@@ -594,7 +594,7 @@ Built in the reference implementation, with tests: everything above, unless list
 - **Discovery of encrypted resolvers** by DHCP or router advertisements (RFC 9463) or by the
   resolver itself (RFC 9462): only configured resolvers are asked.
 - **A key pin for a name server over TLS without a chain**, as a CSMS connection can be key-pinned
-  ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md)): a name server's key pin
+  ([Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md)): a name server's key pin
   always narrows a CA-checked chain.
 
 **Where the code is**
@@ -623,8 +623,8 @@ Built in the reference implementation, with tests: everything above, unless list
   [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pins, root groups, `OnPinMismatch` and
   trust on first use for time servers; [NTS Client Configuration for
   OCPP](../SecureTimeSync/NTSClientConfiguration.md) is this paper's counterpart for the time client.
-- [OCPP over SSH](../OCPP-over-SSH/README.md) and
-  [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md): how a CSMS connection is
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md) and
+  [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md): how a CSMS connection is
   authenticated, which is what a name server on a shared connection inherits, and the stricter
   trust on first use with probation.
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md): TLS settings in
