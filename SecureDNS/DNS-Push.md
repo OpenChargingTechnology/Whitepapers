@@ -535,7 +535,7 @@ decisions Q10 to Q12), one of the transports on which `push.enabled` serves subs
   in, resolves names and nothing else: its `SUBSCRIBE` is answered `DSOTYPENI`, as on any session
   that is not authenticated (section 8.1), and the node's log knows it by its address.
 - The certificate it shows is a `tlsServerIdentity` of the node chosen for the listener
-  `dns.tls`, as for HTTPS: with its time windows, and changed without a restart. Without one the
+  `dns-tls` (a listener's name takes no dot), as for HTTPS: with its time windows, and changed without a restart. Without one the
   service does not start, and the node says why.
 - The DNS page of the web interface has a card for it. The Device Model has no variable for it,
   as it has none for `ssh.dns`.
@@ -707,7 +707,7 @@ answers `UnknownVendorId`.
 7. WWCP_Node: a node that serves DNS over TLS, `dns.tls` of section 7.5, and DNS Push on it
    (decisions Q10 to Q13, Achim Friedland, 2026-12-17):
    - 7a. The service: a port of its own, 853 by default, off where the file says nothing; names
-     passed on as on `ssh.dns`; a `tlsServerIdentity` chosen for the listener; who signs in as
+     passed on as on `ssh.dns`; a `tlsServerIdentity` chosen for the listener `dns-tls`; who signs in as
      `clientCertificate` says; a card on the DNS page. *Decided.*
    - 7b. DNS Push on it, where `dns.push` is on: subscriptions only on a session whose client
      certificate named a login, at most `maxSubscriptions` per login. *Decided.*
