@@ -564,7 +564,9 @@ own `DNSClient`, and so the name servers of its `dns` section over whatever tran
 reached by, with its cache, and hands back what they answer. The answer is never authoritative and
 has the AD bit clear, because the node validates nothing itself, and a name server further up that
 does not answer in time makes it `SERVFAIL`. A kind of node that serves the subsystem itself - a
-name server - keeps its own, and the node says so.
+name server - keeps its own, and the node says so. The same forwarding on a TLS port of its own, for stations
+that ask over DNS over TLS, is `dns.tls` of [DNS Push for OCPP](DNS-Push.md) (section 7.5,
+decisions Q10 to Q12, 2026-12-17).
 
 ### 6.5 OpenSSH in front of an existing resolver
 

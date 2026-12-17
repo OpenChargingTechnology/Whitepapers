@@ -1,6 +1,6 @@
 # DNS Push Notifications for OCPP
 
-**Version 0.4**, 2026-12-14
+**Version 0.4**, 2026-12-17
 
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations, push client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the push server of a Local Controller or a CSMS), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
@@ -33,15 +33,16 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
 - **A mapping onto the Device Model** of [Secure Name Resolution](README.md): variables of
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
-*Status*: version 0.4, built. Its nine questions are decided (chapter 12), and the six steps of the
-work plan are built, step 4 on `ssh.dns` only (section 10.3). Hermod has DNS Stateful Operations,
+*Status*: version 0.4, built. Its thirteen questions are decided (chapter 12), and the first six steps of the
+work plan are built, step 4 on `ssh.dns` only (section 10.3); step 7, a node's DNS over TLS service
+`dns.tls` with DNS Push on it, is decided (questions Q10 to Q13) and not yet built. Hermod has DNS Stateful Operations,
 the push server, the push client with the subscription at the name servers it is configured with
 (decision Q3) and the discovery of section 4.4, and the push proxy of section 5.3; WWCP_Node serves
 `dns.push` on `ssh.dns`; a station subscribes to the names it dials at its name servers over TLS,
 SSH and OCPP (`SubscribeDNS`, `PushDNS`), with the variables of chapter 7, and its connections
 follow a pushed change as [DNS Push in Operation](DNS-Push-Operations.md) has them; the criteria of
-chapter 11 are judged in DNSConformanceTests. Not built: DNS Push on DNS over TLS at a node, as no
-node serves DNS over TLS yet; DANE for the push servers a node finds by discovery; and moves to SRV
+chapter 11 are judged in DNSConformanceTests. Not built: DNS Push on DNS over TLS at a node, which
+waits for its DNS over TLS service (step 7); DANE for the push servers a node finds by discovery; and moves to SRV
 and HTTPS targets (section 10.2).
 
 
@@ -320,7 +321,8 @@ publishes the records, and the server serves push in the channel as section 4.2 
 
 A Local Controller or a CSMS serves subscriptions to the stations that sign in to it, over the
 transports of chapter 4 that it offers: DSO on its DNS over TLS service, in `dns@open.charging.cloud`
-on its shared SSH listener, and `SubscribeDNS` on its OCPP server. It answers a subscription from
+on its shared SSH listener, and `SubscribeDNS` on its OCPP server.
+Its DNS over TLS service is `dns.tls` (section 7.5). It answers a subscription from
 
 1. **a zone of its own** where it has one - the names of its station network, the records of its
    own endpoints that a CSMS publishes - and pushes every change of that zone at once; or
@@ -330,7 +332,9 @@ on its shared SSH listener, and `SubscribeDNS` on its OCPP server. It answers a 
 
 - Subscriptions are granted with the right to resolve: the login group's channel
   `dns@open.charging.cloud` for SSH, the action `ResolveDNS` (and `SubscribeDNS`) with its names
-  and types for OCPP, the server's access rules for TLS.
+  and types for OCPP; for TLS the login that the client certificate names, and its group's
+  `dns@open.charging.cloud`, as for SSH (section 7.5, `tls`). A session over TLS without a client
+  certificate subscribes to nothing.
 - **Limits per identity**: at most `maxSubscriptions` subscriptions (default 32) over all the
   sessions of an identity - for SSH the login, over all its channels. A station that asks for more
   gets `REFUSED`, and the subscriptions it has stay. The refusal carries no extended error: a DSO
@@ -468,6 +472,11 @@ dns.pushNames  = "_ntske._tcp.time.example.org/SRV"
 
 ```json
 "dns": {
+  "tls": {
+    "enabled":           true,
+    "port":              853,
+    "clientCertificate": "required"
+  },
   "push": {
     "enabled":          true,
     "maxSubscriptions": 32,
@@ -486,7 +495,8 @@ dns.pushNames  = "_ntske._tcp.time.example.org/SRV"
 - `enabled`: whether the node serves subscriptions on the transports it serves names on: DNS over
   TLS, `ssh.dns`, and `SubscribeDNS` where its OCPP rights profile grants it. Off where absent;
   a `SUBSCRIBE` is then answered `DSOTYPENI`, as by a name server that does not know DNS Push
-  (T5). As built, `ssh.dns` and `SubscribeDNS`: no node serves DNS over TLS yet. Over OCPP the
+  (T5). As built, `ssh.dns` and `SubscribeDNS`; DNS over TLS is `tls` below, decided and not yet
+  built (work plan step 7). Over OCPP the
   node serves only where it serves `ResolveDNS` (`ocppResolver` of
   [DNS over OCPP](DNS-over-OCPP.md)); a subscription is granted as a query of the same name and
   type would be, by the login's names and types, and its own zone is pushed at once when it
@@ -510,6 +520,25 @@ dns.pushNames  = "_ntske._tcp.time.example.org/SRV"
   `connection` `shared` (an SRV target is no SSH peer of the node), an `onMismatch` other than
   `refuse`, an `sshfp` other than `dnssec` or `off`, and pins adopted from SSHFP
   (`sshfpHostKeyPins`).
+
+`tls` is the node's DNS over TLS service ([RFC 7858](https://datatracker.ietf.org/doc/html/rfc7858);
+decisions Q10 to Q12), one of the transports on which `push.enabled` serves subscriptions:
+
+- `enabled`: off where absent. On, the node listens on `port`, 853 where absent, and passes on the
+  names it is asked as `ssh.dns` does ([DNS over SSH](DNS-over-SSH.md), section 6.4): through its
+  own `DNSClient`, never authoritative, the AD bit clear.
+- `clientCertificate`: `required`, the default, or `optional`. A client certificate names the
+  login as at the node's WebSocket port: by a key pin listed for a login, or by a certificate that
+  leads to a chain the node accepts for its logins, whose common name is the login where one is
+  listed. A listed login's group has to give it `dns@open.charging.cloud`, the right of `ssh.dns`;
+  `maxSubscriptions` counts per login. A session without a certificate, where `optional` lets it
+  in, resolves names and nothing else: its `SUBSCRIBE` is answered `DSOTYPENI`, as on any session
+  that is not authenticated (section 8.1), and the node's log knows it by its address.
+- The certificate it shows is a `tlsServerIdentity` of the node chosen for the listener
+  `dns.tls`, as for HTTPS: with its time windows, and changed without a restart. Without one the
+  service does not start, and the node says why.
+- The DNS page of the web interface has a card for it. The Device Model has no variable for it,
+  as it has none for `ssh.dns`.
 
 A change of the section takes effect at once. The server of the channel `dns@open.charging.cloud`
 is made anew. The DSO sessions of the old one are ended with a Retry Delay (RFC 8490 section
@@ -619,7 +648,8 @@ In WWCP_OCPP, as of 2026-12-11:
 | `GetDNSSubscriptions`, `TestDNSPush` and `NotifyDNSPushTestResult` of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5, for OCPP 2.1 and 1.6, answered by every node and a Local Controller, sent by the CSMS and the central system; `diagnostics:read` | [WWCP_OCPP 1f1862a0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/1f1862a0) |
 | Step 5c: the variables of `OCPPPeerController` and the 1.6 keys `MultiHoming.<peer>.*` of [DNS Push in Operation](DNS-Push-Operations.md), section 6.1; the security events `DNSPushMovedTarget`, `DNSChangeMoveFailed`, `DNSChangeNoTarget` and `DNSChangeMoveBudget`; the CALLs outstanding to a peer waited for before its old connection is closed | [WWCP_OCPP 02a265cf](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/02a265cf) |
 
-Not built: DNS Push on DNS over TLS at a node, as no node serves DNS over TLS yet; DANE for the TLS
+Not built: DNS Push on DNS over TLS at a node, which waits for its DNS over TLS service (work plan
+step 7); DANE for the TLS
 push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
@@ -639,8 +669,8 @@ answers `UnknownVendorId`.
    the subscription at the configured name servers first (decision Q3); the discovery of section
    4.4 by both SRV services, with DANE for its TLS targets. *Built.*
 3. Hermod: the push proxy (section 5.3) beside `ForwardingDNSRequestHandler`. *Built.*
-4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`. *Built on `ssh.dns`; DNS
-   over TLS waits for a node that serves it.*
+4. WWCP_Node: `dns.push` (section 7.5) on DNS over TLS and `ssh.dns`. *Built on `ssh.dns`; on DNS
+   over TLS as step 7.*
 5. The station (decided by Achim Friedland on 2026-12-11: first without moving, first TLS and SSH):
    - 5a. The variables of sections 7.1, 7.2 and 7.4 and the security event `DNSPushRefused`;
      the subscriptions of section 6.1 at the name servers over TLS and SSH whose `Push` is true -
@@ -674,6 +704,15 @@ answers `UnknownVendorId`.
    sent. The criteria found one fault in Hermod: the records of a push session that ended answered
    nothing, and were not served stale (T8, the suite's finding 118). Since [Hermod #494](https://github.com/Vanaheimr/Hermod/pull/494)
    they answer for their TTL from the end of the session, then stale.
+7. WWCP_Node: a node that serves DNS over TLS, `dns.tls` of section 7.5, and DNS Push on it
+   (decisions Q10 to Q13, Achim Friedland, 2026-12-17):
+   - 7a. The service: a port of its own, 853 by default, off where the file says nothing; names
+     passed on as on `ssh.dns`; a `tlsServerIdentity` chosen for the listener; who signs in as
+     `clientCertificate` says; a card on the DNS page. *Decided.*
+   - 7b. DNS Push on it, where `dns.push` is on: subscriptions only on a session whose client
+     certificate named a login, at most `maxSubscriptions` per login. *Decided.*
+   - 7c. The station end to end: it subscribes at a Local Controller's `dns.tls`, with `Push`
+     true for that name server, and follows a pushed change. *Decided.*
 
 
 ## 11. Test criteria
@@ -702,7 +741,8 @@ answers `UnknownVendorId`.
 
 ## 12. Decisions
 
-Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1; Q9 on 2026-12-07.
+Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1; Q9 on 2026-12-07; Q10
+to Q13 on 2026-12-17, as recommended but for Q11, where a switch was chosen over certificates only.
 
 | # | Question | Decision |
 |---|---|---|
@@ -715,6 +755,10 @@ Decided by Achim Friedland on 2026-12-06, all as recommended in version 0.1; Q9 
 | Q7 | Default of `DNSServerController.Push`? | `false` for now; `true` once the reference implementation's Local Controller serves push. |
 | Q8 | An Internet-Draft for DSO and DNS Push over SSH, together with the one of DNS over SSH (its decision 11)? | Yes, as a section of that draft: the SSH part is the subsystem, and DSO in it needs no definition of its own. |
 | Q9 | An SRV service `_dns-push-ssh._tcp` for push servers over SSH, beside RFC 8765's `_dns-push-tls._tcp`? | Yes: specified in the Internet-Draft of DNS over SSH (its section 3.8) and used where `_dns-push-tls._tcp` is (section 4.4). Host keys by pin, host CA, or SSHFP validated with DNSSEC; the login from the configuration; TLS or SSH chosen by the configuration, not by SRV priorities. |
+| Q10 | Where does a node serve DNS over TLS, and what does it answer? | `dns.tls` (section 7.5), off where absent, on port 853: it passes names on as `ssh.dns` does, and serves push where `dns.push` is on. A card on the DNS page; no variable of the Device Model. |
+| Q11 | Who may sign in at it? | As `clientCertificate` says: `required` by default, or `optional`. A certificate names the login as at the node's WebSocket port, and the login's group gives `dns@open.charging.cloud`; a session without one resolves names and subscribes to none. |
+| Q12 | Which certificate does it show? | A `tlsServerIdentity` of the node chosen for its listener, as HTTPS does: time windows, a change without a restart. Without one the service does not start. |
+| Q13 | In which steps is it built? | The paper first; then the service, DNS Push on it, and a station end to end (work plan step 7), a commit each. |
 
 
 ## 13. Relation to other white papers
