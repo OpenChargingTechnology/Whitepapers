@@ -87,7 +87,7 @@ Therefore, an additional layer of end-to-end digital signatures, encryption, and
   - [Safe & Secure OCPP v2.x Device Model Updates](AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)
   - [Structured & Typed Values for the OCPP v2.x Device Model](AdvancedDeviceModel/StructuredDeviceModelValues.md) *(Draft)*
   - [Role-Based Access Control (RBAC) for the OCPP v2.x Device Model](AdvancedDeviceModel/RoleBasedDeviceModelAccess.md) *(Draft)*
-- [Signed Verification Reports: Reproducible Evidence for Market Surveillance with Chargy](ChargyVerificationReports/README.md): the checked files, the rules, the result, the software identity, an independent time stamp and the signatures of the application and of a calibration officer in one package that a third party can replay (EU MID) *(Concept paper)*
+- [Signed Verification Reports: Reproducible Evidence for Market Surveillance with Chargy](ChargyVerificationReports/README.md): the checked files, the rules, the result, the software identity, the signed replay of a verification service, an independent time stamp and the signature of a calibration officer in one package that a third party can replay (EU MID) *(Concept paper)*
 
 
 
