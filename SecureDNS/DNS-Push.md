@@ -708,11 +708,14 @@ answers `UnknownVendorId`.
    (decisions Q10 to Q13, Achim Friedland, 2026-12-17):
    - 7a. The service: a port of its own, 853 by default, off where the file says nothing; names
      passed on as on `ssh.dns`; a `tlsServerIdentity` chosen for the listener `dns-tls`; who signs in as
-     `clientCertificate` says; a card on the DNS page. *Decided.*
+     `clientCertificate` says; a card on the DNS page. *Built*, in
+     [WWCP_Node 08cbb0a](https://github.com/OpenChargingCloud/WWCP_Node/commit/08cbb0a)
+     (`DNSOverTLSTests`).
    - 7b. DNS Push on it, where `dns.push` is on: subscriptions only on a session whose client
      certificate named a login, at most `maxSubscriptions` per login. *Decided.*
    - 7c. The station end to end: it subscribes at a Local Controller's `dns.tls`, with `Push`
-     true for that name server, and follows a pushed change. *Decided.*
+     true for that name server, and follows a pushed change. *Decided.* It needs Hermod's
+     `DNSTLSClient` to show a client certificate, which it cannot yet.
 
 
 ## 11. Test criteria
