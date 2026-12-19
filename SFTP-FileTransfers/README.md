@@ -17,7 +17,7 @@ same. This paper closes the gap without a new message:
   held *before* the request arrived.
 - **The server is an SSH peer of the station.** The station reads the host, the port and the login
   from the URL of the request, and looks them up in its own configuration of SSH peers
-  ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.3). There it finds the host keys the
+  ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 7.3). There it finds the host keys the
   server may show, whether that server may be used for this kind of transfer, and the key the
   station signs in with.
 - **Nothing found, nothing done.** A request that names a server the station does not hold as a
@@ -91,7 +91,7 @@ OCPP has a place for neither:
 ### 1.3 Why trust on first use is no answer here
 
 For its OCPP connection a station may learn a host key on first use, on probation, until a signed
-pin set confirms it ([OCPP over SSH](../OCPP-over-SSH/README.md), section 10.4). That works
+pin set confirms it ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 10.4). That works
 because the connection lasts: there is time to confirm, and the station executes nothing before.
 A file transfer is over before anybody could confirm anything. The log is gone, or the firmware
 image is on the station, at the moment the question would be asked.
@@ -109,7 +109,7 @@ And the two directions have different victims:
 
 - A new file transfer protocol, or a change of the OCPP messages. The requests stay as they are.
 - Carrying the files inside the OCPP connection. That is what `BinaryDataTransfer` and the bulk
-  channels of [EVQI Transport](../EVQITransport/README.md) are for.
+  channels of [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md) are for.
 - What a log contains, how it is collected and packed, how a firmware image is verified and how
   it is installed. A log and an image are files here (section 2.1, principle 7).
 - HTTPS and FTPS. They have their certificates, and
@@ -192,7 +192,7 @@ For an upload the path names a **directory**; the station chooses the file name 
 ### 4.1 The lookup
 
 A station that speaks SSH has SSH peers: hosts it holds a host key for, by pins or by a CA
-([OCPP over SSH](../OCPP-over-SSH/README.md), sections 7.2 and 7.3). A file server is one of them,
+([OCPP over SSH](../SecureConnections/SSH-Transport.md), sections 7.2 and 7.3). A file server is one of them,
 with a few variables more (section 8.1). The request is answered from four lookups, all of them in
 the station's own configuration:
 
@@ -226,7 +226,7 @@ Only when all four say yes does the station take from the same peer what it need
 ### 4.3 Address and port
 
 An SSH peer has one address and one port, and a station has one peer per address, as it keeps one
-connection to a host ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.3). A request finds
+connection to a host ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 7.3). A request finds
 its file server by both: the host of the URL is the address of the peer, and the port of the URL -
 22 where it names none - is the port of the peer. The right host on another port is no file server.
 
@@ -291,7 +291,7 @@ asked the station to move a file to or from a place its configuration does not k
 1. **Resolve** the host name with the station's own resolvers
    ([Secure Name Resolution](../SecureDNS/README.md)), never those of the operating system.
 2. **Connect and exchange keys**, with the algorithms and the strict KEX of
-   [OCPP over SSH](../OCPP-over-SSH/README.md), section 11.2.
+   [OCPP over SSH](../SecureConnections/SSH-Transport.md), section 11.2.
 3. **Check the host key**: it is one of `HostKeyPins`, or a host certificate for the host name of
    the URL signed by one of `HostCAs`, valid and not revoked. Anything else ends the connection
    before the authentication starts, and nothing of the station is sent to that server.
@@ -308,7 +308,7 @@ the first, as OCPP says (`AcceptedCanceled`); the same holds for `UpdateFirmware
 ### 5.3 As a channel of a connection that is there
 
 A station that dials its Local Controller or its CSMS over SSH keeps a connection to it whose host
-key it believes and whose login it is ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.2).
+key it believes and whose login it is ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 7.2).
 Where that host is also the file server, a second connection would prove the same things again. So
 a peer may say `FileTransferConnection` `Shared` (section 8.1), and then:
 
@@ -437,7 +437,7 @@ the files on. That is storage and forwarding on the Local Controller, and not sp
 
 ### 8.1 Per peer: `SSHPeerController`
 
-The instances of `SSHPeerController` ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.3)
+The instances of `SSHPeerController` ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 7.3)
 get seven variables more:
 
 | Variable Name | req/opt | Mutability | Data Type | Default Value | Values List / Limits | Description |
@@ -502,7 +502,7 @@ With it, `sftp://cs001@logs.example.org:2222/upload/cs001/` is a place for logs,
 ### 8.3 OCPP 1.6
 
 `SupportedFileTransferProtocols` lists `SFTP`. The SSH peers have their configuration keys in
-[OCPP over SSH](../OCPP-over-SSH/README.md), section 9.5: `sshPeers`, and per peer
+[OCPP over SSH](../SecureConnections/SSH-Transport.md), section 9.5: `sshPeers`, and per peer
 `sshPeer.<name>.url`, `.hostKeyPins`, `.hostCAs` and the others. A file server has seven more,
 named and read like the variables of section 8.1:
 
@@ -574,7 +574,7 @@ property of the protocol:
 The station signs in at a file server with a key of its own for that login at that server
 (decision 2): one Ed25519 key pair for every entry of `FileTransferUsers` of every peer, made by
 the station itself, kept where only its own process may read it, and never exported. This is the
-purpose `SFTP` of [OCPP over SSH](../OCPP-over-SSH/README.md), section 10.1, which is a family of
+purpose `SFTP` of [OCPP over SSH](../SecureConnections/SSH-Transport.md), section 10.1, which is a family of
 keys here and not one key:
 
 - **Made when the login is.** The key pair is made when a login is added to `FileTransferUsers`,
@@ -839,13 +839,13 @@ Decided on 2026-11-13:
 
 ## 14. Relation to other white papers
 
-- [OCPP over SSH](../OCPP-over-SSH/README.md): the SSH peers (sections 7.2, 7.3), the station's
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md): the SSH peers (sections 7.2, 7.3), the station's
   keys and their enrolment (sections 9.2, 9.3, chapter 10), the algorithms (section 11.2) and the
   signed pin sets (section 10.4) this paper builds on. Its section 7.2 announced SFTP for logs and
   firmware as a channel of the shared connection; here that is one of two ways (decision 4). Its
   decision 9, one key per purpose, becomes a key per file server and login for `SFTP`
   (decision 2), and its `SignSSHKey` and `SSHKeySigned` get `peer` and `login` (section 9.2).
-- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../EVQITransport/RawPublicKeys.md):
+- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../SecureConnections/RawPublicKeys.md):
   who signs a pin set, section 5.7.
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md): the signature that a write
   of a file server needs (section 8.4), and the roles behind it.
@@ -856,7 +856,7 @@ Decided on 2026-11-13:
 - [Advanced Diagnostics](../AdvancedDiagnostics/README.md): what `GetLog` is asked for.
 - [TLS Client/Server Configuration](../TLSConfiguration/README.md): the same question for HTTPS
   and FTPS.
-- [EVQI Transport](../EVQITransport/README.md): bulk channels, for files inside the OCPP
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md): bulk channels, for files inside the OCPP
   connection.
 
 ## References

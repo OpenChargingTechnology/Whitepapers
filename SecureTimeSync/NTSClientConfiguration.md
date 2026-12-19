@@ -523,7 +523,7 @@ a Local Controller that serves time on its SSH listener.
   `SSHClientPublicKey` then reads the key of that connection.
 - That connection may be pinned, signed by a host CA, or learn its host key on first use: with
   `TrustOnFirstUse` = `HostKey` on probation until a signed pin set confirms it
-  ([OCPP over SSH](../OCPP-over-SSH/README.md), section 10.4), or with `Ask` until an
+  ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 10.4), or with `Ask` until an
   administrator confirms it. While its key is on probation, nothing but OCPP goes over it: the time
   server cannot be reached until the key is confirmed.
 - Where nothing made the connection yet, the key exchange has it made. Where the host is no SSH
@@ -874,8 +874,8 @@ Built in the reference implementation, with tests: everything above, unless list
   resolve the names of the time servers.
 - [Critical Legal Time Services](CriticalLegalTimeServices.md): why legal time fails closed
   and why several servers must agree.
-- [OCPP over SSH](../OCPP-over-SSH/README.md) and
-  [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md): how a CSMS connection is
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md) and
+  [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md): how a CSMS connection is
   authenticated, which is what a time server on a shared connection inherits, and the stricter
   trust on first use with probation.
 - [Safe & Secure Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md): `ACID` and

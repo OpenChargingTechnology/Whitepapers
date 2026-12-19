@@ -118,7 +118,7 @@ and DNSSEC is what is authenticated across all of them (chapter 4).
 ### 2.3 Where the records come from
 
 Push is only as fast as the change behind it. The records a station follows are mostly those
-[EVQI Transport](../EVQITransport/README.md) (section 5) dials by: the HTTPS (or SRV) records of the
+[EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md) (section 5) dials by: the HTTPS (or SRV) records of the
 CSMS host, and the A/AAAA records of their targets. Two ways to publish them:
 
 - **The CSMS serves the endpoint zone itself** (recommended). The CSMS software knows which of its
@@ -248,7 +248,7 @@ decision Q5 of [DNS Push](DNS-Push.md) as its default.
   taken at the next dial, and `DNSChangeMoveBudget` is raised once. It bounds what a forged or
   looping push can do (section 7.1).
 
-Defaults by kind of peer ([EVQI Transport](../EVQITransport/README.md), section 11.3):
+Defaults by kind of peer ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 11.3):
 
 | Peer | Default |
 |---|---|
@@ -261,13 +261,13 @@ Defaults by kind of peer ([EVQI Transport](../EVQITransport/README.md), section 
 ### 3.4 The move, step by step
 
 1. **Choose the new target** from the new records by the procedure of
-   [EVQI Transport](../EVQITransport/README.md) (section 5.2): priority, weight, Happy Eyeballs.
+   [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md) (section 5.2): priority, weight, Happy Eyeballs.
    The removed target is never chosen; if nothing is left, see C3.
 2. **Wait** for the drawn part of the spread. A change that is undone meanwhile (the target is back)
    cancels the move.
 3. **Dial the new target** as the same identity, over the same transport and with the same
    credentials, and present the **continuity token** of the old connection
-   ([EVQI Transport](../EVQITransport/README.md), section 12.5), so that a CSMS whose nodes share
+   ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 12.5), so that a CSMS whose nodes share
    their registry of connections lets the new one replace the old at once instead of probing the
    old and refusing the newcomer with `409`.
 4. **Check the new connection as any other**: the TLS certificate against the configured origin
@@ -292,7 +292,7 @@ it up to date ([DNS Push](DNS-Push.md), section 6.3).
 ### 3.5 The CSMS side
 
 - **Duplicate connections.** A CSMS that applies `Probe` or `KeepExisting` to a second connection
-  of the same identity ([EVQI Transport](../EVQITransport/README.md), section 12.3) refuses a moving
+  of the same identity ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 12.3) refuses a moving
   station unless the continuity token proves it is the same client. Nodes of one CSMS therefore
   **share the registry of tokens**, or at least accept a token issued by another node of the same
   CSMS. A CSMS that cannot do this asks its stations for `Reconnect`.
@@ -642,7 +642,7 @@ Absent: the defaults of section 3.3 by kind of peer, and `DNSClientController.Pu
 spread. The Connections page shows the setting, `dialledThrough`, `current`, and a pending move with
 its time.
 
-OCPP 2.x, on `OCPPPeerController[<peer>]` of [EVQI Transport](../EVQITransport/README.md)
+OCPP 2.x, on `OCPPPeerController[<peer>]` of [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md)
 (section 11.7.2), or on `OCPPCommCtrlr` for the primary where the station does not have peers:
 
 | Variable | Mutability | Type | Default | Description |
@@ -768,7 +768,7 @@ included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/O
   [ChargingStation c3fd6d5](https://github.com/OpenChargingCloud/ChargingStation/commit/c3fd6d5) (`DNSPushMoveOverSSHEndToEndTests`): O1 against two nodes that share
   their host key, O2 with a node that shows another host key than the one pinned, and O8.
 
-**As built**, the continuity token ([EVQI Transport](../EVQITransport/README.md), section 12.5;
+**As built**, the continuity token ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 12.5;
 decided by Achim Friedland on 2026-12-11: the token with the `101`, presented on the next
 connection, kept per endpoint on disk, `TokenGrace` 24 h, one registry per server), in
 [Hermod #488](https://github.com/Vanaheimr/Hermod/pull/488) (merged as 8814286), [WWCP_Core 9fa5754](https://github.com/OpenChargingCloud/WWCP_Core/commit/9fa5754), [WWCP_Node 613a340](https://github.com/OpenChargingCloud/WWCP_Node/commit/613a340) and [ChargingStation dbcf322](https://github.com/OpenChargingCloud/ChargingStation/commit/dbcf322):
@@ -965,10 +965,10 @@ Decided by Achim Friedland on 2026-12-12, for building chapter 4:
   ToDo that `ValidateZones` answers.
 - [QueryDNS](QueryDNS.md): the diagnostic look-up whose `DNSAnswer` and validation status the requests
   of chapter 5 reuse.
-- [EVQI Transport](../EVQITransport/README.md): the discovery the station dials by (section 5), the
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md): the discovery the station dials by (section 5), the
   reconnect policies (section 8), peers and their controllers (section 11), duplicate connections and
   the continuity token (section 12).
-- [CSMS Migration with EVQI Transport Extensions](../CSMSMigration/README.md): draining and migrating
+- [CSMS Migration with EVQI Transport Extensions](../SecureConnections/CSMSMigration.md): draining and migrating
   nodes, which moving connections make fast.
 - [Synchronization and Time Server Tests on Demand](../SecureTimeSync/SyncNetworkTime.md): the pattern
   of a request answered at once and an outcome notified later.

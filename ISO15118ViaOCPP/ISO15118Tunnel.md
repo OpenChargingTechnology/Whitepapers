@@ -630,7 +630,7 @@ This is the decisive property. It converts §7.6's "multiplexing may hurt contro
 
 QUIC identifies connections by connection ID rather than the 4-tuple. A station whose NAT binding is rebuilt, or which fails over from Ethernet to LTE, keeps the same QUIC connection: no TLS handshake, no OCPP `BootNotification`, no re-authentication, no gap.
 
-This is worth having *independently of packet capture*. Charging stations on mobile networks lose their NAT bindings constantly, and every rebind today costs a full TCP+TLS+WebSocket+OCPP re-establishment. It complements the redundancy and pooling work in [Resilient, high-available and pooled parallel Connections](../AdvancedConnections/README.md).
+This is worth having *independently of packet capture*. Charging stations on mobile networks lose their NAT bindings constantly, and every rebind today costs a full TCP+TLS+WebSocket+OCPP re-establishment. It complements the redundancy and pooling work in [Resilient, high-available and pooled parallel Connections](../SecureConnections/AdvancedConnections.md).
 
 ### 8.3 Datagrams for the live view
 

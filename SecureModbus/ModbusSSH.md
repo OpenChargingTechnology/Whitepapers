@@ -11,7 +11,7 @@ meter authenticated by its **host key**, the station by its **SSH key**, a passw
 password, and what the station may do decided by the **SunSpec role the meter gives its login**.
 
 This follows the other protocols of the EVQI family over SSH - [OCPP over
-SSH](../OCPP-over-SSH/README.md), [DNS over SSH](../SecureDNS/DNS-over-SSH.md), [NTS Key
+SSH](../SecureConnections/SSH-Transport.md), [DNS over SSH](../SecureDNS/DNS-over-SSH.md), [NTS Key
 Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md) - and shares their connection store, host
 key pins and trust on first use. The meters of a station in general, the OCPP 2.x Device Model and
 the decisions for what is not built yet are in [Secure Modbus](README.md).
@@ -78,7 +78,7 @@ on, and the node has not hung up.
 
 - **`None`**: a connection without a pinned host key is not made.
 - **`HostKey`**: the host key of the first handshake is learned, **on probation**, until a signed pin
-  set confirms it ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md)). Unlike trust
+  set confirms it ([Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md)). Unlike trust
   on first use over TLS ([Modbus/TLS](ModbusTLS.md), section 4.5), there is no CA check behind it:
   the first server could be any server, which is why the key stays on probation.
 - **`Ask`**: the host key of the first handshake is written down and **not believed**. Nothing goes
@@ -89,7 +89,7 @@ on, and the node has not hung up.
   waiting one is confirmed or rejected.
 
 The connection store, its host key pins, signed pin sets and probation are those of every SSH
-connection of a node, and are described in detail in [OCPP over SSH](../OCPP-over-SSH/README.md).
+connection of a node, and are described in detail in [OCPP over SSH](../SecureConnections/SSH-Transport.md).
 
 
 ## 4. The meter's end: logins and roles
@@ -141,9 +141,9 @@ key waiting under `Ask` is confirmed by writing it into `SSHHostKeyPins`. The OC
 - [Secure Modbus](README.md): the transports, the meters of a station, the Device Model, status,
   examples, profiles, and the decisions for what is not built yet.
 - [Modbus/TLS](ModbusTLS.md): the same meters over TLS, with SunSpec roles in client certificates.
-- [OCPP over SSH](../OCPP-over-SSH/README.md): the connection store's SSH connections, host key pins,
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md): the connection store's SSH connections, host key pins,
   signed pin sets and probation, which a meter connection inherits.
-- [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md): trust on first use with
+- [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md): trust on first use with
   probation and signed pin sets.
 - [DNS over SSH](../SecureDNS/DNS-over-SSH.md) and [NTS Key Establishment over
   SSH](../SecureTimeSync/NTS-over-SSH.md): the other services of a node over SSH.

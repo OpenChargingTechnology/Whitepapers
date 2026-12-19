@@ -11,7 +11,7 @@ wallbox at home, a fleet of delivery vans and their chargers, a test bench, a V2
 laboratory usually do not: they run TLS with a test PKI, with certificate checks switched off, or
 without TLS at all.
 
-SSH solves the same problem with less, as it does for OCPP in [OCPP over SSH](../OCPP-over-SSH/README.md):
+SSH solves the same problem with less, as it does for OCPP in [OCPP over SSH](../SecureConnections/SSH-Transport.md):
 a host key the vehicle pins, a key pair per vehicle where the vehicle is to be recognised, no clock,
 and algorithms that are negotiated rather than fixed by an edition of a standard. This paper
 proposes how an SECC offers ISO 15118 over SSH instead of TLS, unchanged above the transport:
@@ -179,7 +179,7 @@ IPv6 link-local   on the PLC, wireless or 10BASE-T1S link after SLAC    (unchang
 Compared with TLS, the SSH channel takes exactly the place of the TLS record layer: a reliable,
 ordered, encrypted and authenticated byte stream in each direction. V2GTP already frames that
 stream, with an 8-byte header that carries the payload type and the length. So, unlike
-[OCPP over SSH](../OCPP-over-SSH/README.md), which needs frames of its own because a WebSocket had
+[OCPP over SSH](../SecureConnections/SSH-Transport.md), which needs frames of its own because a WebSocket had
 them, this binding needs none: **the channel carries the bytes a TLS connection would carry as
 application data, and nothing else.**
 
@@ -495,7 +495,7 @@ trip.
 
 - **Login name.** `ev` by default: the identity is the key, and the name carries nothing. A fleet
   whose server holds one account per vehicle may use the vehicle's id as login, as
-  [OCPP over SSH](../OCPP-over-SSH/README.md) uses the station's id (question 4).
+  [OCPP over SSH](../SecureConnections/SSH-Transport.md) uses the station's id (question 4).
 - **Passwords are not used.** A password typed into a vehicle that a station checks has no place on
   this link.
 - **A known key may authorize.** Where the operator says so, an SECC treats a session signed in with
@@ -671,7 +671,7 @@ backend. SSH separates two cases cleanly:
   one that decides, and the station only provides the link.
 - **The vehicle's SSH session ends at the station**, which relays the V2GTP stream to the remote
   SECC over a channel `iso15118@` of its own SSH connection to it, e.g. the connection of
-  [OCPP over SSH](../OCPP-over-SSH/README.md) to its Local Controller or CSMS. The station is then the
+  [OCPP over SSH](../SecureConnections/SSH-Transport.md) to its Local Controller or CSMS. The station is then the
   SSH client upstream, authenticated by its own key, and has to tell the remote SECC which EVSE the
   session belongs to and how the vehicle authenticated. An `env` request before the subsystem
   ([RFC 4254, section 6.4](https://datatracker.ietf.org/doc/html/rfc4254#section-6.4)) could carry
@@ -706,7 +706,7 @@ host key ends the attempt; only an SECC that does not offer SSH at all leads to 
 | `OfferSSH` | whether SDP answers `0x20` (section 4.1) |
 
 For OCPP 2.x, these would become variables of the component `ISO15118Ctrlr` and of an SSH
-component of the kind [OCPP over SSH](../OCPP-over-SSH/README.md) proposes as
+component of the kind [OCPP over SSH](../SecureConnections/SSH-Transport.md) proposes as
 `SSHClientController`, with the vehicle keys installed and withdrawn as station logins are there.
 That mapping is not part of this version of the paper.
 
@@ -763,7 +763,7 @@ implementations would need:
 
 | Repository | What | Exists today |
 |---|---|---|
-| Hermod | SSH server and client, subsystems, `PermittedSubsystems`, the client's `OpenSubsystemAsync`, strict KEX, `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `ecdh-sha2-nistp521`, `ecdsa-sha2-nistp521`, OpenSSH certificates, the [SSH exporter](../SSHKeyExporter/README.md) | yes, from [OCPP over SSH](../OCPP-over-SSH/README.md) and [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) |
+| Hermod | SSH server and client, subsystems, `PermittedSubsystems`, the client's `OpenSubsystemAsync`, strict KEX, `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `ecdh-sha2-nistp521`, `ecdsa-sha2-nistp521`, OpenSSH certificates, the [SSH exporter](../SSHKeyExporter/README.md) | yes, from [OCPP over SSH](../SecureConnections/SSH-Transport.md) and [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) |
 | Hermod | `curve448-sha512`, `ssh-ed448` signatures, RFC 6187 host and user keys | no |
 | WWCP_ISO15118 SDP | `SDP_Security.SSH = 0x20`; `SECC_SDPServer` answering per request instead of with one `OfferedSecurity`; `SdpSeccDiscovery` asking for `0x20` and falling back as configured | no |
 | WWCP_ISO15118 Session, transport | an `SshV2GListener` and `SshV2GClient` beside `TcpV2GListener` and `TcpV2GClient`, each handing out the channel as the `Stream` the session already takes | no; `TcpV2GListener.AcceptAsync` already returns a plain `Stream` |
@@ -831,7 +831,7 @@ The numbers are those of version 0.1; question 1 became D1.
 
 ## 14. Relation to other white papers
 
-- [OCPP over SSH](../OCPP-over-SSH/README.md): the same idea between station and back end, from which
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md): the same idea between station and back end, from which
   this paper takes the naming of the subsystem, the confinement of logins, the host key mechanisms
   and the rejected alternatives. It needs a framing of its own because a WebSocket has frames; this
   paper does not, because V2GTP has them (section 2.1).
@@ -848,7 +848,7 @@ The numbers are those of version 0.1; question 1 became D1.
   as EIM authorization would reach the CSMS that way (question 5).
 - [Chargy in the Vehicle](../ChargyInTheVehicle/README.md): signed meter readings and charging reports
   over ISO 15118, which travel through the channel unchanged.
-- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../EVQITransport/RawPublicKeys.md): pins
+- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../SecureConnections/RawPublicKeys.md): pins
   and trust on first use for TLS, the other way to drop a PKI without dropping TLS. On the V2G link it
   would need a change of ISO 15118's TLS profile as well, so it buys less there than SSH does.
 

@@ -10,7 +10,7 @@ validation layer with cryptographic integrity anchors, metrological correctness 
 communication. It is a concept and a work plan, not yet a specification.
 
 It elaborates the outline in
-[Resilient, high-available and pooled parallel Connections](../AdvancedConnections/README.md) and
+[Resilient, high-available and pooled parallel Connections](AdvancedConnections.md) and
 builds on [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md),
 [Metrological CBOR](../MetrologicalCBOR/README.md) and
 [OCPP 2.x Firmware Updates with Software Separation](../FirmwareUpdateSeparation/README.md).
@@ -60,7 +60,7 @@ specification admits as much: frequent large SEND messages "may cause a delay fo
 **The proposal.** A *channel session* (`IChannelSession`) bundles several named *channels*
 (`IChannel`) between one charging station and one CSMS. Every channel is a complete OCPP-J
 connection with its own priority and its own CALL slot: a WebSocket (RFC 6455 framing) over the
-three HTTP bindings, a message channel of [OCPP over SSH](../OCPP-over-SSH/README.md) over the
+three HTTP bindings, a message channel of [OCPP over SSH](SSH-Transport.md) over the
 fourth:
 
 | Binding | A channel is | Transport connections per station |
@@ -636,7 +636,7 @@ per login, or take one of their own (section 4.9) - the station chooses per chan
 
 ### 4.9 SSH as a binding
 
-[OCPP over SSH](../OCPP-over-SSH/README.md) carries OCPP on a channel of an SSH connection, under
+[OCPP over SSH](SSH-Transport.md) carries OCPP on a channel of an SSH connection, under
 the subsystem `ocpp@open.charging.cloud` and with a framing of its own (that paper's chapter 3).
 Its section 7.2 already foresees EVQI's further channels as further channels of the same
 subsystem. This section makes that a binding of the channel session, next to the three HTTP ones.
@@ -1287,7 +1287,7 @@ Consequences:
 - **Hermod over SSH:** `SshMessageClient` takes the same `WebSocketClientReconnectPolicy`. Every
   attempt is a new SSH connection, or a new channel of a shared one. A REFUSED without `retryAfter`
   is final, one with it is retried after that many seconds at the earliest, up to `MaxRetryAfter`
-  and with the jitter on top, as after a `409` ([OCPP over SSH](../OCPP-over-SSH/README.md), section
+  and with the jitter on top, as after a `409` ([OCPP over SSH](SSH-Transport.md), section
   6.2). After a CLOSE `4000` the client stays away for `SupersededBackOff`, as over WebSockets
   (section 12.6).
 
@@ -2394,7 +2394,7 @@ read yet; the policy is a property of each server.
 A duplicate policy limits what stolen credentials can do; it does not make them harmless. The
 stronger measures are those of the other papers: client certificates whose keys live in a secure
 element (security profile 3), and
-[TOTP with TLS channel binding](../OCPP/OCPPwithHTTPBasicAuthPlusTOTP.md), with which a captured
+[TOTP with TLS channel binding](OCPPwithHTTPBasicAuthPlusTOTP.md), with which a captured
 password is worthless after its validity period and outside its TLS session.
 
 ---
@@ -2831,7 +2831,7 @@ version.
     measurement of section 4.9 turned that. Hermod builds it (Vanaheimr/Hermod#428, section 13.1).
 30. **Roles over SSH:** where an SSH login or user certificate carries its role (section 6.3) - an
     extension of the SSH certificate, the principals, or the access rules of
-    [OCPP over SSH](../OCPP-over-SSH/README.md), section 5.4?
+    [OCPP over SSH](SSH-Transport.md), section 5.4?
 
 ---
 
@@ -2877,14 +2877,14 @@ version.
 
 - [Metrological CBOR (CBOR tag 44252)](../MetrologicalCBOR/README.md) and
   [A signed metrological record, end to end](../MetrologicalCBOR/tag-44252-signed-example.md)
-- [Resilient, high-available and pooled parallel Connections](../AdvancedConnections/README.md)
-- [OCPP over SSH](../OCPP-over-SSH/README.md), the protocol the SSH binding carries (section 4.9),
+- [Resilient, high-available and pooled parallel Connections](AdvancedConnections.md)
+- [OCPP over SSH](SSH-Transport.md), the protocol the SSH binding carries (section 4.9),
   and the [SSH Keying Material Exporter](../SSHKeyExporter/README.md)
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md)
 - [OCPP 2.x Firmware Updates with Software Separation](../FirmwareUpdateSeparation/README.md)
 - [Secure Time Synchronization for OCPP v1.6 and v2.x](../SecureTimeSync/README.md)
-- [Alternative HTTP Authentication Methods for OCPP](../HTTPAuthExtensions/README.md)
-- [HTTP Basic Authentication with Time-Based One-Time Passwords](../OCPP/OCPPwithHTTPBasicAuthPlusTOTP.md)
+- [Alternative HTTP Authentication Methods for OCPP](HTTPAuthExtensions.md)
+- [HTTP Basic Authentication with Time-Based One-Time Passwords](OCPPwithHTTPBasicAuthPlusTOTP.md)
   and [Time-Based One-Time Passwords for M2M Authentication](../TimeBasedOneTimePasswords/README.md)
 - [Secure Name Resolution for OCPP](../SecureDNS/README.md)
 - [Safe & Secure OCPP v2.x Device Model Updates](../AdvancedDeviceModel/SafeAndSecureDeviceModelUpdates.md)

@@ -1056,4 +1056,4 @@ M', both halves, the key files and certificate requests - it checks against the 
 - Bluetooth Core Specification: GATT, the ATT MTU, indications
 - [Charging with a ticket shown at the station](https://github.com/OpenChargingCloud/Smartphone/blob/master/docs/ChargingWithATicketAtTheStation.md),
   the draft of the reference implementation's app
-- [Roles and Rights of Connections](../ConnectionRolesAndRights/README.md)
+- [Roles and Rights of Connections](../SecureConnections/ConnectionRolesAndRights.md)

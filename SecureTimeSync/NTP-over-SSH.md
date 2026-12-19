@@ -128,7 +128,7 @@ Match User ntp
 
 - [Secure Time Synchronization for OCPP](README.md): the NTP Client Controller whose mode `NTPSSH` section 7 describes, and the configuration keys of OCPP v1.6+SE. Its section 6, NTP-over-TLS, is what this paper does over SSH, and its NTPv5 over TLS (section 6.1) puts the length in front of a message as section 3 does.
 - [NTS Key Establishment over SSH](NTS-over-SSH.md): the SSH side this paper stands on: the variables of SSH and the rules for host keys, trust on first use included (its section 7), the listeners (its sections 8.1, 8.3 and 8.4) and the security considerations of SSH (its section 9). Where UDP port 123 is reachable, its mode `NTSSSH` gives the better time.
-- [OCPP over SSH](../OCPP-over-SSH/README.md): the station's SSH connection to an SSH peer, which `SSHConnection` `Shared` opens the subsystem on, and which OCPP is a channel of as well (its section 7.2).
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md): the station's SSH connection to an SSH peer, which `SSHConnection` `Shared` opens the subsystem on, and which OCPP is a channel of as well (its section 7.2).
 - [DNS over SSH](../SecureDNS/DNS-over-SSH.md): the subsystem `dns@open.charging.cloud`, whose byte stream of a two-octet length and a message section 3 takes over for NTP, and whose name carries no version for the same reason.
 - [Secure SSH Configuration](../SecureSSHConfiguration/README.md) (upcoming): the hardening of the SSH servers and clients of this paper.
 

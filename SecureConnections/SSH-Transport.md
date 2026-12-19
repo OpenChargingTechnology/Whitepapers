@@ -75,7 +75,7 @@ In a private network all three columns of the last three rows are a problem:
 - **No CA, no name.** No public CA issues a certificate for `lc.local` or `10.10.0.1`. An internal
   CA has to be run, its root installed on every station, and every certificate renewed in time. A
   stolen key of a Local Controller is valid against every station that trusts the same CA and dials
-  the same name - and local names repeat from site to site ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md),
+  the same name - and local names repeat from site to site ([Key Pins and Raw Public Keys](RawPublicKeys.md),
   sections 1.2 and 4).
 - **No clock.** A station without a battery-backed real-time clock cannot check *notBefore* and
   *notAfter* after a reboot, which is exactly when it connects first. Its time usually comes from
@@ -368,7 +368,7 @@ sequenceDiagram
   frame only where the last hop of its path is the node the connection connected as, and where it
   names another sender only from a login the operator marked as a Local Controller's; what it does
   not take is dropped without an answer, which would go to the node the frame names
-  ([Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../EVQITransport/RawPublicKeys.md),
+  ([Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](RawPublicKeys.md),
   section 5.7). The rule is asked where the messages of both transports arrive, so it holds over
   SSH as over a WebSocket.
 - **No identity in the clear.** Login and key are exchanged inside the encrypted SSH transport; a
@@ -550,7 +550,7 @@ now (section 12.3).
 
 Today every OCPP server of the reference implementation lets the newest connection of an identity
 win: the older one gets CLOSE `1000` *"Newer connection detected!"*, without its liveness being
-checked. Chapter 12 of [EVQI Transport](../EVQITransport/README.md) has decided how this changes:
+checked. Chapter 12 of [EVQI Transport](Multi-Channel%20Communication.md) has decided how this changes:
 
 - A server first probes whether the old connection is alive; over SSH with a PING whose PONG is
   evaluated, or with `keepalive@openssh.com` (EVQI work item R7).
@@ -620,7 +620,7 @@ a probation ran out, the station closes the SSH connection itself.
   same server needs no credentials in the URL: the server is an SSH peer whose host key the station
   holds, and the station signs in with its `SFTP` key. A paper of its own:
   [SFTP for Logfile Uploads and Firmware Downloads](../SFTP-FileTransfers/README.md).
-- **EVQI channels.** [EVQI Transport](../EVQITransport/README.md) runs further OCPP channels
+- **EVQI channels.** [EVQI Transport](Multi-Channel%20Communication.md) runs further OCPP channels
   (bulk, privileged, …) as further WebSocket connections or HTTP/2 and HTTP/3 streams. Over SSH
   they are further channels of the same subsystem, of this connection or of one of their own, and
   the HELLO carries the channel's class: SSH as the fourth binding of EVQI's channel sessions, in
@@ -1028,7 +1028,7 @@ A pending key that is never confirmed stays pending and unused; the next `SignSS
   `HostKey` and nothing is pinned, the station takes the host key of the first handshake, writes it
   into `HostKeyPins`, and reports `CsmsHostKeyLearned`. On probation the station sends
   `BootNotification` and executes only a *signed* pin set
-  ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md), section 5.7, way 1); a
+  ([Key Pins and Raw Public Keys](RawPublicKeys.md), section 5.7, way 1); a
   confirmation that is not signed proves nothing, as it may come from the very server on probation.
   There are three outcomes:
   - The signed pins contain the learned key: it is confirmed, and probation ends.
@@ -1273,7 +1273,7 @@ The questions of version 0.1, all decided on 2026-11-10:
 3. **Fingerprints:** SHA-256 only. An MD5 pin is refused with a hint (sections 9.2, 10.4).
 4. **Trust on first use:** only where configured (`TrustOnFirstUse = HostKey`), and on probation
    until a signed pin set confirms the key, the same rule as for TLS key pins in
-   [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md) (section 10.4). This replaces
+   [Key Pins and Raw Public Keys](RawPublicKeys.md) (section 10.4). This replaces
    the implicit trust on first use the station has today.
 5. **Where the variables go:** a component of their own, `SSHClientController`, with one instance
    per configuration slot for the pins and an instance without a name for the station's keys. The
@@ -1301,7 +1301,7 @@ The questions of version 0.1, all decided on 2026-11-10:
     the HELLO and hands the connection to the node of the version chosen (chapter 8).
 14. **Standardization:** a private specification for now; a proposal to the Open Charge Alliance as
     a second OCPP-J binding once there is field experience, together with
-    [EVQI Transport](../EVQITransport/README.md).
+    [EVQI Transport](Multi-Channel%20Communication.md).
 15. **A host key that does not match:** `OnPinMismatch` with `Refuse` (default), `Record` and
     `Accept`, as in [NTS-over-SSH](../SecureTimeSync/NTS-over-SSH.md) and
     [Secure Time Synchronization](../SecureTimeSync/README.md). As a host key pin is the only check
@@ -1312,12 +1312,12 @@ The questions of version 0.1, all decided on 2026-11-10:
 
 ## 14. Relation to other white papers
 
-- [EVQI Transport](../EVQITransport/README.md): its section 11.1.2 lists `ssh://` among the
+- [EVQI Transport](Multi-Channel%20Communication.md): its section 11.1.2 lists `ssh://` among the
   station's connections, chapter 11 lets a station keep connections to several back ends (each of
   which may be SSH), and chapter 12 decides what a server does with a second connection of an
   identity, for WebSocket and SSH alike (section 6.3 here). Its section 13.5 takes the SSH client of
   WWCP_Core as the model for a second transport behind one interface.
-- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../EVQITransport/RawPublicKeys.md):
+- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](RawPublicKeys.md):
   compares an internal PKI, pinned self-signed certificates, raw public keys and OCPP over SSH
   (its chapter 4, option D) and proposes the rule for trust on first use that section 10.4 takes
   over. A host key pin and a TLS key pin are the same idea, and a station should handle both alike.
@@ -1333,7 +1333,7 @@ The questions of version 0.1, all decided on 2026-11-10:
   does. Who authored a command a Local Controller relays is a question for signatures, over any
   transport.
 - [Time-Based One-Time Passwords](../TimeBasedOneTimePasswords/README.md) and
-  [HTTP Basic Authentication with TOTP](../OCPP/OCPPwithHTTPBasicAuthPlusTOTP.md): the HTTP
+  [HTTP Basic Authentication with TOTP](OCPPwithHTTPBasicAuthPlusTOTP.md): the HTTP
   credentials SSH replaces; why TOTP is not offered over SSH is section 4.4.
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [Secure Name Resolution](../SecureDNS/README.md): `OnPinMismatch` has their three values here

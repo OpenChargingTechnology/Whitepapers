@@ -7,7 +7,7 @@ This document belongs to [EVQI Transport](README.md). It is about one hop: from 
 to a **Local Controller** in the same private network, and to other local servers like it. A
 Local Controller has to offer an OCPP WebSocket server, and no public certificate authority will
 issue a certificate for it. Today this leaves an internal PKI or
-[OCPP over SSH](../OCPP-over-SSH/README.md). This document
+[OCPP over SSH](SSH-Transport.md). This document
 adds a third way, TLS 1.3 with raw public keys (RFC 7250), weighs its advantages and
 disadvantages, and proposes how to build it, in C# included.
 
@@ -540,7 +540,7 @@ same limit: a revocation list it withholds does not arrive either.
   (`"tofu"`). The station first learned implicitly whenever `sshHostKey` was empty, like OpenSSH's
   `StrictHostKeyChecking=accept-new` (EVQI section 11.1.2). Since the decisions of 2026-11-10 it
   learns a host key only where `sshTrustOnFirstUse` is `HostKey`, on probation until a signed pin
-  set confirms it ([OCPP over SSH](../OCPP-over-SSH/README.md), decision 4, section 10.4).
+  set confirms it ([OCPP over SSH](SSH-Transport.md), decision 4, section 10.4).
   A wss:// endpoint follows the same rule with `trustOnFirstUse = Key` (section 10.8): learning
   only when configured, probation until confirmed, on both paths.
 
@@ -1274,7 +1274,7 @@ raw, and stations by raw key are admitted (section 10.10).
 2. **Implicit trust on first use:** off by default for TLS (proposed here). Does the same apply to
    `sshHostKey`, i.e. does an empty host key stop meaning "learn"? *Decided on 2026-11-10:* yes.
    Trust on first use of a host key only where configured, and on probation until a signed pin set
-   confirms it ([OCPP over SSH](../OCPP-over-SSH/README.md), decision 4, section 10.4). *Built:* for
+   confirms it ([OCPP over SSH](SSH-Transport.md), decision 4, section 10.4). *Built:* for
    SSH since then, for TLS with K2 (section 5.6).
 3. **Notation:** hexadecimal, as in the other white papers (proposed), or base64, as in RFC 7469
    and curl? Both are accepted on input.
@@ -1343,7 +1343,7 @@ raw, and stations by raw key are admitted (section 10.10).
   `OnPinMismatch`, trust on first use
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md): 1.34 Raw Public Key
 - [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), chapter 10: alternatives without SSH
-- [OCPP over SSH](../OCPP-over-SSH/README.md): the white paper; its implementation plan is
+- [OCPP over SSH](SSH-Transport.md): the white paper; its implementation plan is
   `docs/OCPP-over-SSH.md` in [LocalControllerCLI](https://github.com/OpenChargingCloud/LocalControllerCLI)
 
 ---

@@ -115,7 +115,7 @@ needs no second credential, no second root CA, and no resolver the station could
 | **A list of DNS messages per request** | **chosen** | OCPP allows one outstanding CALL per sender and connection (OCPP 2.1 SHALL NOT, 1.6 SHOULD NOT). A station that needs `A` and `AAAA`, or the SRV records of several services, asks for all of them in one round trip. |
 | One DNS message per request | rejected | Two round trips for every name with IPv4 and IPv6, each holding up every other CALL of the station. |
 | **A message of its own** | **chosen** | It can be granted, limited and logged by its action, like every other OCPP message, and is not confused with a vendor's `DataTransfer`. |
-| `DataTransfer` with a JSON body over every version | only for OCPP 1.6 and 2.0.1 | as the messages of [OCPP over SSH](../OCPP-over-SSH/README.md) (its section 9.3) |
+| `DataTransfer` with a JSON body over every version | only for OCPP 1.6 and 2.0.1 | as the messages of [OCPP over SSH](../SecureConnections/SSH-Transport.md) (its section 9.3) |
 | `SEND` (OCPP 2.1, unconfirmed) | rejected | A query needs an answer; a pair of `SEND`s would bring back the matching of queries to answers by DNS ID that OCPP's message ID already does. |
 | `BinaryDataTransfer` | rejected | A vendor extension for opaque data; neither granted, limited nor logged as name resolution. |
 | A static table of names, written by the CSMS via `SetVariables` | rejected | No time to live, no SRV or SVCB, no DNSSEC, and a change of the CSMS's own records would need a change of every station's configuration. |
@@ -248,9 +248,9 @@ The node that answers is believed exactly as far as the OCPP connection it answe
 
 | The OCPP connection | The resolver is authenticated by |
 |---|---|
-| `wss://`, security profile 2 or 3 | the certificate of the CSMS or Local Controller, its root CA, and the pins of that connection ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md), section 7.1) |
+| `wss://`, security profile 2 or 3 | the certificate of the CSMS or Local Controller, its root CA, and the pins of that connection ([Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md), section 7.1) |
 | `wss://`, key-pinned | the key pin of the connection, on probation until confirmed where it was learned |
-| `ssh://` | the host key pins or host CAs of the connection ([OCPP over SSH](../OCPP-over-SSH/README.md), section 10.4) |
+| `ssh://` | the host key pins or host CAs of the connection ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 10.4) |
 | `ws://`, security profile 1 | **nothing**: clear text, as a name server over UDP |
 
 A station that learned its connection's key on first use is on probation until a signed pin set
@@ -361,7 +361,7 @@ every other CALL of the station for as long as it waits, and every other CALL ho
   [DNS over SSH](DNS-over-SSH.md) on a channel of that connection (`SSHConnection` `Shared`, its
   section 6.3) rather than DNS over OCPP. The channel has its own flow control, and the queries do
   not wait behind OCPP messages.
-- **EVQI Transport** ([EVQI Transport](../EVQITransport/README.md), chapter 4): over HTTP/2 or
+- **EVQI Transport** ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), chapter 4): over HTTP/2 or
   HTTP/3, a `ResolveDNS` belongs to a channel of its own class or to the `Realtime` channel, never
   to `Control`, so that it has its own outstanding CALL and does not wait behind transactions.
 - **One connection only** (WebSocket over HTTP/1.1): section 6.1.
@@ -768,10 +768,10 @@ per request instead of 8) and the variable of Q11.
   not yet described there.
 - [QueryDNS](QueryDNS.md): lets a CSMS see how
   a station resolves a name; `ResolveDNS` lets a station resolve through its CSMS.
-- [OCPP over SSH](../OCPP-over-SSH/README.md) and [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md):
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md) and [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md):
   how the OCPP connection, and with it the resolver, is authenticated; probation after trust on
   first use.
-- [EVQI Transport](../EVQITransport/README.md): channels with their own outstanding CALL, which
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md): channels with their own outstanding CALL, which
   take DNS out of the queue of transactions.
 - [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md): signatures that could
   authenticate a CSMS's answers through gateways; not used now (decision Q8).

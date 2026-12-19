@@ -296,7 +296,7 @@ roots of the usage `upstream`.
 - [DNS Client Configuration for OCPP](../SecureDNS/DNSClientConfiguration.md) and
   [NTS Client Configuration for OCPP](../SecureTimeSync/NTSClientConfiguration.md): the same server
   pins, root groups, `OnPinMismatch` and trust on first use for name servers and time servers.
-- [EVQI Transport](../EVQITransport/README.md), section 6.1: the SunSpec role extension as the model
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 6.1: the SunSpec role extension as the model
   for EVQI's own role extension, which uses an OID of its own.
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md): TLS settings in
   general.

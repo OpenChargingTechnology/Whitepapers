@@ -343,7 +343,7 @@ Decided by Achim on 2026-12-06:
 - [Modbus over SSH](ModbusSSH.md): how the station signs in over SSH, which `credentials` varies, and the host key verdicts of section 3.
 - [QueryDNS](../SecureDNS/QueryDNS.md): the sibling tool for name resolution, whose shape QueryModbus follows.
 - [Advanced Diagnostics for OCPP](../AdvancedDiagnostics/README.md): the other diagnostic tools; the *Diagnostic Control* requests whose signatures a station may require for QueryModbus as well; and *Diagnostic Monitoring*, which watches the communication with a meter, where QueryModbus takes part in it.
-- [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md): the pins and signed pin sets a meter is held to.
+- [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md): the pins and signed pin sets a meter is held to.
 
 
 ## License

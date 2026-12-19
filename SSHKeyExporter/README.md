@@ -169,7 +169,7 @@ Neither update changes the exporter. In TLS v1.3 the `exporter_master_secret` st
 
 ### 2.10 One Stream or Many Channels
 
-A TLS connection carries one byte stream. Several requests at once need a protocol that multiplexes, such as HTTP/2, on top of it. An SSH connection carries any number of *channels*, each with its own flow control window: interactive sessions, subsystems such as `sftp`, and forwarded TCP connections. The connection usually outlives each of its channels, and an SSH connection that carries OCPP for weeks, as in [OCPP over SSH](../OCPP-over-SSH/README.md), is normal.
+A TLS connection carries one byte stream. Several requests at once need a protocol that multiplexes, such as HTTP/2, on top of it. An SSH connection carries any number of *channels*, each with its own flow control window: interactive sessions, subsystems such as `sftp`, and forwarded TCP connections. The connection usually outlives each of its channels, and an SSH connection that carries OCPP for weeks, as in [OCPP over SSH](../SecureConnections/SSH-Transport.md), is normal.
 
 For an exporter that has a direct consequence. A TLS exporter is called once or twice per connection, usually right after the handshake. An SSH exporter may be called again and again, by different channels and different protocols, over the whole lifetime of the connection (section 5.2).
 

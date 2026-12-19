@@ -11,7 +11,7 @@ certificates for IP addresses, root CAs installed for name servers, pins and tru
 the private networks of a charging infrastructure, a station network behind a Local Controller, a
 private APN, a laboratory, the same three needs are as hard to meet as they are for OCPP itself.
 
-[OCPP over SSH](../OCPP-over-SSH/README.md) and [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md)
+[OCPP over SSH](../SecureConnections/SSH-Transport.md) and [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md)
 replace TLS by SSH for OCPP and for time. This paper does the same for name resolution, and stays as
 close to DNS over TLS as it can:
 
@@ -33,9 +33,9 @@ close to DNS over TLS as it can:
   connection is the station's, not OCPP's, and whichever of them needs it first has it made.
 - **A mapping onto the configuration** of [Secure Name Resolution](README.md): a
   transport `SSH` of `DNSServerController`, its variables, and the key purpose `DNS` of
-  [OCPP over SSH](../OCPP-over-SSH/README.md).
+  [OCPP over SSH](../SecureConnections/SSH-Transport.md).
 
-This paper is part of the transport work of [EVQI](../EVQITransport/README.md): its section 5
+This paper is part of the transport work of [EVQI](../SecureConnections/Multi-Channel%20Communication.md): its section 5
 discovers endpoints through HTTPS, SVCB and SRV records, which are only as trustworthy as the
 channel they are fetched over (its section 5.2, step 6).
 
@@ -93,7 +93,7 @@ In a station network all four rows in the middle are a problem:
   Controller at `10.10.0.1` in one car park and another one at `10.10.0.1` in the next have the same
   address: a certificate of one CA for it is accepted at both, and a stolen key of one Local
   Controller is valid against the stations of the other
-  ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md), sections 3.1 and 4).
+  ([Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md), sections 3.1 and 4).
 - **No CA.** An internal CA has to be run, its root installed on every station as
   `NameServerRootCertificate`, and the certificates of every resolver renewed in time.
 - **No clock.** A station without a battery-backed real-time clock cannot check the validity of a
@@ -105,7 +105,7 @@ In a station network all four rows in the middle are a problem:
 
 ### 1.2 What SSH brings
 
-The points of [OCPP over SSH](../OCPP-over-SSH/README.md), section 1.2, hold here as well: bare
+The points of [OCPP over SSH](../SecureConnections/SSH-Transport.md), section 1.2, hold here as well: bare
 public keys without validity periods, client keys as the normal case, confinement per service, one
 listener for everything a node serves, and the tooling of every operator. For name resolution, four
 of them weigh more:
@@ -338,10 +338,10 @@ costs one round trip per query, the same as over TLS.
 | Pinned host key | `SSHHostKeyPins` of the server (section 7.1) | no | no | few resolvers; stations without a real-time clock; resolvers dialled by IP address |
 | SSH host certificate | `SSHHostCAs`; one CA key, signed with `ssh-keygen -s -h` | only with a limited validity; `-V always:forever` is possible | yes: the name or address dialled must be a principal of the certificate | many resolvers; rotation without touching the stations |
 | SSHFP record ([RFC 4255](https://datatracker.ietf.org/doc/html/rfc4255)) | DNSSEC | yes | yes | **not for the resolver itself** (below) |
-| The host key of the shared connection | the pins the SSH peer is held to: those of `SSHClientController` ([OCPP over SSH](../OCPP-over-SSH/README.md), section 9.2) | as there | as there | a channel of the station's connection to an SSH peer (section 6.3) |
+| The host key of the shared connection | the pins the SSH peer is held to: those of `SSHClientController` ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 9.2) | as there | as there | a channel of the station's connection to an SSH peer (section 6.3) |
 
 - **Pins are a set, in SHA-256.** A resolver that is about to change its host key is pinned with both
-  keys for the time of the change, as [OCPP over SSH](../OCPP-over-SSH/README.md) section 10.4 says.
+  keys for the time of the change, as [OCPP over SSH](../SecureConnections/SSH-Transport.md) section 10.4 says.
   MD5 fingerprints are not taken.
 - **A host certificate names its host**, as an X.509 certificate does. A resolver dialled by its
   address needs that address among the principals of its certificate. Only a pinned key frees a
@@ -367,7 +367,7 @@ costs one round trip per query, the same as over TLS.
   should not offer it.
 - **No passwords.** A password proves less than a key, and a station has a key anyway.
 - **SSH user certificates** for large fleets: one CA line on the resolver instead of one key per
-  station, as [OCPP over SSH](../OCPP-over-SSH/README.md) section 10.5 describes.
+  station, as [OCPP over SSH](../SecureConnections/SSH-Transport.md) section 10.5 describes.
 
 ### 4.3 What the identity buys
 
@@ -406,7 +406,7 @@ address of its DNS server", is no problem for a pinned key, which needs nothing 
 
 A login admitted for DNS opens `dns@open.charging.cloud`, the subsystems granted besides, and
 nothing else: no shell, no `exec`, no SFTP, no pseudo-terminal, no port forwarding, no agent
-forwarding. These are the rules of [OCPP over SSH](../OCPP-over-SSH/README.md), chapter 5, and a
+forwarding. These are the rules of [OCPP over SSH](../SecureConnections/SSH-Transport.md), chapter 5, and a
 node of the reference implementation holds station logins to them whatever their key lines say.
 
 ### 5.2 A grant per subsystem
@@ -415,12 +415,12 @@ DNS is granted to a station explicitly, like OCPP and NTS-KE: a key admitted for
 names by itself, and a key admitted for DNS does not reach OCPP. On a Local Controller the stations
 of its network typically get all three, `ocpp@`, `ntske/1@` and `dns@`, so that one SSH connection
 carries everything they need (section 6.2). On a Local Controller and a CSMS of the reference
-implementation the grant is the login group's ([OCPP over SSH](../OCPP-over-SSH/README.md),
+implementation the grant is the login group's ([OCPP over SSH](../SecureConnections/SSH-Transport.md),
 section 5.2), and is made before the subsystem is served.
 
 ### 5.3 Access rules
 
-The access rules of [OCPP over SSH](../OCPP-over-SSH/README.md), section 5.4, take the service
+The access rules of [OCPP over SSH](../SecureConnections/SSH-Transport.md), section 5.4, take the service
 `subsystem:dns@open.charging.cloud` like any other. A Local Controller that serves names to its
 stations, but not to its uplink:
 
@@ -436,7 +436,7 @@ stations, but not to its uplink:
 
 ### 5.4 Limits
 
-- **DNS channels per connection**: 2 are enough. [OCPP over SSH](../OCPP-over-SSH/README.md) section
+- **DNS channels per connection**: 2 are enough. [OCPP over SSH](../SecureConnections/SSH-Transport.md) section
   5.5 allows 4 sessions per SSH connection in the reference implementation, for OCPP, NTS-KE and
   SFTP; with DNS that is one channel each.
 - **Outstanding queries per channel**: e.g. 100. A server that has as many queries of a channel in
@@ -450,7 +450,7 @@ stations, but not to its uplink:
 ### 5.5 Revocation
 
 Removing a station's DNS key, or the grant of `dns@`, ends its DNS channels: at once where the store
-reports the change, otherwise at the next recheck, as [OCPP over SSH](../OCPP-over-SSH/README.md)
+reports the change, otherwise at the next recheck, as [OCPP over SSH](../SecureConnections/SSH-Transport.md)
 section 5.3 says for OCPP.
 
 ---
@@ -491,7 +491,7 @@ SSH listener of a Local Controller (one port, one host key)
 ### 6.3 A channel of the station's connection to an SSH peer
 
 A station keeps one SSH connection to an *SSH peer*, e.g. its Local Controller
-([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.2), and whatever goes to that host over SSH
+([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 7.2), and whatever goes to that host over SSH
 is a channel of it. A name server with `SSHConnection` `Shared` opens `dns@` as one of them, as
 [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md) section 7 does for time, and OCPP for its messages. The
 connection is the station's: none of the three owns it, and whichever needs it first has it made.
@@ -520,9 +520,9 @@ sequenceDiagram
 - **Which connection.** The name server's `Address` names an SSH peer of the station, and the
   channel is opened on the connection to that peer (section 7.1). The hosts of the station's
   `ssh://` network connection profiles are its SSH peers, and so are the peers of
-  `SSHPeerController` ([OCPP over SSH](../OCPP-over-SSH/README.md), section 7.3), which need no
+  `SSHPeerController` ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 7.3), which need no
   OCPP at all. A station with several back ends
-  ([EVQI Transport](../EVQITransport/README.md), chapter 11) may have a resolver on each.
+  ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), chapter 11) may have a resolver on each.
 - **Not for the name of that connection.** A station that resolves through its connection to an SSH
   peer cannot resolve the name it dials that peer at through it: the connection would have to exist
   before it could be dialled. The peer is therefore named by an IP address, as station networks
@@ -586,7 +586,7 @@ channel that is already open.
   it unchanged.
 - **DNS Push Notifications** ([RFC 8765](https://datatracker.ietf.org/doc/html/rfc8765)) on DSO
   would let a Local Controller or CSMS push changes of records to its stations, e.g. of the HTTPS
-  and SRV records [EVQI Transport](../EVQITransport/README.md) section 5 discovers its endpoints by.
+  and SRV records [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md) section 5 discovers its endpoints by.
   They work over TLS as over SSH, and have a white paper of their own beside this one,
   [DNS Push Notifications for OCPP](DNS-Push.md) (decision 10). A zone can publish its push
   servers over SSH by the SRV service `_dns-push-ssh._tcp`, which the
@@ -653,7 +653,7 @@ For `SSH` they are joined by:
 
 - **A server must be believable.** An `SSH` server with neither `SSHHostKeyPins`, nor `SSHHostCAs`,
   nor `SSHConnection` `Shared` is `Rejected` with `reasonCode` `InvalidSSHHostKeyConfig`, the reason
-  code of [OCPP over SSH](../OCPP-over-SSH/README.md) section 9.2: a name server without a way to
+  code of [OCPP over SSH](../SecureConnections/SSH-Transport.md) section 9.2: a name server without a way to
   authenticate it is never stored.
 - **SSH variables belong to SSH servers.** `SSHUserName`, `SSHHostKeyPins`, `SSHHostCAs` and
   `SSHConnection` for a server whose `Transport` is not `SSH` are `Rejected` with `reasonCode`
@@ -671,7 +671,7 @@ For `SSH` they are joined by:
 
 ### 7.3 Keys: the purpose `DNS` of `SSHClientController`
 
-[OCPP over SSH](../OCPP-over-SSH/README.md) gives the station one SSH key per purpose, `Station`,
+[OCPP over SSH](../SecureConnections/SSH-Transport.md) gives the station one SSH key per purpose, `Station`,
 `NTS` and `SFTP` (its decision 9), as instances of the variables `ClientPublicKey`,
 `ClientPendingPublicKey`, `ClientCertificate` and `ClientKeyMaxAge` of `SSHClientController`. This
 paper adds the purpose `DNS`:
@@ -683,7 +683,7 @@ paper adds the purpose `DNS`:
   `GetInstalledSSHKeys` gets the value `DNS`. At a Local Controller, `InstallSSHKey` with `DNS`
   admits the key to `dns@open.charging.cloud`.
 - **`TriggerMessage`** asks for the key with `customTrigger` `SignSSHKey:DNS`.
-- Enrolment and rotation follow [OCPP over SSH](../OCPP-over-SSH/README.md) sections 10.2 and 10.3
+- Enrolment and rotation follow [OCPP over SSH](../SecureConnections/SSH-Transport.md) sections 10.2 and 10.3
   unchanged; the `hostKeys` of an `InstallSSHKey` response are the pins for the Local Controller's
   name server as well.
 
@@ -725,7 +725,7 @@ same extensions:
 | dns.sshHostCAs.*n* | optional | rw | CSL String | "" | - | The SSH CAs of the *n*-th server. |
 | dns.sshHostKeyFingerprints | optional | r | CSL String | "" | - | See `SSHHostKeyFingerprint`, per server. |
 
-The station's DNS key is `SSHClient.ClientPublicKey.DNS` of [OCPP over SSH](../OCPP-over-SSH/README.md)
+The station's DNS key is `SSHClient.ClientPublicKey.DNS` of [OCPP over SSH](../SecureConnections/SSH-Transport.md)
 section 9.5; the messages of section 7.3 travel as `DataTransfer`, and the security events by the
 security whitepaper's `SecurityEventNotification`.
 
@@ -789,11 +789,11 @@ over SSH ([DNS Client Configuration](DNSClientConfiguration.md), section 5):
   pin set holds the old key and the new one.
 - **No password** is sent to a name server (section 4.2).
 - **Station keys are made on the station** and never leave it, as in
-  [OCPP over SSH](../OCPP-over-SSH/README.md) section 11.1.
+  [OCPP over SSH](../SecureConnections/SSH-Transport.md) section 11.1.
 
 ### 8.2 Algorithms and traffic analysis
 
-- **The algorithm profile** of [OCPP over SSH](../OCPP-over-SSH/README.md) section 11.2 applies:
+- **The algorithm profile** of [OCPP over SSH](../SecureConnections/SSH-Transport.md) section 11.2 applies:
   `mlkem768x25519-sha256` first, Ed25519 or ECDSA P-256 host keys, AEAD ciphers or
   encrypt-then-MAC, and **strict KEX required** against the Terrapin attack
   ([CVE-2023-48795](https://terrapin-attack.com)).
@@ -879,7 +879,7 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 | DNS over TLS, certificate for the IP address from one's own CA | no | no | no | no | yes |
 | DNS over TLS, pinned certificate ([Secure Name Resolution](README.md), `CertificatePins`) | only with a self-signed certificate installed as its own root | no | no | no | yes |
 | DNS over TLS, SPKI pin of [RFC 7858, section 4.2](https://datatracker.ietf.org/doc/html/rfc7858#section-4.2) | yes | depends on the client | yes | no | partly; Secure Name Resolution lists the notation as a ToDo |
-| DNS over TLS with raw public keys ([RFC 7250](https://datatracker.ietf.org/doc/html/rfc7250); [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md)) | yes | yes | yes | possible | hardly |
+| DNS over TLS with raw public keys ([RFC 7250](https://datatracker.ietf.org/doc/html/rfc7250); [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md)) | yes | yes | yes | possible | hardly |
 | DNS over QUIC ([RFC 9250](https://datatracker.ietf.org/doc/html/rfc9250)) | as DNS over TLS | as DNS over TLS | as DNS over TLS | no | partly |
 | DNS inside OCPP ([DNS over OCPP](DNS-over-OCPP.md)) | as the OCPP transport | as the OCPP transport | as the OCPP transport | the OCPP identity | no |
 
@@ -903,7 +903,7 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 | Hermod, `Hermod/DNS/Client/DNSStreamPipeline.cs` | pipelined queries and answers out of order on one stream, used by the clients of TCP and DNS over TLS |
 | Hermod, `Hermod/DNS/Server/DNSMessagePipeline.cs` | the zone, TSIG, SIG(0) and padding shared by every transport of the server |
 | Hermod, `Hermod/SSH` | subsystems on the server (`SshSubsystemFactory`, `SshSubsystemContext` with the session and the channel), `SshClient.OpenSubsystemAsync`, a channel as a `Stream` (`SshMuxChannel.AsStream()`) |
-| WWCP_Node | the shared SSH listener with subsystems per kind of login, access rules and limits ([OCPP over SSH](../OCPP-over-SSH/README.md), section 12.1); the `dns` configuration with pins ([Secure Name Resolution](README.md)) |
+| WWCP_Node | the shared SSH listener with subsystems per kind of login, access rules and limits ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 12.1); the `dns` configuration with pins ([Secure Name Resolution](README.md)) |
 | Hermod (`SshSharedConnection`), WWCP_Node (`SSHPeer`), ChargingStation, Norn | one SSH connection of the station to an SSH peer, made by whoever needs it first, with OCPP and the key exchange of NTS as channels of it (`SSHConnection` `Shared` of [NTS over SSH](../SecureTimeSync/NTS-over-SSH.md), section 7) |
 
 ### 10.2 What is built
@@ -946,7 +946,7 @@ The problems of section 1.1 can partly be solved within TLS, and interoperably:
 
 - **The station's DNS key over OCPP.** It is shown as `ClientPublicKey[DNS]` and is the node's: not
   enrolled, rotated or aged over OCPP, as the NTS key is not
-  ([OCPP over SSH](../OCPP-over-SSH/README.md), section 12.3). There is no configuration key of
+  ([OCPP over SSH](../SecureConnections/SSH-Transport.md), section 12.3). There is no configuration key of
   OCPP 1.6 for it.
 - **The server's criteria**, T4, T10, T20 and T23, and the first half of T3: Hermod's DNS server
   has the subsystem, but is not under conformance test with it. The suite talks to its own script
@@ -1031,7 +1031,7 @@ Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and versi
    station need. A resolver behind OpenSSH with one account takes `SSHUserName` (appendix B.2).
 6. **Which SSH peer.** `SSHConnection` `Shared` names its peer by `Address`. It does not follow
    whichever host OCPP is connected to: the SSH peers are the station's, not OCPP's
-   ([OCPP over SSH](../OCPP-over-SSH/README.md), sections 7.2 and 7.3), and a name server has
+   ([OCPP over SSH](../SecureConnections/SSH-Transport.md), sections 7.2 and 7.3), and a name server has
    nothing to do with OCPP. A station that shall keep a name server whatever its network
    connection profile says has the peer in `SSHPeerController`.
 7. **`SetNetworkProfile`** is not checked for DNS. A profile that removes an `ssh://` connection
@@ -1051,7 +1051,7 @@ Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and versi
    its queries.
 10. **DNS Push Notifications** for the HTTPS and SRV records of EVQI (section 6.6) get a white paper
     of their own, [DNS Push Notifications for OCPP](DNS-Push.md): DNS Stateful Operations and Push work over TLS as over SSH, and
-    serve the endpoint discovery of [EVQI Transport](../EVQITransport/README.md), not SSH alone.
+    serve the endpoint discovery of [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), not SSH alone.
 11. **Standardization: an Internet-Draft of its own**,
     [DNS over the SSH Connection Protocol](draft-friedland-dns-over-ssh.md). DNS over SSH is not specific to charging, and
     is reviewed best where DNS and SSH are. The subsystem name `dns` without an `@` is registered by
@@ -1070,16 +1070,16 @@ Version 0.1 asked eleven questions. Version 0.2 decided eight of them, and versi
   check that keeps a CSMS from cutting itself off, all of which this paper extends by a transport
   `SSH` (chapter 7). Its ToDo list asks for DNS over QUIC; this paper adds a transport it did not
   list.
-- [OCPP over SSH](../OCPP-over-SSH/README.md): the shared listener, the confinement of station logins,
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md): the shared listener, the confinement of station logins,
   access rules, limits, `SSHClientController` and its key purposes, the messages for station keys, the
   algorithm profile. A DNS channel is one more channel of its connection (its section 7.2).
 - [NTS Key Establishment over SSH](../SecureTimeSync/NTS-over-SSH.md): the same pattern for time:
   `SSHConnection`, `SSHHostKeyPins` and `SSHHostCAs` mean here what they mean there. Together
   the three papers anchor names, time and the CSMS in pins, without a clock (section 1.3).
-- [EVQI Transport](../EVQITransport/README.md): its section 5 discovers endpoints through HTTPS, SVCB
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md): its section 5 discovers endpoints through HTTPS, SVCB
   and SRV records, fetched "DoT/DoH to a trusted resolver" (its section 5.2, step 6); DNS over SSH is a
   third way. Its chapter 11 lets a station keep several back ends, each of which may be its resolver.
-- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../EVQITransport/RawPublicKeys.md):
+- [Key Pins and TLS 1.3 Raw Public Keys for Local Controllers](../SecureConnections/RawPublicKeys.md):
   the same problem, solved inside TLS (chapter 9).
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md): NTS-KE servers are found by

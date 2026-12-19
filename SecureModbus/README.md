@@ -130,14 +130,14 @@ role the meter gives its login (section 4.3).
 | | `wss://` |
 |---|---|
 | The station signs in with | a TLS client certificate (`certificateId`), a password or a time-based one-time password |
-| The meter is believed by | the server pins of [Modbus/TLS](ModbusTLS.md), section 4 (`pins`: certificate and root pins, `rootGroup`, `onMismatch`, `trustOnFirstUse`), or the key-pin mode with raw public keys and probation ([Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md)) |
+| The meter is believed by | the server pins of [Modbus/TLS](ModbusTLS.md), section 4 (`pins`: certificate and root pins, `rootGroup`, `onMismatch`, `trustOnFirstUse`), or the key-pin mode with raw public keys and probation ([Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md)) |
 | Trust on first use | `trustOnFirstUse` as in [Modbus/TLS](ModbusTLS.md), section 4.5 |
 
 A `wss://` meter connection is judged with the roots and root groups of the service `meter`
 (`meterca-<group>`), as a meter read over Modbus/TLS is, not with those of `ocpp` (section 9.5).
 
 The connection store, its pins, keys and trust on first use are those of every connection of a
-node and are described in [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md). As
+node and are described in [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md). As
 built, they are configured on the node's **Connections** page or in its API, not over OCPP; it has
 been decided to configure the connection of a meter through `ModbusTLSClientController` as well
 (section 9.8).
@@ -774,10 +774,10 @@ through `ModbusTLSClientController[evse]` as well:
   [NTS Client Configuration for OCPP](../SecureTimeSync/NTSClientConfiguration.md): the same server
   pins, root groups, `OnPinMismatch` and trust on first use for name servers and time servers;
   sections 9.1 to 9.3 follow their Device Model, root certificate types and security events.
-- [EVQI Transport](../EVQITransport/README.md), section 6.1: the SunSpec role extension as the model
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 6.1: the SunSpec role extension as the model
   for EVQI's own role extension, which uses an OID of its own.
-- [Key Pins and Raw Public Keys](../EVQITransport/RawPublicKeys.md) and
-  [OCPP over SSH](../OCPP-over-SSH/README.md): the connection store, key pins, SSH host key pins and
+- [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md) and
+  [OCPP over SSH](../SecureConnections/SSH-Transport.md): the connection store, key pins, SSH host key pins and
   trust on first use with probation, which meters over a WebSocket or SSH inherit.
 - [TLS Client/Server Configuration for OCPP v2.x](../TLSConfiguration/README.md): TLS settings in
   general.

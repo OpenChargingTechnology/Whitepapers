@@ -496,7 +496,7 @@ The following *SecurityEventNotificationRequest* types are used. `SettingSystemT
 | `TimeServerHostKeyChanged` | A server over an SSH connection of its own was believed with another host key than before. |
 | `TimeServerHostCertificateChanged` | A server over an SSH connection of its own was believed with another host certificate of one of its CAs than before: renewed, or signed by another CA. The `techInfo` names the certificate, its CA and the one before; the metrological log has its serial and key id. The first host certificate a server is believed with is written into the metrological log only. |
 | `TimeServerAuthenticationFailed` | A server over an SSH connection of its own did not take the station's key. Sent once per change of the verdict. |
-| `InvalidSSHAlgorithms` | A server over an SSH connection of its own does not signal strict KEX, the protection against Terrapin ([CVE-2023-48795](https://terrapin-attack.com)), and was refused before it showed its host key (proposed by [OCPP over SSH](../OCPP-over-SSH/README.md)). Sent once per change of the verdict. |
+| `InvalidSSHAlgorithms` | A server over an SSH connection of its own does not signal strict KEX, the protection against Terrapin ([CVE-2023-48795](https://terrapin-attack.com)), and was refused before it showed its host key (proposed by [OCPP over SSH](../SecureConnections/SSH-Transport.md)). Sent once per change of the verdict. |
 
 `NTPController.LegalTime`, `NTPClientGroupController.Limited` and `NTPClientController.Problem` are meant to be monitored: a CSMS sets a `Delta` monitor on them via *SetVariableMonitoringRequest* and receives a *NotifyEventRequest* when they change.
 

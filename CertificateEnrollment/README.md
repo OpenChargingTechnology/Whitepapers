@@ -21,9 +21,9 @@ certificates no trigger names at all:
 - the **server certificates** of a node: the WebSocket server a **Local Controller** offers its
   stations, the OCPP server door of a station, its HTTPS pages;
 - the **key-agreement certificate** of end-to-end confidentiality
-  ([EVQI Transport](../EVQITransport/README.md), section 6.8);
+  ([EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), section 6.8);
 - the **SSH keys** of a station, asked for by `CustomTrigger` `SignSSHKey`
-  ([OCPP over SSH](../OCPP-over-SSH/README.md), sections 9.3 and 10.3).
+  ([OCPP over SSH](../SecureConnections/SSH-Transport.md), sections 9.3 and 10.3).
 
 This paper specifies one request for all of them: **`EnrollCertificate`**, CSMS → node. It names
 the kind of certificate and what it is for, the node makes a key that never leaves it and a signing
@@ -313,7 +313,7 @@ must not cost a node the one that did:
   with the start and the end of the `server` extension - none, where it gives none. A listener
   holds two, three or more keys and shows the newest one that is already valid; nothing else is
   switched, ended or taken out (decided by Achim on 2026-12-07; [Key Pins
-  Specification](../EVQITransport/KeyPinsSpecification.md), section 9). Connections that are up
+  Specification](../SecureConnections/KeyPinsSpecification.md), section 9). Connections that are up
   stay up.
 
   The key is made at once, with no start yet, so that its key pin is among those of the listener
@@ -415,7 +415,7 @@ Where a node has no `SecurityCtrlr` of its own, the four variables make one.
 `EnrollCertificate` creates a key, but grants nothing by itself: the certificate is what grants, and
 it comes from the CSMS anyway. It belongs to the same right as `CertificateSigned` and
 `InstallCertificate` - a security administrator's (white paper
-[Connection Roles and Rights](../ConnectionRolesAndRights/README.md)) - and not to the
+[Connection Roles and Rights](../SecureConnections/ConnectionRolesAndRights.md)) - and not to the
 `peer.successor` of a migration, which may only answer the node's own requests.
 
 ### 8.2 What the node keeps to itself

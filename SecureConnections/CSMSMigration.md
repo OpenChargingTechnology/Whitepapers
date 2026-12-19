@@ -14,7 +14,7 @@ has bought only after it is in charge.
 This paper describes a migration in which the station keeps **two equal connections** for a
 while: one to the old CSMS, which stays in charge, and one to the new CSMS, which is configured,
 tested and activated by the old one and then takes over by itself. It builds on the multi-homed
-station of [EVQI Transport](../EVQITransport/README.md), chapter 11 (peers, endpoints, roles), and
+station of [EVQI Transport](Multi-Channel%20Communication.md), chapter 11 (peers, endpoints, roles), and
 adds what that chapter left for later:
 
 - **A peer can be written via OCPP** without network profile slots: `OCPPPeerController` in the
@@ -338,7 +338,7 @@ EVQI section 11.7.2 decided two components, `OCPPPeersController` and `OCPPPeerC
 the endpoints of a peer in network profile slots. For a migration the slots are a detour: a
 successor has one endpoint, and a station that is migrated is often one whose slots were never
 used. This paper therefore lets a peer carry **its endpoint itself**, as `SSHPeerController` of
-[OCPP over SSH](../OCPP-over-SSH/README.md) (section 7.3) carries the address of an SSH peer. Slots stay what EVQI section 11.7.2 says they are; a peer with `Endpoints` uses them, a peer
+[OCPP over SSH](SSH-Transport.md) (section 7.3) carries the address of an SSH peer. Slots stay what EVQI section 11.7.2 says they are; a peer with `Endpoints` uses them, a peer
 with `Url` does not, and a peer has one or the other.
 
 `OCPPPeersController` (no instance):
@@ -856,7 +856,7 @@ new actions.
 The test runs a real charging station and two real CSMS nodes of Open Charging Cloud on
 `127.0.0.1`, and walks through the six steps of chapter 2 in OCPP 2.1: the CSMS of Open Charging
 Cloud speaks OCPP 2.1 alone. It does so four times: the station connects to the old and to the new
-CSMS over WebSockets both, over SSH both ([OCPP over SSH](../OCPP-over-SSH/README.md)), and mixed
+CSMS over WebSockets both, over SSH both ([OCPP over SSH](SSH-Transport.md)), and mixed
 either way. What it
 checks at each step: the new peer stored and not connected; the test report `ok` with its steps;
 two connections, both registered, the old one primary; the `NotifyReport` at the new CSMS only;

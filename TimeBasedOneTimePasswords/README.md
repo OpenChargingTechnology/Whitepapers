@@ -55,9 +55,9 @@ version 1"*, which is exactly the sha256/Base62 profile of this
 specification (token format section 1.2). Related whitepapers in this
 repository tell the *why* around this normative *what*:
 
- * [HTTP Basic Authentication with Time-Based One-Time Passwords](../OCPP/OCPPwithHTTPBasicAuthPlusTOTP.md)
+ * [HTTP Basic Authentication with Time-Based One-Time Passwords](../SecureConnections/OCPPwithHTTPBasicAuthPlusTOTP.md)
    — the migration story behind the Basic binding (HTTP binding section 4)
- * [Alternative HTTP Authentication Methods for OCPP](../HTTPAuthExtensions/README.md)
+ * [Alternative HTTP Authentication Methods for OCPP](../SecureConnections/HTTPAuthExtensions.md)
    — how peers negotiate authentication schemes, including `TOTP`
  * [Secure Time Synchronization for OCPP v1.6 and v2.x](../SecureTimeSync/README.md)
    — the authenticated time source this format's security depends on

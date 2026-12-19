@@ -5,7 +5,7 @@
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod/tree/master/Hermod/DNS) (DNS Stateful Operations, push client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (the push server of a Local Controller or a CSMS), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (Device Model, the OCPP messages)
 
 A charging station finds more and more of its endpoints in the DNS: the HTTPS, SVCB and SRV records
-by which [EVQI Transport](../EVQITransport/README.md) (section 5) chooses the CSMS node, protocol and
+by which [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md) (section 5) chooses the CSMS node, protocol and
 port, the names of its NTS-KE servers and the records of
 [Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md), TLSA records where
 DANE is used. A station learns that such a record changed only when its time to live runs out. An
@@ -779,9 +779,9 @@ to Q13 on 2026-12-17, as recommended but for Q11, where a switch was chosen over
   subscription.
 - [DNS Client Configuration for OCPP](DNSClientConfiguration.md): every setting of the DNS client as
   built.
-- [EVQI Transport](../EVQITransport/README.md): the HTTPS and SRV records of its section 5 are what
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md): the HTTPS and SRV records of its section 5 are what
   stations subscribe to first.
-- [CSMS Migration with EVQI Transport Extensions](../CSMSMigration/README.md): moving stations to
+- [CSMS Migration with EVQI Transport Extensions](../SecureConnections/CSMSMigration.md): moving stations to
   another CSMS node is what the move of section 6.2 makes fast.
 - [Secure Time Synchronization](../SecureTimeSync/README.md) and
   [Critical Legal Time Services](../SecureTimeSync/CriticalLegalTimeServices.md): the names and
