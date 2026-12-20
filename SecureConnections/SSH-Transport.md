@@ -1,6 +1,6 @@
 # OCPP over SSH
 
-**Version 0.2, Draft**, 2026-11-10
+**Version 0.3**, 2026-12-20
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSH stack, message protocol), [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (transport of networking nodes), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.x over SSH), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (shared SSH listener, access rules), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 
 OCPP-J runs over WebSockets, and its security profiles over TLS. Profiles 2 and 3 need a server
@@ -27,7 +27,7 @@ unchanged:
 - **A mapping onto the configuration** of the station and onto the OCPP 2.x Device Model, and the
   key management around it.
 
-*Status*: this is a draft for discussion. The protocol is implemented in the reference
+*Status*: version 0.3, built. The protocol is implemented in the reference
 implementations named above, between charging stations and their Local Controllers or CSMS, in
 OCPP 1.6 and 2.x, with end-to-end tests in OCPP 2.1 (chapter 12). The questions of version 0.1
 were decided on 2026-11-10 (chapter 13), and most of what they decided is built in the reference
