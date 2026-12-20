@@ -712,7 +712,11 @@ answers `UnknownVendorId`.
      [WWCP_Node 08cbb0a](https://github.com/OpenChargingCloud/WWCP_Node/commit/08cbb0a)
      (`DNSOverTLSTests`).
    - 7b. DNS Push on it, where `dns.push` is on: subscriptions only on a session whose client
-     certificate named a login, at most `maxSubscriptions` per login. *Decided.*
+     certificate named a login, at most `maxSubscriptions` per login. *Built*, in
+     [WWCP_Node 24ea4b5](https://github.com/OpenChargingCloud/WWCP_Node/commit/24ea4b5):
+     the push proxy is the one of the SSH logins and the connections over OCPP; a session
+     without a certificate is answered `DSOTYPENI`; a change of `dns.push` ends the connections
+     of the logins, which find it as it is now when they connect again.
    - 7c. The station end to end: it subscribes at a Local Controller's `dns.tls`, with `Push`
      true for that name server, and follows a pushed change. *Decided.* It needs Hermod's
      `DNSTLSClient` to show a client certificate, which it cannot yet.
