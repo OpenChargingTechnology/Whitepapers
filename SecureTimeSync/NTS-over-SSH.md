@@ -11,7 +11,7 @@ This white paper proposes to run the [Network Time Security Key Establishment (N
 - **A mapping onto the OCPP v2.x Device Model** as an extension of the *NTP Client Controller* of the [Secure Time Synchronization](README.md) white paper.
 - **NTP itself over SSH** is a white paper of its own, [NTP over SSH](NTP-over-SSH.md): the subsystem `ntp@open.charging.cloud` carries NTPv4 and NTPv5 messages, each behind a two-octet length, for stations whose only way to their time server is their SSH connection. It needs no key exchange and no cookies, and costs some accuracy.
 
-*Status*: this is a draft for discussion. The NTS-KE server and client of [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implement both options of key binding, on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod); section 8.1 says what is implemented so far. The subsystem name, the record type and the device model variables are provisional. The record of section 5 is specified on its own in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), for the registration of its record type with IANA ([IANA-registration.md](NTS-over-SSH-IANA-registration.md)).
+*Status*: built. The NTS-KE server and client of [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implement both options of key binding, on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod); section 8.1 says what is implemented, and the ToDo's what is not yet. The subsystem name, the record type and the device model variables are provisional. The record of section 5 is specified on its own in [nts-ke-ssh-key-binding.md](nts-ke-ssh-key-binding.md), for the registration of its record type with IANA ([IANA-registration.md](NTS-over-SSH-IANA-registration.md)).
 <!--  -->
 <!--  -->
 
