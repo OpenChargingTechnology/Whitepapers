@@ -33,17 +33,16 @@ seconds. This paper describes how charging stations, Local Controllers and CSMS 
 - **A mapping onto the Device Model** of [Secure Name Resolution](README.md): variables of
   `DNSClientController` and `DNSServerController`, and OCPP 1.6 configuration keys.
 
-*Status*: version 0.4, built. Its thirteen questions are decided (chapter 12), and the first six steps of the
-work plan are built, step 4 on `ssh.dns` only (section 10.3); step 7, a node's DNS over TLS service
-`dns.tls` with DNS Push on it, is decided (questions Q10 to Q13) and not yet built. Hermod has DNS Stateful Operations,
+*Status*: version 0.4, built. Its thirteen questions are decided (chapter 12), and the seven steps of the
+work plan are built (section 10.3), the last a node's DNS over TLS service `dns.tls` with DNS Push
+on it (questions Q10 to Q13). Hermod has DNS Stateful Operations,
 the push server, the push client with the subscription at the name servers it is configured with
 (decision Q3) and the discovery of section 4.4, and the push proxy of section 5.3; WWCP_Node serves
-`dns.push` on `ssh.dns`; a station subscribes to the names it dials at its name servers over TLS,
+`dns.push` on `ssh.dns` and `dns.tls`; a station subscribes to the names it dials at its name servers over TLS,
 SSH and OCPP (`SubscribeDNS`, `PushDNS`), with the variables of chapter 7, and its connections
 follow a pushed change as [DNS Push in Operation](DNS-Push-Operations.md) has them; the criteria of
-chapter 11 are judged in DNSConformanceTests. Not built: DNS Push on DNS over TLS at a node, which
-waits for its DNS over TLS service (step 7); DANE for the push servers a node finds by discovery; and moves to SRV
-and HTTPS targets (section 10.2).
+chapter 11 are judged in DNSConformanceTests. Not built: DANE for the push servers a node finds by
+discovery; and moves to SRV and HTTPS targets (section 10.2).
 
 
 ## Contents
@@ -495,8 +494,7 @@ dns.pushNames  = "_ntske._tcp.time.example.org/SRV"
 - `enabled`: whether the node serves subscriptions on the transports it serves names on: DNS over
   TLS, `ssh.dns`, and `SubscribeDNS` where its OCPP rights profile grants it. Off where absent;
   a `SUBSCRIBE` is then answered `DSOTYPENI`, as by a name server that does not know DNS Push
-  (T5). As built, `ssh.dns` and `SubscribeDNS`; DNS over TLS is `tls` below, decided and not yet
-  built (work plan step 7). Over OCPP the
+  (T5). DNS over TLS is `tls` below. Over OCPP the
   node serves only where it serves `ResolveDNS` (`ocppResolver` of
   [DNS over OCPP](DNS-over-OCPP.md)); a subscription is granted as a query of the same name and
   type would be, by the login's names and types, and its own zone is pushed at once when it
@@ -539,6 +537,32 @@ decisions Q10 to Q12), one of the transports on which `push.enabled` serves subs
   service does not start, and the node says why.
 - The DNS page of the web interface has a card for it. The Device Model has no variable for it,
   as it has none for `ssh.dns`.
+
+A node below that asks there, such as a station, names in its own `dns.servers` the client
+certificate it shows:
+
+```json
+"dns": {
+  "servers": [
+    {
+      "address":       "192.0.2.1",
+      "port":          853,
+      "transport":     "TLS",
+      "push":          true,
+      "certificateId": "0123456789abcdef"
+    }
+  ]
+}
+```
+
+- `certificateId`: the id of a `tlsIdentity` in the node's certificate store, as a connection names
+  one; only for a name server asked over TLS. An identity switched off or taken out is shown no
+  more: the node asks without one, its log says so, and `dns.tls` answers as `clientCertificate`
+  has it for a session without a certificate.
+- It is set in the file or by the JSON API; the DNS page has no field for it and keeps what is
+  there, and the Device Model has no variable for it. An identity renewed over OCPP becomes that of
+  the connections that showed the old one, not that of a name server, which goes on naming the old
+  one until it is told otherwise.
 
 A change of the section takes effect at once. The server of the channel `dns@open.charging.cloud`
 is made anew. The DSO sessions of the old one are ended with a Retry Delay (RFC 8490 section
@@ -626,8 +650,9 @@ In Hermod, as of 2026-12-11:
 | The upstreams of the push proxy - each name and type with its subscribers, how it is held and the last change -, and a watch held to the name servers it picks (`SubscribeOnlyAt`), for the inventory and the test of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5 | [Vanaheimr/Hermod#490](https://github.com/Vanaheimr/Hermod/pull/490), [Vanaheimr/Hermod#492](https://github.com/Vanaheimr/Hermod/pull/492) |
 | What a station needs for the names it dials (section 6.1): the name servers subscribed at chosen one by one (`SubscribeAt`), and asked again after a change; over TLS the port of DNS Push, dialled in a DSO session of its own where the connection for queries answers `NOTIMP` or `DSOTYPENI` (decision Q3); what each attempt at a name server came to - `Subscribed`, `NotSupported`, `Refused`, `RetryLater`, `NotConnected` - and how many subscriptions are held there; a push proxy that whoever runs it watches names of its own through | [Vanaheimr/Hermod#479](https://github.com/Vanaheimr/Hermod/pull/479) |
 | A watch that takes the push client of a DSO session carried by OCPP while the last one is let go of is no longer told `NotConnected`: the push client is let go of before the session can be taken again | [Vanaheimr/Hermod#495](https://github.com/Vanaheimr/Hermod/pull/495) |
+| The client certificate shown to a name server over TLS (`WithTLSClientCertificate` of a name server's configuration), on the connection for queries and on that of DNS Push; the pooled connection is let go of when it changes | [Vanaheimr/Hermod#532](https://github.com/Vanaheimr/Hermod/pull/532) |
 
-In WWCP_Node, as of 2026-12-11:
+In WWCP_Node, as of 2026-12-22:
 
 | What | Where |
 |---|---|
@@ -637,6 +662,8 @@ In WWCP_Node, as of 2026-12-11:
 | Step 5c: `dnsChanges` per peer ([DNS Push in Operation](DNS-Push-Operations.md), section 6.1); a WebSocket connection dialled by a name follows a pushed change of its addresses as its peer says - moved make-before-break within the spread, or hung up and dialled under `Reconnect`, staying where nothing is left or the new node refuses -, within its budget of moves; the Connections page shows and writes it. The hosts of the OCPP connections are subscribed to by a node that makes its connection store itself as well | [WWCP_Node 37f7169](https://github.com/OpenChargingCloud/WWCP_Node/commit/37f7169) |
 | The inventory and the test of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5: what the DNS client holds, the connections dialled by a name and what the push proxy holds for others; a probe subscribed to and told as it goes; `dnsSubscriptions` and `testDNSPush` on the command line and the JSON API, the inventory on the DNS page | [WWCP_Node 1303ad4](https://github.com/OpenChargingCloud/WWCP_Node/commit/1303ad4) |
 | Step 5c over SSH: an `ssh://` connection dialled by a name follows a pushed change as a WebSocket connection does, and its whole SSH connection moves ([DNS Push in Operation](DNS-Push-Operations.md), section 3.7) - make-before-break, held to the pins of the connection, the new SSH connection the peer's once OCPP is accepted on it | [WWCP_Node 335eb9f](https://github.com/OpenChargingCloud/WWCP_Node/commit/335eb9f) |
+| Step 7: `dns.tls` of section 7.5, and DNS Push on it for the logins its client certificates name | [WWCP_Node 08cbb0a](https://github.com/OpenChargingCloud/WWCP_Node/commit/08cbb0a), [WWCP_Node 24ea4b5](https://github.com/OpenChargingCloud/WWCP_Node/commit/24ea4b5) |
+| Step 7c: `certificateId` of a name server over TLS (section 7.5) | [WWCP_Node 62bc95d](https://github.com/OpenChargingCloud/WWCP_Node/commit/62bc95d) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
@@ -648,8 +675,7 @@ In WWCP_OCPP, as of 2026-12-11:
 | `GetDNSSubscriptions`, `TestDNSPush` and `NotifyDNSPushTestResult` of [DNS Push in Operation](DNS-Push-Operations.md), chapter 5, for OCPP 2.1 and 1.6, answered by every node and a Local Controller, sent by the CSMS and the central system; `diagnostics:read` | [WWCP_OCPP 1f1862a0](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/1f1862a0) |
 | Step 5c: the variables of `OCPPPeerController` and the 1.6 keys `MultiHoming.<peer>.*` of [DNS Push in Operation](DNS-Push-Operations.md), section 6.1; the security events `DNSPushMovedTarget`, `DNSChangeMoveFailed`, `DNSChangeNoTarget` and `DNSChangeMoveBudget`; the CALLs outstanding to a peer waited for before its old connection is closed | [WWCP_OCPP 02a265cf](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/02a265cf) |
 
-Not built: DNS Push on DNS over TLS at a node, which waits for its DNS over TLS service (work plan
-step 7); DANE for the TLS
+Not built: DANE for the TLS
 push servers a node finds by discovery, which Hermod offers
 ([Vanaheimr/Hermod#469](https://github.com/Vanaheimr/Hermod/pull/469)) and WWCP_Node does not
 switch on yet; of section 6.1 the SRV records `_ocpp._tcp` and the targets they name, and the names
@@ -718,8 +744,13 @@ answers `UnknownVendorId`.
      without a certificate is answered `DSOTYPENI`; a change of `dns.push` ends the connections
      of the logins, which find it as it is now when they connect again.
    - 7c. The station end to end: it subscribes at a Local Controller's `dns.tls`, with `Push`
-     true for that name server, and follows a pushed change. *Decided.* It needs Hermod's
-     `DNSTLSClient` to show a client certificate, which it cannot yet.
+     true for that name server, and follows a pushed change. *Built*, in
+     [WWCP_Node 62bc95d](https://github.com/OpenChargingCloud/WWCP_Node/commit/62bc95d)
+     (`certificateId` of a name server; it needs [Vanaheimr/Hermod#532](https://github.com/Vanaheimr/Hermod/pull/532)) and
+     [ChargingStation a77c86b](https://github.com/OpenChargingCloud/ChargingStation/commit/a77c86b)
+     (`DNSPushMoveEndToEndTests`): the Local Controller requires a client certificate, the station
+     subscribes under the login its certificate names, and moves to the other node of its CSMS as
+     the address it is connected to goes.
 
 
 ## 11. Test criteria
