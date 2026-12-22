@@ -102,7 +102,7 @@ request.
    assignment.~~ Done, quoting the registry.
 3. The tag number needed no code change, as expected: it lives in exactly one
    place per implementation — `CBORTag.MetrologicalValue` in
-   [CBORTag.cs](https://github.com/Vanaheimr/Styx/blob/master/Styx/Illias/CBOR/CBORTag.cs),
+   [CBORTag.cs](https://github.com/Vanaheimr/MetrologicalCBOR.NET/blob/master/MetrologicalCBOR/CBOR/CBORTag.cs),
    whose XML documentation is worded to serve as the registration's semantics
    text, and `METROLOGICAL_VALUE_TAG` in the TypeScript implementation.
 
@@ -116,7 +116,7 @@ different reason to be asked now: an erratum, not a renumbering.
 Should IANA report the number as assigned, pick another free number in the
 First Come First Served range and change `CBORTag.MetrologicalValue` — that
 single constant, the specification, this document and the golden vectors in
-[MetrologicalValueTests.cs](https://github.com/Vanaheimr/Styx/blob/master/StyxTests/Illias/Metrology/MetrologicalValueTests.cs),
+[MetrologicalValueTests.cs](https://github.com/Vanaheimr/MetrologicalCBOR.NET/blob/master/MetrologicalCBORTests/Metrology/MetrologicalValueTests.cs),
 the TypeScript implementation's `METROLOGICAL_VALUE_TAG` constant and the
 test-vectors annex are the places where the number appears.
 

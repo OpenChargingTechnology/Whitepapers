@@ -11,15 +11,17 @@ tag 44252.
 GraphDefined GmbH
 
 **Implementations:**
-- [Vanaheimr Styx CBOR C#](https://github.com/Vanaheimr/Styx) —
-  `Styx/Illias/Metrology/MetrologicalValue.cs` (the text format) and
-  `Styx/Illias/CBOR/CBORJSON.cs` (the document conversion), Apache License 2.0
-- [Metrological CBOR Type Script](https://github.com/Vanaheimr/MetrologicalCBOR.TS),
+- [MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) (C# / .NET) —
+  `MetrologicalCBOR/Metrology/MetrologicalValue.cs` (the text format) and
+  `MetrologicalCBOR/CBOR/CBORJSON.cs` (the document conversion), Apache License 2.0
+- [MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS) (TypeScript),
   whose work plan raised the idea this document specifies (Apache License 2.0)
+- [MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY) (Python, Apache License 2.0)
+- [MetrologicalCBOR.RS](https://github.com/Vanaheimr/MetrologicalCBOR.RS) (Rust, Apache License 2.0)
 
 **Conformance:** the cross-implementation conformance suite at
 [Vanaheimr/MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests)
-exercises this document in both directions between the two implementations.
+exercises this document in both directions across all implementations.
 
 ## 1. Why one string
 

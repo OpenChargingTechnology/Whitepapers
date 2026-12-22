@@ -846,7 +846,7 @@ On the cryptographic side of Phase 4 (built on 2026-11-13 in `WWCP_Core` 627372c
 
 1. ~~OCPP 2.1 `<Action>-Signed` is added to WWCP_OCPP, both directions.~~ Not built: a standard
    peer is sent no signature (Q9, decided anew on 2026-11-13).
-2. COSE is added on EVQI CBOR channels, with Styx COSE. Built for OCPP 2.1 with its CBOR form
+2. COSE is added on EVQI CBOR channels, with COSE.NET (originally Styx COSE). Built for OCPP 2.1 with its CBOR form
    (subprotocol `ocpp2.1cbor`): WWCP_Core 011c651d and WWCP_OCPP f88c44d8, and for OCPP 1.6
    (subprotocol `ocpp1.6cbor`): WWCP_OCPP 8536eb42 - in the form of
    section 4.2 and with the decisions Q22 to Q26. What a node writes is

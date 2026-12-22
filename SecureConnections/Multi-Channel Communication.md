@@ -1201,7 +1201,7 @@ with IANA on 2026-08-19).
     key reads every message ever encrypted to it. That is acceptable for short-lived commands; for
     data kept for years it argues for rotating key-agreement keys and deleting the old ones.
   - **One ephemeral key per message, from a dependable source of randomness.** A reused ephemeral
-    key gives every message to the same recipient the same content key. Styx and COSE.TS take the
+    key gives every message to the same recipient the same content key. COSE.NET and COSE.TS take the
     ephemeral key from the caller precisely so that its origin is a decision made on purpose.
   - **Sign, then encrypt.** ECDH-ES authenticates nobody: an encrypted message says nothing about
     who sent it. The signed object goes inside the envelope, and the signature remains what gives
@@ -1210,7 +1210,7 @@ with IANA on 2026-08-19).
   the same semantics.
 - **Algorithms:** those permitted by OCPP (ES256 etc.), plus brainpool curves (ESB256) where
   metrology requires them, EdDSA, and ML-DSA as the post-quantum option.
-- **Implementation:** [Styx COSE](https://github.com/Vanaheimr/Styx/tree/master/Styx/Illias/COSE)
+- **Implementation:** [COSE.NET](https://github.com/Vanaheimr/COSE.NET)
   already provides `COSE_Sign1`, `COSE_Sign` with several signers, countersignatures,
   `COSE_Encrypt0`/`COSE_Encrypt`, `COSE_Mac0`/`COSE_Mac`, COSE keys with RFC 9679 thumbprints, the
   fully-specified algorithms of RFC 9864, the brainpool curves and ML-DSA, ECDH-ES with HKDF on
@@ -2421,7 +2421,7 @@ of question 29 as of Hermod `7afd9984`.
 | HTTP/3 / QUIC | Extended CONNECT, WebSockets, datagrams, WebTransport (draft -13) including server-initiated streams; urgency scheduling in the QUIC sender; path validation on NAT rebinding |
 | DNS | SRV/SVCB/HTTPS/TLSA, DoT, DoH, DNSSEC validator |
 | PKI / RBAC | `PKIFactory` with `AdditionalExtension`; Modbus/TLS roles (extension, extraction, authorization, audit hook) |
-| CBOR / COSE (Styx) | Metrological CBOR (tag 44252); COSE Sign1/Sign, countersignatures, Encrypt0/Encrypt, Mac0/Mac, keys and thumbprints, RFC 9864 algorithms, brainpool, ML-DSA, ECDH-ES with HKDF, ChaCha20-Poly1305 |
+| CBOR / COSE (MetrologicalCBOR.NET / COSE.NET) | Metrological CBOR (tag 44252); COSE Sign1/Sign, countersignatures, Encrypt0/Encrypt, Mac0/Mac, keys and thumbprints, RFC 9864 algorithms, brainpool, ML-DSA, ECDH-ES with HKDF, ChaCha20-Poly1305 |
 | SSH (as of Hermod `3e29981b`) | client and server with subsystems of one's own (`SshServer.Subsystems`, decided per session; `SSHClient.OpenSubsystem`); the message protocol of OCPP over SSH (`SshMessageClient`, `SshMessageServer`) behind the transport-neutral `IMessageConnection`; one connection shared by several channels (`SshSharedConnection`); reconnect with `WebSocketClientReconnectPolicy` and REFUSED `retryAfter`; SSH user and host certificates; the keying material exporter; audit events |
 | Channel sessions (as of Hermod `7ee4396e`) | `ChannelSession` over any `IChannelBinding`, with the lifecycle of section 4.7: a control channel the session lives and dies with, further channels with the token of the negotiation, the control channel coming back as a `WebSocketClientReconnectPolicy` says; reopening per class as section 8.2 says (`ChannelReopenPolicy.ForClass`: `Realtime` after a random 0-5 s, then with back-off, `Bulk` only with pending work, `Privileged` never), carried over a reconnect of the session; the station limits of section 9.2 (`ChannelSessionLimits.Station`); `IdleTimeout` and `MaxLifetime` per channel (section 4.2); `ChannelEventAdapter` for applications built on events. Two bindings: HTTP/1.x (`WebSocketChannelBinding`: a WebSocket on a TCP+TLS connection of its own per channel, the `EVQI-Session`, `EVQI-Channel` and `EVQI-Ticket` headers of section 4.6) and SSH (`SshChannelBinding`, section 4.9: the HELLO properties `evqiSession`, `evqiChannel` and `evqiTicket`; the shape per channel by `ShapeOf`, by default a connection of its own for `Realtime` and `Privileged` (as of Hermod `7afd9984`, question 29) and the shared connection of its login for `Control` and `Bulk`). Both servers (`AWebSocketEndpoint`, `SshMessageServer`) keep further channels on books of their own, under identity and name, and refuse a second channel of one name as they refuse a second control channel; over HTTP/1.x the server closes them with their control channel (section 4.5). The session token and the ticket are read, not checked: that is the application's part. Nothing in WWCP uses the channel session yet |
 
@@ -2584,7 +2584,7 @@ transport close (Vanaheimr/Hermod#65, Vanaheimr/Hermod#67, Vanaheimr/Hermod#68,
 Vanaheimr/Hermod#69, Vanaheimr/Hermod#72, Vanaheimr/Hermod#75, Vanaheimr/Hermod#79); `MAX_HEADER_LIST_SIZE`
 (Vanaheimr/Hermod#71); bounded buffered responses (Vanaheimr/Hermod#70); `content-length` check
 (Vanaheimr/Hermod#76); `Stream.Reset` via `CancelAsync` (513797ae). Metrological CBOR registered
-with IANA (tag 44252), COSE in Styx.
+with IANA (tag 44252), COSE in COSE.NET.
 
 ### Phase A: Hermod groundwork
 
@@ -2632,11 +2632,11 @@ with IANA (tag 44252), COSE in Styx.
 | WP | Content | Size | Acceptance |
 |---|---|---|---|
 | S1 | CBOR representation of OCPP messages in WWCP (new serialization format, binary frames, negotiation per channel), measured values as Metrological CBOR | M | round trip JSON ↔ CBOR for all 2.1 messages; deterministic bytes |
-| S2 | COSE signing and verification in the OCPP adapter (Styx COSE): protected OCPP context, freshness, countersignatures | M | replay and cut-and-paste tests fail as intended |
+| S2 | COSE signing and verification in the OCPP adapter (COSE.NET): protected OCPP context, freshness, countersignatures | M | replay and cut-and-paste tests fail as intended |
 | S3 | Sign-by-default policy with declared exceptions; two-level authorization (connection role ∩ signer role) | M | table-driven tests per message and role |
 | S4 | Signer key and role management (signer certificates with the role extension, four eyes via `COSE_Sign`) | M | firmware update with two signatures end to end |
 | S5 | JSON gateway carrying COSE objects unchanged; JWS per OCPP 2.1 §7 on JSON channels | S | signature still verifies after the gateway |
-| S6 | End-to-end encryption by ECDH-ES (sections 6.8, 7.2): `NotifyKeyAgreementCertificate`/`GetKeyAgreementCertificate`, validation of recipient certificates, sign-then-encrypt in the OCPP adapter; `x5t` on recipient structures is available in Styx (`9e0633a7`) and COSE.TS (`3b19e5b`) | M | a command from the CSMS opens at the station and not at the Local Controller; a substituted certificate is refused |
+| S6 | End-to-end encryption by ECDH-ES (sections 6.8, 7.2): `NotifyKeyAgreementCertificate`/`GetKeyAgreementCertificate`, validation of recipient certificates, sign-then-encrypt in the OCPP adapter; `x5t` on recipient structures is available in COSE.NET (originally Styx `9e0633a7`) and COSE.TS (`3b19e5b`) | M | a command from the CSMS opens at the station and not at the Local Controller; a substituted certificate is refused |
 
 ### Phase E: OCPP mapping in WWCP
 
@@ -2894,7 +2894,7 @@ version.
 - [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod): `Hermod/HTTP1/WebSocket`,
   `Hermod/HTTP2`, `Hermod/HTTP3`, `Hermod/QUIC`, `Hermod/SSH` (with `Hermod/SSH/Messaging`),
   `Hermod/Messaging`, `Hermod/DNS`, `Hermod/Modbus/SunSpec`, `Hermod/PKI`
-- [Vanaheimr Styx](https://github.com/Vanaheimr/Styx): `Styx/Illias/CBOR`, `Styx/Illias/COSE`
+- [Vanaheimr MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) and [Vanaheimr COSE.NET](https://github.com/Vanaheimr/COSE.NET) (extracted from [Vanaheimr Styx](https://github.com/Vanaheimr/Styx))
 - [OpenChargingCloud WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) and
   [WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (networking nodes)
 - [OpenChargingCloud ChargingStation](https://github.com/OpenChargingCloud/ChargingStation)

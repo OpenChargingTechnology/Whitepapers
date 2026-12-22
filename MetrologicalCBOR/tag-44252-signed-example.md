@@ -6,7 +6,7 @@ by the charging station, and endorsed by the operator before the customer
 receives them.
 
 Everything below is real output. The 713 bytes of Section 6 are pinned by
-[`SignedMetrologyExampleTests`](https://github.com/Vanaheimr/Styx/blob/master/StyxTests/Illias/COSE/SignedMetrologyExampleTests.cs),
+[`SignedMetrologyExampleTests`](https://github.com/Vanaheimr/COSE.NET/blob/master/COSETests/SignedMetrologyExampleTests.cs),
 which derives every other listing in this document from them and verifies all
 three signatures against the published public keys. The document is generated
 from that constant, never retyped.

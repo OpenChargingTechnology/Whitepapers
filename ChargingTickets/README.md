@@ -1,7 +1,7 @@
 # Charging Tickets: Charging on an EMSP's Word, Without Saying Who
 
 **Version 0.4, Draft**, 2026-12-06
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementation: [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP) (issuer, starts and stops, the browser's side), CBOR and COSE of [Vanaheimr/Styx](https://github.com/Vanaheimr/Styx)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementation: [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP) (issuer, starts and stops, the browser's side), CBOR of [Vanaheimr/MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) and COSE of [Vanaheimr/COSE.NET](https://github.com/Vanaheimr/COSE.NET)
 
 A charging ticket says that whoever holds a key may charge - between two moments, within
 limits, under conditions - on the word of the e-mobility service provider (EMSP) that signed
@@ -982,7 +982,7 @@ The reference implementation checks them in its browser code (`crypto/cose.test.
 WWCP_CoreData, whose format the EMSP and a station read alike (`WWCP_Core_Tests/ChargingTickets`:
 `TicketVectorTests`, and `TicketStatusListTests` for the fifth). The composite itself -
 M', both halves, the key files and certificate requests - it checks against the vectors of RFC
-10073 (`crypto/composite.test.ts`, and Styx's `COSECompositeSignatureTests` and
+10073 (`crypto/composite.test.ts`, and COSE.NET's `COSECompositeSignatureTests` and
 `COSECompositeX509Tests`).
 
 ---
