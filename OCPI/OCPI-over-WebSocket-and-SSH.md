@@ -1,0 +1,1550 @@
+# OCPI over WebSocket and SSH
+
+**Version 0.1**, 2026-12-25, draft
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPI](https://github.com/OpenChargingCloud/WWCP_OCPI) (messages, frames), [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (WebSocket, SSH stack), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (logins, rights), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS), [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP), [OpenChargingCloud/RoamingHub](https://github.com/OpenChargingCloud/RoamingHub)
+
+OCPI is a set of HTTP calls. Each of two parties runs a web server the other one can reach, each
+holds a long-lived token of the other, and every status change of an EVSE is an HTTP request of its
+own. OCPP solved the same problem differently long ago: one connection, dialled by one side, over
+which both sides send small messages whenever they have something to say.
+
+This paper defines OCPI in that form:
+
+- **One connection**, a WebSocket or an SSH channel, dialled by either party and used by both.
+- **Messages** as OCPP-J writes them: `[2, id, action, payload]`, `[3, id, payload]` and
+  `[4, id, errorCode, description, details]`.
+- **Every call of OCPI 2.3.0 as a message**, including what was added for the European AFIR
+  regulation (parking places, payment terminals, taxes), the invoice reconciliation of edition 2,
+  the Bookings extension, and the two web payment notifications of the
+  [Secure Dynamic QR-Codes](../SecureDynamicQRCodes/README.md).
+- **The login is the party.** The connection is authenticated once, by key, certificate or
+  password; no message carries a token.
+- **Two encodings**: JSON, and [Metrological CBOR](../MetrologicalCBOR/README.md), in which every
+  physical quantity carries its unit.
+
+The objects of OCPI (Location, Session, CDR, Tariff, Token and so on) stay exactly as OCPI defines
+them. This paper defines how they travel, not what they are.
+
+*Status*: version 0.1, a draft. The connection, the frames and seven messages are built in the
+reference implementations (chapter 12). All other messages, the units of the CBOR form and several
+rules are proposals; chapter 13 says which are decided and which are not. This paper replaces the
+German working draft *WebSocket und SSH zwischen CSMS und EMSP* of 2026-11-21, whose decisions are in
+chapter 13.
+
+## Contents
+
+1. [Motivation](#1-motivation)
+2. [Design](#2-design)
+3. [The connection](#3-the-connection)
+4. [Who is who](#4-who-is-who)
+5. [The messages](#5-the-messages)
+6. [The modules of OCPI 2.3.0](#6-the-modules-of-ocpi-230)
+7. [Extensions](#7-extensions)
+8. [The CBOR form](#8-the-cbor-form)
+9. [Other versions of OCPI](#9-other-versions-of-ocpi)
+10. [Security considerations](#10-security-considerations)
+11. [From HTTP to messages](#11-from-http-to-messages)
+12. [Implementation status](#12-implementation-status)
+13. [Decisions](#13-decisions)
+14. [Relation to other papers](#14-relation-to-other-papers)
+
+- [References](#references)
+- [Appendix A: Test vectors](#appendix-a-test-vectors)
+
+---
+
+## 1. Motivation
+
+### 1.1 What HTTP costs OCPI
+
+- **Two servers per relation.** A party that only wants to send its locations still has to run a
+  public HTTPS server, because the other side calls back: during registration, for the result of
+  every command, and to pull data. A small operator, a test bench and a CSMS behind a firewall or a
+  private APN cannot do that easily.
+- **A bearer token in every request.** The credentials token is a shared secret that lives for
+  months and is sent with every call. Whoever reads it once, in a log or at a proxy, is the party.
+  [TOTP for OCPI](OCPIwithTOTPAuth.md) limits the damage; it does not remove the cause.
+- **A registration dance.** Three tokens (A, B, C), two version lookups and a callback within a
+  call are needed before the first location is sent. It is a frequent source of errors, and it
+  exists only because each side needs an address and a secret of the other.
+- **A callback for every command.** The result of a START_SESSION arrives as an HTTP request to a
+  `response_url` which the asking side chose. The answering side calls a URL it was handed, which
+  is a well-known way to make a server call where it should not (SSRF).
+- **Nobody knows who is there.** Whether a party is reachable is learned by the next failing call.
+  OCPI therefore lets a hub ask for the versions every few minutes just to see whether anybody
+  answers.
+- **Numbers without units.** `total_time` is in hours, `max_duration` in seconds, `time_limit` in
+  minutes, `max_electric_power` in W and `max_power` in kW. The unit is in the text of the
+  specification, not in the data.
+
+### 1.2 What messages over one connection bring
+
+| | OCPI over HTTP | OCPI over WebSocket or SSH |
+|---|---|---|
+| Servers needed | one per party | one of the two |
+| Who may send | whoever reaches the other's server | both, over the same connection |
+| Authentication | a token in every request | once per connection, by key, certificate or password |
+| Reachability | found out by calling | the connection is there or it is not |
+| Result of a command | a call to a `response_url` | a message with the `id` of the command |
+| Overhead per message | HTTP request and response headers | a frame header and an id |
+| Encoding | JSON | JSON or CBOR, agreed on per connection |
+| Units | in the specification | in the CBOR form also in the data |
+
+### 1.3 Scope
+
+This paper covers OCPI 2.3.0 (edition 2, [\[OCPI230\]](#references)) in full, and says for each older
+version what is different (chapter 9). "OCPI" without a version means 2.3.0.
+
+It is written for the implementer of a CSMS, an EMSP, a roaming hub, a payment terminal provider or
+a smart charging service provider. The [EVQI](../SecureConnections/Multi-Channel%20Communication.md)
+certification will count OCPI over a WebSocket or over SSH only; HTTPS alone does not satisfy it
+(decided 2026-12-25).
+
+### 1.4 Non-goals
+
+- **No new data model.** No object, property or enumeration of OCPI is changed. Where the message
+  form needs a property HTTP has elsewhere (a URL segment, a header), it is a property of the
+  payload, next to the object and never inside it.
+- **No copy of OCPI.** The text of OCPI is licensed CC BY-ND 4.0. This paper names its objects,
+  properties and codes and refers to it for their meaning; an implementer needs both.
+- **No signatures.** As over HTTP, a party trusts its neighbour. Signed OCPI messages would need a
+  paper of their own (chapter 13, D16).
+- **No OCPI 3.0.** It is a different protocol with its own transport.
+
+---
+
+## 2. Design
+
+### 2.1 Layers
+
+```
+OCPI message    [2,"1041","PatchSession",{...}]                     (chapters 5 to 7)
+     │
+encoding        JSON in text frames · CBOR in binary frames          (chapter 8)
+     │
+     ├── WebSocket    subprotocol "ocpi2.3.0" or "ocpi2.3.0cbor"     (section 3.3)
+     │   TLS 1.3 · TCP
+     │
+     └── SSH          subsystem "ocpi@open.charging.cloud",          (section 3.4)
+                      the same subprotocol names in its handshake
+         TCP
+```
+
+Everything above the line of the two transports is the same for both. A message never depends on
+which of them it came over.
+
+### 2.2 Alternatives
+
+| Alternative | Decision | Why |
+|---|---|---|
+| **HTTP requests in messages**: method, path, headers and body as properties of one generic message | rejected | It keeps everything HTTP brings and gains only the connection. Rights could not be given per action, and an implementer would still have to build URLs. |
+| **HTTP/2 or HTTP/3 with server push** | rejected | Server push was meant for browsers and has been removed from most of them. The server still could not ask the client. |
+| **A message broker** (MQTT, AMQP) between the parties | rejected | It adds a third party that sees everything and that somebody has to run. A roaming hub is that already, on the level of OCPI. |
+| **OCPP's `DataTransfer`** | rejected | OCPP is spoken between a station and its CSMS, not between companies. |
+| **OCPP-J's frames with actions of OCPI** | **chosen** | Proven, simple, known to every CSMS vendor, and the same code carries both protocols. |
+
+### 2.3 Terms
+
+- **Party**: a company in OCPI, named by `country_code` and `party_id`, with a role (CPO, EMSP, ...).
+- **Platform**: a system that speaks for one or more parties, for instance a CSMS that hosts 200
+  operators.
+- **Client** and **server**: who dialled the connection and who accepted it. This says nothing about
+  the role of a party, or about who sends requests.
+- **Asker** and **answerer**: who sent a request, and who has to answer it. Both sides of a
+  connection are both.
+- **Owner**: the party whose object it is. A CPO owns its locations, an EMSP its tokens. OCPI's
+  *Sender interface* is what an owner answers, its *Receiver interface* what the others answer.
+
+MUST, SHOULD and MAY are used as in RFC 2119.
+
+---
+
+## 3. The connection
+
+### 3.1 Who dials
+
+Either side. The one that can be reached is the server, and both send requests afterwards:
+
+- A small CPO behind a firewall dials its EMSPs.
+- An EMSP dials the CSMS of a large operator.
+- Everybody dials the roaming hub.
+
+**One connection is enough.** If both sides are configured to dial, there are two connections, and
+each carries a complete OCPI relation. A request is always answered over the connection it came
+over. A side that has two connections to the same party for the same version SHOULD send all its
+requests over one of them, so that they stay in order.
+
+### 3.2 Versions and encodings
+
+The version of OCPI and the encoding are agreed on when the connection is made, by the name of a
+subprotocol:
+
+| Subprotocol | OCPI | Messages |
+|---|---|---|
+| `ocpi2.3.0` | 2.3.0 | JSON, in text frames |
+| `ocpi2.3.0cbor` | 2.3.0 | CBOR, in binary frames |
+| `ocpi2.2.1` | 2.2.1 | JSON, in text frames |
+| `ocpi2.2.1cbor` | 2.2.1 | CBOR, in binary frames |
+| `ocpi2.1.1` | 2.1.1 | JSON, in text frames |
+| `ocpi2.1.1cbor` | 2.1.1 | CBOR, in binary frames |
+
+- The client offers what it speaks, the preferred one first; the server picks one of them.
+- **A connection speaks one version.** Two parties that use two versions side by side, for instance
+  during a migration, open two connections.
+- A client that wants CBOR and nothing else offers only the CBOR name. If the server then agrees on
+  no subprotocol or on another one, the client MUST close the connection with `1002` and MUST NOT
+  fall back to JSON.
+- A server MUST refuse a client that offers no subprotocol, or none the server speaks.
+- A text frame on a CBOR connection, or a binary frame on a JSON connection, is an error; the
+  receiver closes with `1003`.
+- The editions of one version (2.3.0 and 2.3.0-ed2, 2.2.1 and 2.2.1-d2) share a name. What the other
+  side has of an edition, `GetVersionDetails` says (section 6.2).
+
+This replaces OCPI's version endpoint: nobody looks up versions and URLs before talking.
+
+### 3.3 Over a WebSocket
+
+```
+GET /DEGEF HTTP/1.1
+Host: ocpi.emsp.example
+Connection: Upgrade
+Upgrade: websocket
+Sec-WebSocket-Version: 13
+Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+Sec-WebSocket-Protocol: ocpi2.3.0cbor, ocpi2.3.0
+Authorization: Basic ...
+
+HTTP/1.1 101 Switching Protocols
+Connection: Upgrade
+Upgrade: websocket
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+Sec-WebSocket-Protocol: ocpi2.3.0cbor
+```
+
+- **URL**: `wss://<host>[:<port>][/<prefix>]/<login>`. The last segment is the login of the client,
+  as in OCPP-J. Where the request also carries a login in its `Authorization` header or its
+  certificate, the two MUST agree.
+- **TLS**: `wss://` with TLS 1.3. TLS 1.2 only where an existing partner cannot do better. `ws://`
+  without TLS is for test benches and for a connection inside a protected tunnel.
+- **Port**: 443, or whatever the parties agree on. The reference implementation of an EMSP listens
+  on 2359, and its CSMS takes OCPI on the port the charging stations use as well, told apart by the
+  subprotocol.
+- **Refusals** before the upgrade use the status codes of HTTP:
+
+  | Status | When |
+  |---|---|
+  | `400` | no subprotocol offered, or none the server speaks; the body names those it speaks |
+  | `401` | no or wrong credentials |
+  | `403` | the login is known but may not speak OCPI here, or not this version |
+  | `404` | no such path |
+  | `409` | the login already has a live connection (section 3.8), with `Retry-After` |
+  | `503` | the server is overloaded or going down, with `Retry-After` |
+
+- **Extensions**: `permessage-deflate` SHOULD NOT be used on connections that carry tokens. The
+  length of a compressed message tells something about its content.
+- **Fragmentation** is allowed by WebSocket, and a receiver MUST be able to put a message together.
+  The limit is on the whole message: 64 MiB by default, exceeded with `1009`.
+
+### 3.4 Over SSH
+
+The subsystem is `ocpi@open.charging.cloud`, on an ordinary `session` channel. The frames in the
+channel are those of [OCPP over SSH](../SecureConnections/SSH-Transport.md), chapter 3, specified in
+[Messages over an SSH subsystem](https://github.com/Vanaheimr/Hermod/blob/master/Hermod/SSH/Messaging/README.md);
+only the name of the subsystem and the subprotocols differ:
+
+```mermaid
+sequenceDiagram
+    participant C as CSMS (CPO DE-GEF), client
+    participant E as EMSP (DE-GDF), server
+    C->>E: SSH transport: key exchange, host key
+    Note over C: verify the host key against its pin
+    C->>E: SSH authentication: login "DEGEF", public key
+    C->>E: CHANNEL_OPEN "session", "subsystem" ocpi@open.charging.cloud
+    E-->>C: CHANNEL_SUCCESS
+    C->>E: HELLO {"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0"],"maxMessageSize":67108864}
+    E-->>C: WELCOME {"subprotocol":"ocpi2.3.0cbor","maxMessageSize":67108864}
+    C->>E: BINARY [2,"1","PutLocation",{...}]
+    E-->>C: BINARY [3,"1",{}]
+    E->>C: BINARY [2,"1","StartSession",{...}]
+    C-->>E: BINARY [3,"1",{"result":"ACCEPTED",...}]
+```
+
+- **URL**: `ssh://<login>@<host>[:<port>]`, port 22 unless given. A path is not used.
+- **Frames**: `uint32` length, one byte kind, payload. HELLO `0x01`, WELCOME `0x02`, REFUSED `0x03`,
+  TEXT `0x10`, BINARY `0x11`, PING `0x20`, PONG `0x21`, CLOSE `0x30`. A message is exactly one TEXT or
+  BINARY frame.
+- **HELLO** carries `subprotocols` and `maxMessageSize`, and `previousConnection` where the client has
+  a token (section 3.8). `networkingNodeId` and `networkingMode` of OCPP are not used.
+- **REFUSED** carries a `code`:
+
+  | Code | When |
+  |---|---|
+  | `hello-expected`, `invalid-hello` | the first frame was no HELLO, or not a valid one |
+  | `unsupported-subprotocol` | none offered, or none the server speaks; the description names those it speaks |
+  | `not-permitted` | the login may not speak OCPI here, or not this version |
+  | `connection-exists` | the login already has a live connection (section 3.8), with `retryAfter` |
+  | `refused` | anything else |
+
+- **Confinement**: the login of an OCPI party opens this subsystem and nothing else. No shell, no
+  `exec`, no SFTP, no forwarding, and not the subsystem of OCPP.
+- **Appendix A** has a HELLO and a WELCOME as bytes.
+
+### 3.5 The two side by side
+
+| | WebSocket | SSH |
+|---|---|---|
+| Address | `wss://ocpi.emsp.example/DEGEF` | `ssh://DEGEF@ocpi.emsp.example` |
+| The login | last segment of the path | SSH login name |
+| The client proves it | client certificate, key pin, password, TOTP | SSH key, SSH certificate, password, TOTP |
+| The server proves itself | certificate chain, key pin | pinned host key, host certificate |
+| Version and encoding | `Sec-WebSocket-Protocol` | HELLO `subprotocols`, WELCOME `subprotocol` |
+| Accepted, refused | `101`, `4xx` | WELCOME, REFUSED |
+| A message | one text or binary message | one TEXT or BINARY frame |
+| Liveness | WebSocket ping and pong | PING and PONG |
+| The end | close frame with a code | CLOSE with a code |
+| Good for | servers on the Internet with a certificate, HTTP load balancers | parties without a CA, internal networks, test benches |
+
+### 3.6 Liveness
+
+- Each side sends a ping every 30 s and expects the pong. Anything received counts as a sign of life.
+- After **three pings** without any sign of life the other side is taken for dead, and the connection
+  is closed locally.
+- These pings replace OCPI's *still alive check*, in which a hub asks a party for its versions. A hub
+  sets a party to `OFFLINE` when its last connection has ended, and to `CONNECTED` when it is back
+  (section 6.10).
+
+### 3.7 Coming back
+
+- The client reconnects by itself, with increasing pauses and a random part: 1 s, 2 s, 4 s and so on
+  up to 5 minutes, each varied by up to half. A hub that restarts must not be met by all its parties
+  in the same second.
+- **Not tried again by itself**: a server whose certificate or host key is not believed, `401`,
+  `403`, `400`, and a REFUSED other than `connection-exists`. They need a change of the configuration.
+- **After a reconnect nothing is assumed.** OCPI does not queue pushes that failed. The owner of
+  objects sends those that changed since the last answer it received, or the other side asks for them
+  with `date_from` (section 5.5). Requests that were open when the connection broke count as
+  unanswered (section 5.2).
+
+### 3.8 A second connection of the same login
+
+A login has **one connection per version and per direction of dialling**. If it dials a second one, the
+rules are those of [OCPP over SSH](../SecureConnections/SSH-Transport.md), section 6.3, and
+[EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), chapter 12:
+
+- The server first checks with a ping whether the old connection is alive.
+- If it is, the new one is refused: `409` with `Retry-After`, or REFUSED `connection-exists` with
+  `retryAfter`.
+- If it is not, the old one is closed with `4001` and the new one is let in.
+- A client that proves by a token of its previous connection that it is the same instance takes over
+  at once, and the old one is closed with `4000`. Over a WebSocket the token is in
+  `OCPP-Connection-Token` and `OCPP-Previous-Connection`, over SSH in `connectionToken` and
+  `previousConnection`. The names of the two headers are OCPP's and are to be made neutral (D15).
+
+A platform that runs several instances for availability gives each a login of its own, or lets them
+share one connection.
+
+### 3.9 The end
+
+| Code | Meaning |
+|---|---|
+| `1000` | a normal end |
+| `1001` | one side is going down, for instance for an update |
+| `1002` | an error of the protocol, or no agreement on a subprotocol |
+| `1003` | a text frame on a CBOR connection or a binary frame on a JSON connection |
+| `1007` | a text frame that is not valid UTF-8 |
+| `1009` | a message over the limit |
+| `4000` | replaced by a newer connection of the same instance |
+| `4001` | did not answer the pings |
+
+A login that is switched off, or whose key or certificate is withdrawn, is disconnected at once and
+not only refused the next time.
+
+---
+
+## 4. Who is who
+
+### 4.1 The login is the party
+
+- A connection belongs to a **login**, and the server's configuration says which party with which role
+  that login is: `DEGEF` is the CPO `DE`/`GEF`. The client likewise knows from its configuration which
+  party the server is, and has verified the server's certificate or host key.
+- **No message carries a credential.** There is no counterpart of `Authorization: Token`.
+- A message MAY name its sender (section 5.6), and the receiver MUST check that the login may speak
+  for that party. A message of a login that is no party is refused with `SecurityError`.
+- **Written form.** The login SHOULD be the country code followed by the party id, `DEGEF`. `DE-GEF`
+  and `DE*GEF` mean the same party. Within a payload the two are always separate properties, as in
+  OCPI.
+
+### 4.2 How a party proves it
+
+| Way | WebSocket | SSH | |
+|---|---|---|---|
+| Key | client certificate, or a [key pin](../SecureConnections/RawPublicKeys.md) | SSH public key, SSH user certificate | recommended: the secret never leaves its owner |
+| Password with TOTP | [HTTP Authentication Extensions](../SecureConnections/HTTPAuthExtensions.md) | [SSH Authentication Extensions](../SSHAuthExtensions/README.md) | where a party has no keys yet |
+| Password | HTTP Basic | password, only after the host key was verified | the least; at least 20 random characters |
+
+The algorithms are those of the EVQI profile (section 10.2).
+
+### 4.3 A login for several parties
+
+A platform or a roaming hub speaks for more than one party over one connection. The login then has a
+list of parties, each with its role, and:
+
+- a message MUST name the party it is from as soon as the login has more than one,
+- the receiver refuses a party that is not on the list with `SecurityError`,
+- for a hub, the list is whoever the hub is trusted to speak for. This may be everybody on the hub;
+  it is then the hub's word who the sender is.
+
+### 4.4 Rights
+
+The login decides what may be asked, not only who asks. A node asks before every message, in both
+directions, whether the login may do this
+([Connection Roles and Rights](../SecureConnections/ConnectionRolesAndRights.md)). Each action needs
+one right, written `resource:operation`, in the last column of the tables of chapters 6 and 7:
+
+- `read`: asks for something and changes nothing.
+- `edit`: tells the other side of an object, new, changed or removed.
+- `run`: makes something happen at a charging station or a terminal.
+
+A refusal is an error `SecurityError`; the connection stays. In addition to rights, two rules always
+hold:
+
+- **Roles**: only a CPO sends locations, only a hub sends `PutClientInfo`, and so on. The tables say
+  who asks.
+- **Ownership**: a party changes only its own objects. The `country_code` and `party_id` of an object
+  MUST be those of the sender. A hub passes on objects of others, with their owner unchanged.
+
+### 4.5 What replaces the registration
+
+OCPI's *Credentials* module does three things. Over a connection they fall apart:
+
+| Over HTTP | Here |
+|---|---|
+| exchange of the tokens A, B and C | the login and its key, password or certificate, exchanged once by the operators of both sides |
+| exchange of the versions URL, lookup of the endpoints | one URL for the client; versions by the subprotocol; there are no endpoints |
+| roles and business details of the parties | the messages `GetCredentials` and `PutCredentials` (section 6.2) |
+| change of the token at least once a month | a new key or certificate beside the old one, then removal of the old one; both sides keep more than one per login for that time |
+| `DELETE credentials` | the login is switched off, and the connection ends |
+
+What two parties exchange beforehand is short: a URL, a login name, the public key or certificate
+request of the client, and the pin or CA of the server. All but a password may be public.
+
+---
+
+## 5. The messages
+
+### 5.1 Frames
+
+| Frame | | |
+|---|---|---|
+| Request | `[2, id, action, payload]` | asks for something or tells something |
+| Response | `[3, id, payload]` | the answer |
+| Error | `[4, id, errorCode, description, details]` | why there is no answer |
+
+```json
+[2, "1041", "PatchEVSE", { "country_code": "DE", "party_id": "GEF",
+                           "location_id": "LOC1", "evse_uid": "3256",
+                           "patch": { "status":       "CHARGING",
+                                      "last_updated": "2026-12-25T14:30:00Z" } }]
+```
+
+```json
+[3, "1041", {}]
+```
+
+```json
+[4, "1041", "NotFound", "There is no EVSE '3256' at the location 'LOC1'!", { "status_code": 2003 }]
+```
+
+- `id`: a text of 1 to 36 characters, chosen by the asker.
+- `action`: a text, case-sensitive.
+- `payload` and `details`: always an object, `{}` where there is nothing to say.
+- Every request is answered, by a response or by an error, over the same connection.
+- **What cannot be read.** A request whose id can be read is answered with `FormationViolation`.
+  Anything else that cannot be read is logged and ignored, and so is an answer to no open request. An
+  answer is never answered.
+
+### 5.2 Ids, order and time
+
+- **Ids** are unique among the open requests of one side of one connection. Both sides count for
+  themselves; a request `"1"` of one side has nothing to do with a request `"1"` of the other.
+- **Several at once.** Unlike OCPP 1.6 and 2.0.1, a side may send further requests before the first
+  one is answered, up to 100 open ones unless agreed otherwise. Answers come in any order. The
+  receiver MUST keep reading while it works on an answer; otherwise two sides that ask each other
+  wait forever.
+- **Order.** A side that changes one object twice MUST wait for the answer to the first change before
+  it sends the second. Changes of different objects need no order.
+- **Older news.** A receiver ignores a change whose `last_updated` is before that of the object it
+  has, and answers it as if it had been taken.
+- **Time.** An asker waits 30 s for an answer. Then it does not know whether the request was carried
+  out.
+- **Sending again.** After a timeout or a lost connection a request may be sent again with a new id.
+  `Get…`, `Put…`, `Patch…` and `Delete…` can be repeated without harm. For the others:
+  - `PostCDR` and other `Post…`: a second object with the same id and the same content is answered
+    like the first; one with another content is refused with `FormationViolation`.
+  - Commands, charging profiles and booking requests: a second one with the same `id` or `request_id`
+    from the same party is answered like the first and **not carried out again**. The receiver
+    remembers the ids for at least 24 hours.
+- **After a failed `Patch…`** the owner reads the object with `Get…`, or sends it whole with `Put…`,
+  as OCPI says.
+
+### 5.3 The names of the actions
+
+The method of HTTP, then what it is about, in the singular for one object and in the plural for a
+list:
+
+| HTTP | Action | Example |
+|---|---|---|
+| `GET` of a list | `Get<Objects>` | `GetLocations` |
+| `GET` of one object | `Get<Object>` | `GetLocation` |
+| `PUT` | `Put<Object>` | `PutLocation` |
+| `PATCH` | `Patch<Object>` | `PatchEVSE` |
+| `DELETE` | `Delete<Object>` | `DeleteTariff` |
+| `POST` of an object | `Post<Object>` | `PostCDR` |
+| `POST` that does something | what it does | `StartSession`, `AuthorizeToken`, `ActivateTerminal` |
+
+Most of these names are also those of the methods of the HTTP clients in WWCP_OCPI.
+
+### 5.4 What is in a payload
+
+1. **Names are OCPI's**, in `snake_case`.
+2. **What HTTP says in the URL, the query or a header is a property of the payload**:
+   `country_code`, `party_id`, `location_id`, `date_from` and so on.
+3. **An object that names its owner and its id is the payload itself.** The payload of `PutLocation`
+   is the Location. The id cannot contradict a URL, because there is none.
+4. **An object that does not is a property**, named after its type, next to the ids: `evse` in
+   `PutEVSE`, `connector` in `PutConnector`.
+5. **A partial change is in `patch`**, next to the ids. As in OCPI it MUST contain `last_updated`. It
+   MUST NOT contain the ids or the owner.
+6. **An answer that is one object is that object.** An answer that is a list is as in section 5.5. An
+   answer that says only yes is `{}`.
+7. **The envelope of OCPI is gone.** `data` is the payload, `status_code` is the kind of the frame,
+   and `status_message` and `timestamp` have no counterpart.
+8. **Unknown properties are ignored, never refused**, at every level. This is what lets vendors and
+   later editions of OCPI add something without breaking anybody.
+9. **Names kept for the message** at the top level of every payload, which no object may use:
+   `from_country_code`, `from_party_id`, `to_country_code`, `to_party_id`, `correlation_id` and
+   `interface`. A receiver takes them off before it stores the object.
+
+### 5.5 Lists
+
+Every `Get<Objects>` takes the same optional properties:
+
+| Property | Type | |
+|---|---|---|
+| `date_from` | DateTime | only objects with `last_updated` at or after this |
+| `date_to` | DateTime | only objects with `last_updated` before this |
+| `offset` | integer | how many to skip, default 0 |
+| `limit` | integer | how many to send at most |
+
+The answer has the objects under their plural name, and how many there are in total:
+
+```json
+[2, "17", "GetLocations", { "date_from": "2026-12-24T00:00:00Z", "limit": 100 }]
+```
+
+```json
+[3, "17", { "locations": [ { "country_code": "DE", "party_id": "GEF", "id": "LOC1" } ],
+            "total_count": 1 }]
+```
+
+*(The Location is shortened here.)*
+
+- `total_count` replaces the header `X-Total-Count`: all objects that match, not only those sent.
+- **The answerer may send fewer than asked for.** The asker goes on with `offset` plus the number of
+  objects received until it reaches `total_count`. This replaces the headers `Link` and `X-Limit`. An
+  answer without objects before that point is an error.
+- The oldest object comes first, so that new ones appear at the end and none is skipped.
+- A list asks the answerer for **its own** objects; a hub answers with those of everybody it speaks
+  for.
+- A page SHOULD stay below 1 MiB, so that other messages are not held up behind it.
+
+### 5.6 From whom, to whom
+
+Between two parties with one login each, nothing needs to be said. Otherwise a request names both in
+its payload, as the headers `OCPI-from-…` and `OCPI-to-…` do:
+
+```json
+[2, "88", "AuthorizeToken", { "token_uid":         "012345678",
+                              "type":              "RFID",
+                              "from_country_code": "DE", "from_party_id": "GEF",
+                              "to_country_code":   "DE", "to_party_id":   "GDF",
+                              "correlation_id":    "0b6d2f1c-8f0e-4c1b-9d55-2f6f1f0c7a11" }]
+```
+
+| Case | `from_…` | `to_…` |
+|---|---|---|
+| one party to one party | may be left out | may be left out |
+| a platform with several parties | the party | the party |
+| over a hub, to one party | the party | the party |
+| over a hub, to everybody (*Broadcast Push*) | the party | the hub |
+| over a hub, receiver unknown (*Open Routing*) | the party | left out |
+| all objects of a hub (*GET All*) | the party | the hub |
+
+- **Broadcast Push** is for `Put…`, `Patch…`, `Post…` and `Delete…` of locations, tariffs and tokens. It
+  is not for `Get…`, and not for sessions and CDRs, which concern one party only. The hub answers the
+  sender at once and passes the message on under its own name in `from_…`.
+- **Open Routing** is not for lists. The hub adds `from_country_code` and `from_party_id` to the
+  answer, because the asker does not know who answered.
+- **A hub changes nothing else.** It passes on the payload with all properties, also those it does not
+  know, and never touches `last_updated`. It gives the message a new `id` on the next connection.
+- **`correlation_id`** stays the same over all hops, as `X-Correlation-ID` does. The first sender makes
+  it up, and everybody logs it. The `id` of the frame is what `X-Request-ID` is over HTTP.
+- **A hub may translate between encodings**: one party speaks JSON and the other CBOR. The rules of
+  chapter 8 make this lossless.
+- `GetVersionDetails`, `GetCredentials`, `PutCredentials`, `GetClientInfos` and `PutClientInfo` are
+  between neighbours and are never passed on.
+
+**Whose copy is meant.** `GET` of a single object exists on both interfaces of OCPI: at the owner, and
+at the receiver as its stored copy. Here it is one action, and the owner named in the payload
+decides. If the owner is a party of the answerer, the answer is the original; otherwise it is the
+stored copy. Objects without an owner (Terminal, FinancialAdviceConfirmation) are answered by the
+role of the answerer. Only a platform that is both PTP and CPO on one connection needs to be told
+which one, with `"interface": "SENDER"` or `"RECEIVER"`.
+
+### 5.7 Errors
+
+| `errorCode` | Meaning | Over HTTP |
+|---|---|---|
+| `NotImplemented` | no such action here, in this version | `404`, `405`, status `3003` |
+| `FormationViolation` | the frame or the payload is not as it must be | `400`, status `2000`, `2001`, `2002` |
+| `SecurityError` | the login may not do this, or may not speak for this party | `401`, `403` |
+| `NotFound` | the object asked for or named is not known | `404`, status `2003`, `2004`, `4001` |
+| `InternalError` | the answerer failed | `500`, status `3000`, `4000` |
+| `Timeout` | from a hub: the party behind it did not answer in time | status `4002` |
+| `Unreachable` | from a hub: the party behind it is not connected | status `4003` |
+
+- **`details.status_code`** carries the status code of OCPI where there is one. This is how a
+  `NotFound` tells an unknown location (`2003`) from an unknown token (`2004`), and it is where the
+  private codes of OCPI (`2900` to `2999` and so on) go.
+- `description` is for people, in English, and not to be evaluated. It MUST NOT contain secrets or
+  internals such as a stack trace.
+- An implementation uses the same codes locally for what it finds itself: `Unreachable`,
+  `TransmissionFailed`, `Timeout`, and `WrongVersion` where the connection speaks another version than
+  the request.
+- **An error does not end the connection.** An unknown action is answered with `NotImplemented` and
+  nothing more. A side that hears `NotImplemented` SHOULD NOT send this action again on this
+  connection.
+- "No" is not an error. A token that may not charge is a response with `"allowed": "BLOCKED"`, and a
+  rejected command is a response with `"result": "REJECTED"`.
+
+### 5.8 Answers that come later
+
+A command goes to a charging station, and what the station says may take a minute. OCPI answers twice:
+at once, whether the CPO passes the command on, and later, what became of it. The second answer went
+to the `response_url`; here it is a request of its own, and an `id` ties the two together:
+
+```mermaid
+sequenceDiagram
+    participant E as EMSP
+    participant C as CPO
+    participant S as Charging station
+    E->>C: [2,"7","StartSession",{"id":"cmd-81","token":{...},"location_id":"LOC1",...}]
+    C-->>E: [3,"7",{"result":"ACCEPTED","timeout":30}]
+    C->>S: OCPP RequestStartTransaction
+    S-->>C: Accepted
+    C->>E: [2,"512","CommandResult",{"id":"cmd-81","result":{"result":"ACCEPTED"}}]
+    E-->>C: [3,"512",{}]
+```
+
+- **`id`** is chosen by the asker, 1 to 36 characters, and is unique for this party **over all
+  connections and time**; a UUID is recommended. It is a different thing from the id of the frame,
+  which is over with the first answer.
+- **`response_url` is not used.** A sender leaves it out, and a receiver MUST NOT call it if it is
+  there. This removes the SSRF risk of section 1.1. A hub that passes a command on to a party that
+  still speaks HTTP puts its own URL there.
+- The result goes to the party that asked, over whatever connection there is when it is ready. If
+  there is none, the CPO sends it after the next reconnect, unless `timeout` is over by then.
+- **`timeout`** counts from the first answer. If no result has come by then, the asker treats the
+  command as failed with an unknown outcome; a session may still appear through the Sessions module.
+- **Exactly one result**, with one exception that OCPI makes: a reservation the CPO has to give up
+  later gets a second `CommandResult` with `CANCELED_RESERVATION` and the same `id`.
+
+The same holds for the charging profiles (section 6.9).
+
+### 5.9 Extensions
+
+- **More properties**: anywhere, as in OCPI. A vendor SHOULD use a prefix, so that a later version of
+  OCPI does not use the same name for something else.
+- **More values**: where OCPI has an *OpenEnum*, any value; an unknown one is kept and passed on.
+- **More actions**: the prefix of a custom module, a hyphen, and a name as in section 5.3. OCPI
+  advises a prefix like `nltnm-` for custom modules; the action is then `nltnm-GetParkingBarriers`.
+  Whoever does not know it answers `NotImplemented`.
+- Custom actions are announced in `GetVersionDetails`, and need a right like all others. A node that
+  does not know which right an action needs refuses it.
+
+---
+
+## 6. The modules of OCPI 2.3.0
+
+### 6.1 How to read the tables
+
+- **Over HTTP**: the call the action replaces. `S` is the Sender interface, `R` the Receiver
+  interface. `{o}` stands for `{country_code}/{party_id}` of the owner.
+- **Asked by**: the roles that send the request, then those that answer it. A hub may stand in for
+  either and is not repeated. "EMSP" includes NSP, NAP and OTHER where OCPI lets them have the
+  module.
+- **Payload**: `owner` stands for the two properties `country_code` and `party_id`. A `?` marks an
+  optional property. The properties of section 5.6 may be added to any request.
+- **Answer**: a name in capitals is an object of OCPI, which then is the payload. `list` is an answer
+  as in section 5.5, with the name of its property.
+- **Right**: what the login needs (section 4.4).
+- **built** marks the actions that exist in the reference implementation.
+
+| Module | OCPI 2.3.0 | Section |
+|---|---|---|
+| Versions, Credentials | core | 6.2 |
+| Locations | core, extended for AFIR | 6.3 |
+| Sessions | core | 6.4 |
+| CDRs | core | 6.5 |
+| Tariffs | core, extended for AFIR | 6.6 |
+| Tokens | core | 6.7 |
+| Commands | core | 6.8 |
+| Charging Profiles | core | 6.9 |
+| Hub Client Info | core | 6.10 |
+| Payments | new for AFIR | 6.11 |
+| Invoice Reconciliation | new in edition 2 | 6.12 |
+| Web payment notifications | extension, Secure Dynamic QR-Codes | 7.2 |
+| Bookings | extension of OCPI | 7.3 |
+| Charging tickets | extension, Charging Tickets | 7.4 |
+
+### 6.2 Versions and Credentials
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetVersionDetails` | `GET` version details | anybody, anybody | `{}` | `{version, modules}` | `credentials:read` |
+| `GetCredentials` | `GET credentials` | anybody, anybody | `{}` | `{roles, hub_party_id?}` | `credentials:read` |
+| `PutCredentials` | `POST`, `PUT credentials` | anybody, anybody | `{roles, hub_party_id?}` | `{roles, hub_party_id?}` of the other side | `credentials:edit` |
+| - | `GET versions` | | replaced by the subprotocol (section 3.2) | | |
+| - | `DELETE credentials` | | replaced by switching off the login (section 4.5) | | |
+
+**`GetVersionDetails`** says what the other side can do. There are no URLs; instead it names the
+actions, so that nobody has to try them out:
+
+```json
+[3, "2", { "version": "2.3.0",
+           "modules": [
+             { "identifier": "locations",      "role": "RECEIVER",
+               "actions": [ "GetLocation", "PutLocation", "PatchLocation", "PatchEVSE" ] },
+             { "identifier": "tokens",         "role": "SENDER",
+               "actions": [ "GetTokens", "AuthorizeToken" ] },
+             { "identifier": "nltnm-barriers", "role": "RECEIVER",
+               "actions": [ "nltnm-GetParkingBarriers" ] } ] }]
+```
+
+- `identifier` and `role` are those of OCPI's `Endpoint`. `actions` are the actions this side answers
+  **for this login**: what the rights of the login do not allow is not listed.
+- A side SHOULD ask once after each connect. It is not a condition: a request may be sent without
+  having asked.
+
+**`GetCredentials` and `PutCredentials`** carry the object `Credentials` without `token` and `url`,
+which do not exist here. What remains are the `roles` (role, party and business details) and the
+`hub_party_id`:
+
+```json
+[2, "3", "PutCredentials", { "roles": [ { "role": "CPO", "country_code": "DE", "party_id": "GEF",
+                                          "business_details": { "name": "GraphDefined CPO" } } ] }]
+```
+
+- They describe a party; they do not create it. A role or party that the login does not have by its
+  configuration (section 4.1) is refused with `SecurityError`.
+- They are needed when names, logos or the list of parties of a platform change, and by a hub that
+  tells who can be reached through it.
+
+### 6.3 Locations
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetLocations` | `S GET locations` | EMSP, CPO | section 5.5 | list `locations` | `locations:read` |
+| `GetLocation` | `S GET {location_id}`, `R GET {o}/{location_id}` | EMSP or CPO, the other | `owner, location_id` | Location | `locations:read` |
+| `GetEVSE` | the same with `/{evse_uid}` | EMSP or CPO, the other | `owner, location_id, evse_uid` | EVSE | `locations:read` |
+| `GetConnector` | the same with `/{connector_id}` | EMSP or CPO, the other | `owner, location_id, evse_uid, connector_id` | Connector | `locations:read` |
+| `PutLocation` **built** | `R PUT {o}/{location_id}` | CPO, EMSP | Location | `{}` | `locations:edit` |
+| `PutEVSE` | `R PUT …/{evse_uid}` | CPO, EMSP | `owner, location_id, evse` | `{}` | `locations:edit` |
+| `PutConnector` | `R PUT …/{connector_id}` | CPO, EMSP | `owner, location_id, evse_uid, connector` | `{}` | `locations:edit` |
+| `PatchLocation` | `R PATCH {o}/{location_id}` | CPO, EMSP | `owner, location_id, patch` | `{}` | `locations:edit` |
+| `PatchEVSE` **built** | `R PATCH …/{evse_uid}` | CPO, EMSP | `owner, location_id, evse_uid, patch` | `{}` | `locations:edit` |
+| `PatchConnector` | `R PATCH …/{connector_id}` | CPO, EMSP | `owner, location_id, evse_uid, connector_id, patch` | `{}` | `locations:edit` |
+
+- **A status change is a `PatchEVSE`** with `status` and `last_updated`, about 150 bytes of JSON. It is
+  by far the most frequent message of OCPI.
+- **Nothing is deleted.** An EVSE that is gone gets the status `REMOVED`; a location is gone when all
+  its EVSEs are.
+- **What was added for AFIR** needs no actions of its own, as it is part of the Location: `parking_places`
+  and `parking` with the dimensions of a parking place, `accepted_service_providers` of an EVSE,
+  `help_phone`, and the capabilities of a connector (section 7.1). Several of these are numbers with
+  units (section 8.4).
+
+### 6.4 Sessions
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetSessions` | `S GET sessions` | EMSP, CPO | section 5.5, `date_from` is required | list `sessions` | `sessions:read` |
+| `GetSession` | `R GET {o}/{session_id}` | CPO, EMSP | `owner, session_id` | Session | `sessions:read` |
+| `PutSession` | `R PUT {o}/{session_id}` | CPO, EMSP | Session | `{}` | `sessions:edit` |
+| `PatchSession` | `R PATCH {o}/{session_id}` | CPO, EMSP | `owner, session_id, patch` | `{}` | `sessions:edit` |
+| `SetChargingPreferences` | `S PUT {session_id}/charging_preferences` | EMSP, CPO | `owner, session_id, charging_preferences` | `{result}` | `sessions:run` |
+
+- `charging_periods` in a `patch` are added to those that are there, as in OCPI; everything else in
+  a `patch` replaces.
+- `result` is OCPI's `ChargingPreferencesResponse`: `ACCEPTED`, `DEPARTURE_REQUIRED`,
+  `ENERGY_NEED_REQUIRED`, `NOT_POSSIBLE` or `PROFILE_TYPE_NOT_SUPPORTED`.
+
+### 6.5 CDRs
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetCDRs` | `S GET cdrs` | EMSP, CPO | section 5.5 | list `cdrs` | `cdrs:read` |
+| `GetCDR` | `R GET <URL of the CDR>` | CPO, EMSP | `owner, cdr_id` | CDR | `cdrs:read` |
+| `PostCDR` | `R POST cdrs` | CPO, EMSP | CDR | `{}` | `cdrs:edit` |
+
+- **No URL.** Over HTTP the EMSP answers with a URL of its choice, by which the CPO can read the CDR
+  again. Here `country_code`, `party_id` and `id` name it, which together are unique in OCPI.
+- **A CDR is final.** It is not changed and not deleted, but credited by another CDR with `credit` and
+  `credit_reference_id`.
+- **`PostCDR` is safe to repeat** (section 5.2). A CPO that did not hear the answer sends the CDR
+  again and need not fear that it is billed twice.
+- `signed_data` with the signed meter values of the station is passed on unchanged, character by
+  character (section 8.6).
+
+### 6.6 Tariffs
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetTariffs` | `S GET tariffs` | EMSP or PTP, CPO | section 5.5 | list `tariffs` | `tariffs:read` |
+| `GetTariff` | `R GET {o}/{tariff_id}` | CPO, EMSP or PTP | `owner, tariff_id` | Tariff | `tariffs:read` |
+| `PutTariff` | `R PUT {o}/{tariff_id}` | CPO, EMSP or PTP | Tariff | `{}` | `tariffs:edit` |
+| `DeleteTariff` | `R DELETE {o}/{tariff_id}` | CPO, EMSP or PTP | `owner, tariff_id` | `{}` | `tariffs:edit` |
+
+- OCPI 2.3.0 has no partial change of a tariff.
+- New for AFIR are `tax_included` and `preauthorize_amount`, the amount a payment terminal reserves
+  before charging starts.
+
+### 6.7 Tokens
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetTokens` | `S GET tokens` | CPO, EMSP | section 5.5 | list `tokens` | `tokens:read` |
+| `AuthorizeToken` **built** | `S POST {token_uid}/authorize` | CPO, EMSP | `token_uid, type?, location?` | AuthorizationInfo | `tokens:read` |
+| `GetToken` | `R GET {o}/{token_uid}` | EMSP, CPO | `owner, token_uid, type?` | Token | `tokens:read` |
+| `PutToken` | `R PUT {o}/{token_uid}` | EMSP, CPO | Token | `{}` | `tokens:edit` |
+| `PatchToken` | `R PATCH {o}/{token_uid}` | EMSP, CPO | `owner, token_uid, type?, patch` | `{}` | `tokens:edit` |
+
+- `type` is `RFID` unless given, as in OCPI. `location` is OCPI's `LocationReferences`.
+- An unknown token is the error `NotFound` with `status_code` `2004`; a known one that may not charge is
+  an answer. Too little information is `FormationViolation` with `2002`.
+- **This is where the connection pays off most.** A driver stands in front of the station while the CPO
+  asks, and no TCP, TLS or HTTP has to be set up first.
+
+### 6.8 Commands
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `StartSession` | `R POST START_SESSION` | EMSP or PTP, CPO | `id`, StartSession | CommandResponse | `commands:run` |
+| `StopSession` | `R POST STOP_SESSION` | EMSP or PTP, CPO | `id`, StopSession | CommandResponse | `commands:run` |
+| `ReserveNow` | `R POST RESERVE_NOW` | EMSP, CPO | `id`, ReserveNow | CommandResponse | `commands:run` |
+| `CancelReservation` | `R POST CANCEL_RESERVATION` | EMSP, CPO | `id`, CancelReservation | CommandResponse | `commands:run` |
+| `UnlockConnector` **built** | `R POST UNLOCK_CONNECTOR` | EMSP, CPO | `id`, UnlockConnector | CommandResponse | `commands:run` |
+| `CommandResult` **built** | `S POST <response_url>` | CPO, EMSP or PTP | `id, result` | `{}` | `commands:edit` |
+
+- The payload is the command as OCPI defines it, with `id` in place of `response_url` (section 5.8).
+  `result` in `CommandResult` is OCPI's object of the same name:
+
+```json
+[2, "7", "StartSession", {
+    "id":                      "5c1e2b3e-6a35-4d5e-9d8a-0f8f3f9b7b10",
+    "location_id":             "LOC1",
+    "evse_uid":                "3256",
+    "connector_id":            "1",
+    "authorization_reference": "A-90417",
+    "token": { "country_code": "DE", "party_id": "GDF", "uid": "4a1f", "type": "APP_USER",
+               "contract_id": "DE-GDF-C12345678-X", "issuer": "GraphDefined EMSP",
+               "valid": true, "whitelist": "NEVER", "last_updated": "2026-12-25T14:29:51Z" } }]
+```
+
+```json
+[2, "512", "CommandResult", { "id":     "5c1e2b3e-6a35-4d5e-9d8a-0f8f3f9b7b10",
+                              "result": { "result":  "EVSE_OCCUPIED",
+                                          "message": [ { "language": "en",
+                                                         "text": "Another car is plugged in." } ] } }]
+```
+
+- **Who may stop what.** A CPO MUST check that a session belongs to the asker before it stops it or
+  unlocks its connector; otherwise the answer is `UNKNOWN_SESSION` or `REJECTED`.
+
+### 6.9 Charging Profiles
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `SetChargingProfile` | `R PUT {session_id}` | EMSP or SCSP, CPO | `id, session_id, charging_profile` | ChargingProfileResponse | `chargingprofiles:run` |
+| `GetActiveChargingProfile` | `R GET {session_id}` | EMSP or SCSP, CPO | `id, session_id, duration` | ChargingProfileResponse | `chargingprofiles:read` |
+| `ClearChargingProfile` | `R DELETE {session_id}` | EMSP or SCSP, CPO | `id, session_id` | ChargingProfileResponse | `chargingprofiles:run` |
+| `ChargingProfileResult` | `S POST <response_url>` | CPO, EMSP or SCSP | `id, result` | `{}` | `chargingprofiles:edit` |
+| `ActiveChargingProfileResult` | `S POST <response_url>` | CPO, EMSP or SCSP | `id, result, profile?` | `{}` | `chargingprofiles:edit` |
+| `ClearProfileResult` | `S POST <response_url>` | CPO, EMSP or SCSP | `id, result` | `{}` | `chargingprofiles:edit` |
+| `PutActiveChargingProfile` | `S PUT {session_id}` | CPO, EMSP or SCSP | `session_id, active_charging_profile` | `{}` | `chargingprofiles:edit` |
+
+- Like commands, these are answered twice (section 5.8). Over HTTP the body sent to the `response_url`
+  is one of three objects, and the receiver has to guess which; here the name of the action says it.
+  Its payload is the object of OCPI with the `id` added.
+- Because the three results are those objects themselves, `result` is a text here (`ACCEPTED`,
+  `REJECTED`, `UNKNOWN`), while in `CommandResult` it is an object. The latter is built that way.
+- `PutActiveChargingProfile` is sent whenever the profile changes for another reason, for instance
+  because of a limit of the grid operator, but only for a session for which the asker has set a profile.
+
+### 6.10 Hub Client Info
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetClientInfos` **built** | `S GET hubclientinfo` | anybody, hub | section 5.5 | list `client_infos` | `hubclientinfo:read` |
+| `GetClientInfo` | `R GET {o}` | hub, anybody | `owner` | ClientInfo | `hubclientinfo:read` |
+| `PutClientInfo` **built** | `R PUT {o}` | hub, anybody | ClientInfo | `{}` | `hubclientinfo:edit` |
+
+- **A hub knows at once** who is there, because it holds the connections. It sends `PutClientInfo` to
+  everybody else when a party connects (`CONNECTED`) or its last connection has ended (`OFFLINE`).
+  It SHOULD wait 30 s before it reports `OFFLINE`, so that a short interruption is no news.
+- `PLANNED` and `SUSPENDED` are set by the operator of the hub.
+
+### 6.11 Payments
+
+This module connects a CPO with a **payment terminal provider** (PTP), whose terminals let a driver
+pay by card without a contract, as AFIR requires.
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetTerminals` | `S GET terminals` | CPO, PTP | section 5.5 | list `terminals` | `payments:read` |
+| `GetTerminal` | `S GET`, `R GET terminals/{terminal_id}` | CPO or PTP, the other | `terminal_id` | Terminal | `payments:read` |
+| `ActivateTerminal` | `S POST terminals/activate` | CPO, PTP | Terminal, its `terminal_id` optional | `{}` | `payments:run` |
+| `DeactivateTerminal` | `S POST terminals/{terminal_id}/deactivate` | CPO, PTP | `terminal_id` | `{}` | `payments:run` |
+| `PutTerminal` | `S PUT terminals/{terminal_id}` | CPO, PTP | Terminal | `{}` | `payments:edit` |
+| `PatchTerminal` | `S PATCH terminals/{terminal_id}` | CPO, PTP | `terminal_id, patch` | `{}` | `payments:edit` |
+| `PostTerminal` | `R POST terminals` | PTP, CPO | Terminal | `{}` | `payments:edit` |
+| `GetFinancialAdviceConfirmations` | `S GET financial-advice-confirmations` | CPO, PTP | section 5.5 | list `financial_advice_confirmations` | `payments:read` |
+| `GetFinancialAdviceConfirmation` | `S GET`, `R GET financial-advice-confirmations/{id}` | CPO or PTP, the other | `financial_advice_confirmation_id` | FinancialAdviceConfirmation | `payments:read` |
+| `PostFinancialAdviceConfirmation` | `R POST financial-advice-confirmations` | PTP, CPO | FinancialAdviceConfirmation | `{}` | `payments:edit` |
+
+A payment at the terminal then takes these messages:
+
+```mermaid
+sequenceDiagram
+    participant T as PTP (terminal)
+    participant C as CPO
+    C->>T: PutTariff {"preauthorize_amount":80.00,...}
+    Note over T: the driver chooses an EVSE and presents a card,<br/>80.00 EUR are reserved
+    T->>C: StartSession {"id":"...","authorization_reference":"PAY-1",...}
+    C-->>T: {"result":"ACCEPTED","timeout":30}
+    C->>T: CommandResult {"id":"...","result":{"result":"ACCEPTED"}}
+    C->>T: PutSession, PatchSession {...}
+    C->>T: PostCDR {"authorization_reference":"PAY-1","total_cost":{...},...}
+    Note over T: the real amount is captured
+    T->>C: PostFinancialAdviceConfirmation {"authorization_reference":"PAY-1","capture_status_code":"SUCCESS",...}
+```
+
+- `authorization_reference` ties the payment, the session, the CDR and the confirmation together.
+- `PatchTerminal` is how a CPO assigns locations and EVSEs to a terminal. After an `ActivateTerminal` the
+  PTP chooses the `terminal_id` and creates the terminal at the CPO with `PostTerminal`.
+- **The role PTP** is described in the terminology of OCPI 2.3.0, but is missing in its enumeration
+  `Role`. This paper uses the value `PTP`, as the reference implementation does.
+
+### 6.12 Invoice Reconciliation
+
+New in edition 2: which CDRs an invoice is made of. The owner of a record is whoever writes the invoice:
+the CPO in *direct billing*, the EMSP in *reverse billing*.
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetInvoiceReconciliationRecords` | `S GET invoicereconciliation` | the other, owner | section 5.5 | list `invoice_reconciliation_records` | `invoicereconciliation:read` |
+| `GetInvoiceReconciliationRecord` | `R GET` | owner, the other | `owner, invoice_reconciliation_record_id` | InvoiceReconciliationRecord | `invoicereconciliation:read` |
+| `PostInvoiceReconciliationRecord` | `R POST` | owner, the other | InvoiceReconciliationRecord | `{}` | `invoicereconciliation:edit` |
+| `PutInvoiceReconciliationRecord` | `R PUT` | owner, the other | InvoiceReconciliationRecord | `{}` | `invoicereconciliation:edit` |
+| `DeleteInvoiceReconciliationRecord` | `R DELETE` | owner, the other | `owner, invoice_reconciliation_record_id` | `{}` | `invoicereconciliation:edit` |
+
+- A record of a large invoice can name tens of thousands of CDRs. It is still one message, far below
+  the limit of 64 MiB.
+- OCPI allows 39 characters for the id of a CDR, so that a credit CDR can append something, but 36 for
+  the ids in `cdrs`. A receiver SHOULD take 39 here as well.
+
+---
+
+## 7. Extensions
+
+### 7.1 What AFIR needs, and where it is
+
+The regulation (EU) 2023/1804 asks for payment without a contract, clear prices and open data. In OCPI
+2.3.0 this is spread over several modules. No new action is needed beyond those of section 6.11:
+
+| What | In OCPI 2.3.0 | Message |
+|---|---|---|
+| Paying by card at a terminal | Payments, `preauthorize_amount` of a Tariff | section 6.11, `PutTariff` |
+| Paying by a QR code | not in OCPI | section 7.2 |
+| Prices with and without taxes | `tax_included`, `PriceLimit`, `Price` with `taxes` | `PutTariff`, `PutSession`, `PostCDR` |
+| Accepted EMSPs at an EVSE | `accepted_service_providers` | `PutLocation`, `PutEVSE` |
+| Help for the driver | `help_phone` | `PutLocation` |
+| Parking places, also for trucks and for people with disabilities | `parking_places`, `parking` | `PutLocation` |
+| Static and dynamic data for the national access point (NAP) | a NAP is a receiver of locations and tariffs | `PutLocation`, `PatchEVSE`, `PutTariff` |
+
+For a NAP the connection is a gain in particular: the regulation wants dynamic data to be current, and
+a status change arrives as one small message instead of an HTTP request.
+
+### 7.2 Web payments: Secure Dynamic QR-Codes
+
+A driver scans a [Secure Dynamic QR-Code](../SecureDynamicQRCodes/README.md) at the station and pays in
+the browser. While that happens nobody else should start at this EVSE. The QR code backend, in the
+role of an EMSP, tells the CPO:
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `NotifyWebPaymentStarted` | `R POST NOTIFY_WEB_PAYMENT_STARTED` | EMSP or PTP, CPO | `id?`, an EVSE, `connector_id?, timeout, customData?` | CommandResponse, `customData?` | `commands:run` |
+| `NotifyWebPaymentFailed` | `R POST NOTIFY_WEB_PAYMENT_FAILED` | EMSP or PTP, CPO | `id?`, an EVSE, `connector_id?, error_message?, customData?` | CommandResponse, `customData?` | `commands:run` |
+
+```json
+[2, "21", "NotifyWebPaymentStarted", { "evse_id": "DE*GEF*E12345678*1", "timeout": 180 }]
+```
+
+```json
+[2, "22", "NotifyWebPaymentFailed",  { "evse_id": "DE*GEF*E12345678*1",
+                                       "error_message": [ { "language": "en",
+                                                            "text": "The card was declined." } ] }]
+```
+
+- **Which EVSE**: either by its `evse_id`, which the backend knows from the QR code, **or** by
+  `location_id` and `evse_uid`. If all three are there they must mean the same EVSE; otherwise the answer
+  is `FormationViolation`. An unknown EVSE is `NotFound` with `2003`. The tables of the QR code paper
+  required the latter two until 2026-12-25; they now have the same rule.
+- **`connector_id`** is required where the EVSE has the capability `START_SESSION_CONNECTOR_REQUIRED`.
+- **`timeout`** in seconds, at most 300. Until then the CPO lets nobody else start or reserve there.
+  The message may be repeated to extend the time; `0` takes it back without a word to the driver.
+- **`id` is optional.** Without it there is no `CommandResult`; the backend rarely needs one. With it the
+  result comes as for every command, with `customData` of the station in `result`.
+- **`customData`** goes unchanged to the station in the OCPP message of the same name, and back.
+- **Then the session starts** with `StartSession`. The reference of the payment service provider
+  (`pspRef`) is the `uid` of a token of the type `AD_HOC_USER` and the `authorization_reference`; the CPO
+  starts the station with an idToken of the type `DirectPayment`. At the end `PostCDR` gives the backend
+  the real amount to capture.
+- `maxTime`, `maxPrice` and `maxKWh` of a payment have no property in OCPI's StartSession. Until they
+  have one, the backend stops the session itself with `StopSession` (D13).
+
+### 7.3 Bookings
+
+The Bookings extension of OCPI 2.3.0 lets a driver book a charging place for a time slot, which trucks
+need most. It is published as a draft of its own ([\[OCPIBookings\]](#references)) and not part of
+edition 2; its messages may still change with it.
+
+| Action | Over HTTP | Asked by | Payload | Answer | Right |
+|---|---|---|---|---|---|
+| `GetBookingLocations` | `S GET` list of booking locations | EMSP, CPO | section 5.5, `timeslot_from?, timeslot_to?` | list `booking_locations` | `bookings:read` |
+| `GetBookingLocation` | `S GET`, `R GET` of one | EMSP or CPO, the other | `owner, booking_location_id` | BookingLocation | `bookings:read` |
+| `GetCalendar` | `S GET`, `R GET` of a calendar | EMSP or CPO, the other | `owner, booking_location_id, calendar_id` | Calendar | `bookings:read` |
+| `PutBookingLocation` | `R PUT` | CPO, EMSP | BookingLocation | `{}` | `bookings:edit` |
+| `PatchBookingLocation` | `R PATCH` | CPO, EMSP | `owner, booking_location_id, patch` | `{}` | `bookings:edit` |
+| `PutCalendar` | `R PUT` | CPO, EMSP | `owner, booking_location_id, calendar` | `{}` | `bookings:edit` |
+| `PatchCalendar` | `R PATCH` | CPO, EMSP | `owner, booking_location_id, calendar_id, patch` | `{}` | `bookings:edit` |
+| `GetBookings` | `S GET` list of bookings | EMSP, CPO | section 5.5 | list `bookings` | `bookings:read` |
+| `RequestBooking` | `S POST` | EMSP, CPO | BookingRequest | Booking | `bookings:run` |
+| `GetBooking` | `R GET` of one | CPO, EMSP | `owner, booking_id` | Booking | `bookings:read` |
+| `PutBooking` | `R PUT` | CPO, EMSP | Booking | `{}` | `bookings:edit` |
+| `PatchBooking` | `R PATCH` | CPO, EMSP | `owner, booking_id, patch` | `{}` | `bookings:edit` |
+
+- `RequestBooking` makes, changes and cancels a booking, told apart by `request_id` and `canceled`. Its
+  answer may be `PENDING`; the decision then comes as `PutBooking`. No `id` or `response_url` is needed,
+  as the booking has an id.
+- A repeated request with the same `request_id` **and the same content** is not a second booking
+  (section 5.2). One with other content is a change.
+- In a `BookingRequest`, `country_code` and `party_id` are those of the EMSP, and in a `Booking` those of
+  the CPO.
+
+### 7.4 Charging tickets
+
+With [Charging Tickets](../ChargingTickets/README.md) a driver holds a signed right to charge. The EMSP
+passes it on when it starts or stops a session, together with the signed request of the driver:
+
+| In | Property | JSON | CBOR |
+|---|---|---|---|
+| `StartSession`, `StopSession` | `charging_ticket` | COSE_Sign, Base64 | COSE_Sign, byte string |
+| `StartSession` | `start_request` | COSE_Sign, Base64 | COSE_Sign, byte string |
+| `StopSession` | `stop_request` | COSE_Sign, Base64 | COSE_Sign, byte string |
+
+That paper leaves open how OCPI could carry the status list of the tickets, the double uses and the
+roots of the CPOs, which go over an HTTP API of the EMSP today. With messages this would be simple. The
+following is a **suggestion to that paper**, not part of this one:
+
+| Action | Asked by | Payload | In place of |
+|---|---|---|---|
+| `PutTicketStatusList` | EMSP, CPO | `emsp, status` | the CPO asking the EMSP's API again and again |
+| `PostTicketDoubleUse` | CPO, EMSP | the two uses | `POST /api/v1/tickets/doubleUses` |
+| `PutTicketRoots` | CPO, EMSP | `cpo, roots` | entering them by hand |
+
+---
+
+## 8. The CBOR form
+
+On a connection with a `…cbor` subprotocol every message is one CBOR array in one binary frame. The
+rules are those of [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), chapter 3, applied to OCPI.
+
+### 8.1 Frame and payload
+
+1. The frame is the same array: `[2, tstr, tstr, map]`, `[3, tstr, map]`, `[4, tstr, tstr, tstr, map]`.
+2. The keys are the property names of OCPI as texts.
+3. A property without a value is left out, never `null`. The same holds for an empty list, except
+   where it says something of its own, as in a `patch` that empties a list and in an answer to a list
+   request.
+4. The encoding is deterministic ([RFC 8949](https://www.rfc-editor.org/rfc/rfc8949), section 4.2.1):
+   shortest form, definite lengths, sorted keys.
+5. There are no binary floating-point numbers. A number with decimal places is a decimal fraction
+   (tag 4), all others are integers.
+6. Exactly one CBOR item per frame, nothing after it.
+
+### 8.2 Which value becomes what
+
+| OCPI | JSON | CBOR |
+|---|---|---|
+| `string`, `CiString`, `URL`, enumerations | string | `tstr` |
+| `boolean` | `true`, `false` | `true`, `false` |
+| `DateTime` | string, always UTC | tag 1 with an integer, or with a decimal fraction where there are fractions of a second |
+| a time of day or a date in local time (`start_time`, `start_date`, `period_begin` of regular hours) | string `HH:MM`, `YYYY-MM-DD` | `tstr`; it is not a point in time |
+| a quantity or a duration | number, the unit in the text of OCPI | tag 44252 with its unit (section 8.4) |
+| an amount of money | number | integer or decimal fraction (section 8.5) |
+| a count, a number or a code (`total_count`, `offset`, `limit` of a list, `weekday`, `ad_hoc`, `encoding_method_version`, `status_code`, `width` and `height` in pixels) | number | integer |
+| `latitude`, `longitude` | string | `tstr`, unchanged |
+| binary data of the extensions (section 7.4) | Base64 string | `bstr` |
+| signed meter values | string | `tstr` (section 8.6) |
+
+### 8.3 Numbers keep their digits
+
+`12.340` in JSON is written with three decimal places: the meter resolves 1 Wh. A JSON parser that
+turns it into a binary number loses that. In CBOR it is `4([-3, 12340])`, and it stays that way.
+Whoever converts from JSON to CBOR MUST read the digits of the number and not its value as a `double`.
+
+### 8.4 Quantities with their units
+
+Every quantity is a [Metrological CBOR](../MetrologicalCBOR/README.md) value, `44252([value, unit,
+?prefix])`. **The number is the same as in JSON; the unit is the one OCPI defines for the property**,
+now in the data. A maximum power of 150000 W is `44252([150000, 3])`, a session's 12.340 kWh are
+`44252([4([-3, 12340]), 2, 3])`.
+
+| Object | Properties | Unit | `unit, prefix` |
+|---|---|---|---|
+| **Locations** | | | |
+| Connector | `max_voltage` | V | `5` |
+| | `max_amperage` | A | `4` |
+| | `max_electric_power` | W | `3` |
+| Parking | `max_vehicle_weight` | kg | `16, 3` |
+| | `max_vehicle_height`, `…_length`, `…_width`, `parking_space_length`, `…_width` | cm | `15, -2` |
+| | `time_limit` | min | `19` |
+| EnergySource | `percentage` | % | `6` |
+| EnvironmentalImpact | `amount` | g/kWh | `[[16, 1], [2, -1]], -3` |
+| **Sessions, CDRs** | | | |
+| Session | `kwh` | kWh | `2, 3` |
+| ChargingPreferences | `energy_need` | kWh | `2, 3` |
+| CDR | `total_energy` | kWh | `2, 3` |
+| | `total_time`, `total_parking_time` | h | `18` |
+| CdrDimension | `volume` of `ENERGY`, `ENERGY_IMPORT`, `ENERGY_EXPORT` | kWh | `2, 3` |
+| | `volume` of `POWER`, `MIN_POWER`, `MAX_POWER` | kW | `3, 3` |
+| | `volume` of `CURRENT`, `MIN_CURRENT`, `MAX_CURRENT` | A | `4` |
+| | `volume` of `TIME`, `PARKING_TIME`, `RESERVATION_TIME` | h | `18` |
+| | `volume` of `STATE_OF_CHARGE` | % | `6` |
+| TaxAmount | `percentage` | % | `6` |
+| **Tariffs** | | | |
+| PriceComponent | `vat` (OCPI 2.2.1 and 2.3.0) | % | `6` |
+| | `step_size` of `ENERGY` | Wh | `2` |
+| | `step_size` of `TIME`, `PARKING_TIME` | s | `8` |
+| | `step_size` of `FLAT` | none | plain integer |
+| TariffRestrictions | `min_kwh`, `max_kwh` | kWh | `2, 3` |
+| | `min_current`, `max_current` | A | `4` |
+| | `min_power`, `max_power` | kW | `3, 3` |
+| | `min_duration`, `max_duration` | s | `8` |
+| **Commands, Charging Profiles** | | | |
+| CommandResponse, ChargingProfileResponse | `timeout` | s | `8` |
+| `GetActiveChargingProfile` | `duration` | s | `8` |
+| ChargingProfile | `duration` | s | `8` |
+| | `min_charging_rate` | W or A | `3` or `4` |
+| ChargingProfilePeriod | `start_period` | s | `8` |
+| | `limit` | W or A | `3` or `4` |
+| `NotifyWebPaymentStarted` | `timeout` | s | `8` |
+| **Bookings** | | | |
+| BookingOption | `max_vehicle_weight` | kg | `16, 3` |
+| | `max_vehicle_height`, `…_length`, `…_width`, `min_parking_space_length`, `…_width` | cm | `15, -2` |
+| BookingRequest | `power_required` | kW | `3, 3` |
+| Timeslot | `min_power`, `max_power` | W | `3` |
+| Calendar | `timeslot_increment` | min | `19` |
+| BookingTerms | `change_until_minutes`, `cancel_until_minutes`, `early_start_time`, `late_stop_time`, `noshow_timeout`, `min_booking_duration`, `max_booking_duration` | min | `19` |
+
+- **A receiver checks the unit.** Another unit of the same kind, or another prefix, is converted:
+  `44252([150, 3, 3])` is the same power as `44252([150000, 3])`. A unit of another kind is a
+  `FormationViolation`, and so is a plain number where the table has a unit. A receiver never guesses.
+- **A sender writes the unit of the table**, so that the conversion to JSON is only a removal and a
+  hub can translate without calculating.
+- **`charging_rate_unit` stays**, as OCPI requires it. If it says `W` and a `limit` is in `A`, the
+  profile is refused with `FormationViolation`.
+- **`min_power` and `max_power`** are in kW in a tariff and in W in a time slot. This is OCPI's choice,
+  and an example of what the unit in the data is good for.
+- **An uncertainty** MAY be added where a sender knows it, for instance for `total_energy`. A
+  translation to JSON loses it.
+- **The table is complete** for OCPI 2.3.0 edition 2 and the Bookings draft: every property there of the
+  type `number` or `int` is in it, is an amount of money, or is a count.
+
+### 8.5 Money
+
+- An amount is an integer or a decimal fraction: `5.80` is `4([-2, 580])`. This concerns `before_taxes`,
+  `after_taxes`, `amount` of a TaxAmount, `price` and `preauthorize_amount`. The currency is in the
+  property `currency` of the object, as in JSON.
+- A currency is not a unit of measurement and is not in the registry of tag 44252. This also holds
+  for the `price` of a PriceComponent, which is an amount per kWh or per hour, depending on `type`.
+- The digits are significant here as well: `5.80` stays `5.80`.
+
+### 8.6 What is signed stays as it is
+
+`signed_data`, `plain_data` and `public_key` of a CDR are texts and stay texts, character by character,
+also where they are Base64. A signature is made over exactly these bytes, and a driver must be able to
+check it with a transparency software that knows nothing of OCPI or CBOR.
+
+### 8.7 An example, both ways
+
+A session goes on. In JSON, 237 bytes:
+
+```json
+[2, "1041", "PatchSession", { "country_code": "DE", "party_id": "GEF", "session_id": "S-4711",
+                              "patch": { "kwh":          12.340,
+                                         "total_cost":   { "before_taxes": 5.80,
+                                                           "taxes": [ { "name": "VAT", "percentage": 19,
+                                                                        "amount": 1.10 } ] },
+                                         "last_updated": "2026-12-25T14:30:00Z" } }]
+```
+
+In CBOR, 187 bytes, in diagnostic notation:
+
+```cbor-diag
+[
+  2,
+  "1041",
+  "PatchSession",
+  {
+    "patch": {
+      "kwh": 44252([4([-3, 12340]), 2, 3]),
+      "total_cost": {
+        "taxes": [
+          {"name": "VAT", "amount": 4([-2, 110]), "percentage": 44252([19, 6])}
+        ],
+        "before_taxes": 4([-2, 580])
+      },
+      "last_updated": 1(1798209000)
+    },
+    "party_id": "GEF",
+    "session_id": "S-4711",
+    "country_code": "DE"
+  }
+]
+```
+
+The bytes are in appendix A.3. Over 68 of the 72 example files of the OCPI 2.3.0
+specification the CBOR form is about 19 % smaller than JSON without white space (the other four use
+outdated properties, see chapter 13). Size is not the reason for it, though; the units and the exact
+digits are.
+
+---
+
+## 9. Other versions of OCPI
+
+The connection, the frames and the rules of chapter 5 are the same for every version; the name of the
+subprotocol says which one is meant. The payloads are the objects of the respective version.
+
+### 9.1 OCPI 2.2.1
+
+All actions of sections 6.2 to 6.10, with the same names and payloads. What is different is in the
+objects:
+
+- No Payments, no Invoice Reconciliation, no Bookings. `NotifyWebPaymentStarted` and
+  `NotifyWebPaymentFailed` can be used between parties that have agreed on it.
+- A `Price` has `excl_vat` and `incl_vat`; both are amounts of money (section 8.5).
+- A hub is a role `HUB` of the credentials, not a `hub_party_id`.
+- Enumerations that became an *OpenEnum* in 2.3.0 are closed: an unknown value may be refused.
+
+### 9.2 OCPI 2.1.1
+
+2.1.1 knows no hubs, and its objects do not name their owner. Therefore the third rule of section 5.4
+does not apply, and **every object is a property next to its owner**:
+
+```json
+[2, "9", "PutLocation", { "country_code": "DE", "party_id": "GEF",
+                          "location": { "id": "LOC1", "type": "ON_STREET",
+                                        "last_updated": "2026-12-25T14:30:00Z" } }]
+```
+
+*(The Location is shortened here.)*
+
+| Action | Payload in 2.1.1 |
+|---|---|
+| `GetVersionDetails` | `{}`; the `modules` have no `role` |
+| `GetCredentials`, `PutCredentials` | `{country_code, party_id, business_details}` instead of `roles` |
+| `GetLocations`, `GetSessions`, `GetCDRs`, `GetTariffs`, `GetTokens` | as in section 5.5 |
+| `GetLocation`, `GetEVSE`, `GetConnector`, `GetSession`, `GetCDR`, `GetTariff`, `GetToken` | the owner and the id |
+| `PutLocation`, `PutSession`, `PutTariff`, `PutToken`, `PostCDR` | `owner`, and `location`, `session`, `tariff`, `token` or `cdr` |
+| `PutEVSE`, `PutConnector` | as in 2.3.0 |
+| `PatchLocation`, `PatchEVSE`, `PatchConnector`, `PatchSession`, `PatchToken` | as in 2.3.0 |
+| `PatchTariff` | `owner, tariff_id, patch`; only 2.1.1 has it |
+| `DeleteTariff` | as in 2.3.0 |
+| `AuthorizeToken` | `token_uid, location?`, without `from_…` and `to_…` |
+| `StartSession`, `StopSession`, `ReserveNow`, `UnlockConnector` | the command with `id`; there is no `CancelReservation` |
+| `CommandResult` | `id, result`; `result` is a CommandResponse `{result}`, as 2.1.1 has no object of its own for it |
+
+- Units that differ: `voltage` in V and `amperage` in A instead of `max_voltage` and `max_amperage`.
+  `total_cost` of a Session and a CDR is one amount without VAT.
+- No Charging Profiles, no Hub Client Info, no Payments. The routing of section 5.6 is not used;
+  a login is one party.
+
+---
+
+## 10. Security considerations
+
+### 10.1 What gets better, and what stays
+
+- **No bearer token.** Nothing in a message can be stolen and used elsewhere. With keys on both sides
+  no shared secret exists at all.
+- **No callbacks.** Nobody calls a URL that somebody else sent (section 5.8). URLs of images, terms or
+  invoices in the objects are for people and are not fetched by a server unasked.
+- **One server less.** A party that only dials has no open port.
+- **What stays**: the neighbour is trusted. TLS and SSH protect a hop, not a message. A hub reads
+  everything and can change everything; what a hub says about a sender is the hub's word.
+
+### 10.2 Algorithms
+
+The profile is that of EVQI, and for SSH the table in [OCPP over SSH](../SecureConnections/SSH-Transport.md),
+section 11.2:
+
+- TLS 1.3, hybrid key exchange `X25519MLKEM768` first, `X25519` where the other side cannot do it yet.
+  CDRs, tokens and movement data keep their worth for years; recorded today, they must not be readable
+  in ten years.
+- SSH with `mlkem768x25519-sha256` first, and *strict KEX* required.
+- Encryption with AES-GCM or ChaCha20-Poly1305. Both sides implement both, so that a flaw in one can be
+  answered by configuration.
+- Signatures: Ed25519 and ECDSA rest on the same mathematics and count as one family. Which second
+  family is required beside them is a question for the EVQI profile, not for this paper.
+
+### 10.3 Personal data
+
+- Tokens, contract ids and sessions are personal data. They MUST NOT be sent by *Broadcast Push*,
+  except for tokens, for which OCPI provides it.
+- Logs contain the frame id, the action, the parties, the `correlation_id` and the result. Payloads are
+  logged only where this is switched on, for a limited time, with contract ids and uids shortened.
+
+### 10.4 Overload
+
+- **Before it is read**: the length of a frame is checked against the limit before memory is taken.
+- **Per login**: one connection per version, at most 100 open requests, and a limit on the messages per
+  second that the operator can set. Whoever goes over it is not read for a while; TCP slows the sender
+  down. If that does not help, the connection is closed with `1008`.
+- **One party cannot stop the others.** Requests of different logins are worked on independently.
+- **Big lists** are answered in pages (section 5.5), so that a full synchronization does not delay an
+  `AuthorizeToken`.
+
+### 10.5 Downgrade
+
+- The transport is configured. No node switches from `wss://` to `ws://` or to HTTP by itself because a
+  connection failed.
+- A client that has been told to use CBOR does not fall back to JSON (section 3.2).
+- A higher version of OCPI is not a security feature, but an attacker who can suppress it can suppress
+  its extensions. As the subprotocol is negotiated inside TLS or SSH, only the server itself can do so.
+
+### 10.6 Time
+
+`last_updated`, `expiry_date` and the validity of certificates and one-time passwords depend on the
+clock. Both sides keep theirs by an authenticated source, NTS or
+[NTS over SSH](../SecureTimeSync/NTS-over-SSH.md). A `last_updated` more than 5 minutes ahead of the
+receiver's clock is refused with `FormationViolation`; otherwise one wrong clock would block all later
+changes of the object by the rule *older news* of section 5.2.
+
+---
+
+## 11. From HTTP to messages
+
+- **Side by side.** Per partner, a node uses either HTTP or a connection, not both for the same module.
+  Otherwise two paths deliver changes in an unknown order.
+- **In this order**: agree on the login and exchange keys; connect; compare `GetVersionDetails`; fetch
+  everything once with the `Get…s` actions; switch over the pushes; switch off the HTTP token.
+- **One module at a time** is possible. `AuthorizeToken` and the commands gain the most.
+- **Translation.** As objects, codes and rules are those of OCPI, a gateway can translate in both
+  directions without knowing the business: the tables of chapter 6 are the mapping. This is how a hub
+  serves parties of both kinds.
+- **What counts.** For the EVQI certification of a CSMS or EMSP, OCPI over a WebSocket or over SSH is
+  required. HTTPS may be offered in addition and is not assessed.
+
+---
+
+## 12. Implementation status
+
+As of WWCP_OCPI of 2026-12-20.
+
+### 12.1 What is built
+
+| | |
+|---|---|
+| Subprotocols and subsystem | `ocpi2.1.1`, `ocpi2.2.1`, `ocpi2.3.0`, each also with `cbor`; `ocpi@open.charging.cloud` (`OCPIWireNames`) |
+| Frames, ids, timeouts, errors | `OCPIFrames`, `OCPIMessaging`; requests are answered independently of reading, 30 s timeout |
+| Transports | WebSocket and SSH, as client and as server, on one networking node (`OCPINetworkingNode`) |
+| Connections | CSMS to EMSP, EMSP to CSMS, and parties to the RoamingHub, over `ws://`, `wss://`, `wss://` with client certificate and `ssh://` |
+| Logins | password, TOTP, client certificate, SSH key, by the shared sign-in of WWCP_Node |
+| Rights | per action and direction (`OCPIActionPermissions`, `RequestGate`, `SendGate`) |
+| Messages in 2.3.0 | `GetClientInfos`, `PutClientInfo`, `AuthorizeToken`, `PutLocation`, `PatchEVSE`, `UnlockConnector`, `CommandResult` |
+| Messages in 2.2.1 | `GetClientInfos`, `PutClientInfo`, `AuthorizeToken` |
+| Messages in 2.1.1 | none |
+
+### 12.2 What is not built, or differs from this paper
+
+| Paper | Implementation |
+|---|---|
+| all other actions of chapters 6 and 7 | over HTTP only, as far as they exist there |
+| quantities with units in CBOR (section 8.4), timestamps as tag 1 | CBOR is the JSON, value by value |
+| `response_url` left out of commands (section 5.8) | `UnlockConnector` still requires it, next to `id` |
+| commands also from a PTP (section 6.8) | only an EMSP may send them |
+| `details.status_code` in errors (section 5.7) | `details` is empty |
+| ids of 1 to 36 characters | any text that is not empty |
+| a web payment by its `evse_id` alone (section 7.2) | over HTTP, `location_id`, `evse_uid` and `response_url` are required |
+| `4000`, `4001` and the connection token (section 3.8) | the newer connection replaces the older one, as in OCPP over SSH |
+| limits per login (section 10.4) | only the limit of the message size |
+
+### 12.3 Tests
+
+`OCPIMessagingTests` in WWCP_OCPI covers the frames, both encodings over a WebSocket, the errors, the
+timeout and a login that is no party. `CSMS_2_EMSP` and `EMSP_2_CSMS` in EVChargingTestEnvironment
+connect both ways over all transports. Tests for the rest of this paper are to come with its
+implementation, and with the EVQI conformance tests.
+
+---
+
+## 13. Decisions
+
+| | Question | Answer | Status |
+|---|---|---|---|
+| D1 | Names on the wire | `ocpiX.Y.Z` with a `…cbor` form, `ocpi@open.charging.cloud` | decided 2026-11-21, built |
+| D2 | JSON and CBOR as two subprotocols per version | yes, as in OCPP | open since 2026-11-21, built that way |
+| D3 | The login check is shared with OCPP | yes, in WWCP_Node | decided 2026-11-21, built |
+| D4 | One model for connections of OCPP and OCPI | the smallest form, with the connection types `EMSP` and `CPO` | decided 2026-11-21, built |
+| D5 | Can a login change its protocol | no: a station does not speak OCPI, a party does not speak OCPP | built |
+| D6 | HTTPS as a third equal way | no, not for the EVQI certification | decided 2026-12-25 |
+| D7 | One paper for both transports | yes, only section 3.3 and 3.4 differ | decided 2026-12-25 |
+| D8 | Names of the actions | the method and the object, section 5.3 | built for seven, otherwise proposed |
+| D9 | The object is the payload where it names its owner and id | yes | built for `PutLocation` and `PutClientInfo`, otherwise proposed |
+| D10 | `id` instead of `response_url` | yes, `response_url` is never called | `id` built, the rest proposed |
+| D11 | Units of the CBOR form | those of OCPI, not converted to SI | proposed |
+| D12 | A web payment names the EVSE by `evse_id`, or by `location_id` and `evse_uid` | either | decided 2026-12-25, the QR code paper is changed accordingly |
+| D13 | `maxTime`, `maxPrice`, `maxKWh` in StartSession | not yet; the backend stops the session | open |
+| D14 | More than one open request | yes, up to 100 | built without the limit |
+| D15 | Neutral names for `OCPP-Connection-Token` and `OCPP-Previous-Connection` | to be decided with EVQI Transport | open |
+| D16 | Signed messages, for instance CDRs that a hub cannot change | a paper of its own, COSE over the CBOR form | open |
+| D17 | A code of its own for too many requests | not yet; the connection is slowed down | open |
+| D18 | IANA registration of the subprotocols and of the subsystem | when a second, independent implementation exists | proposed |
+
+**Points in OCPI** that came up while writing this and that should be reported there: the role PTP is
+missing in the enumeration `Role`; the ids in `cdrs` of an InvoiceReconciliationRecord are shorter than
+the id of a CDR; the examples of the Payments module still use `excl_vat` and `incl_vat` of 2.2.1; and
+one example of an EVSE uses `floor` instead of `floor_level`.
+
+---
+
+## 14. Relation to other papers
+
+- [OCPP over SSH](../SecureConnections/SSH-Transport.md): the framing over SSH, key management, access
+  rules and the takeover of connections. This paper adds only what OCPI needs.
+- [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md): duplicates of a connection,
+  reconnecting, and the security profile.
+- [Connection Roles and Rights](../SecureConnections/ConnectionRolesAndRights.md): logins, groups and
+  rights profiles; the rights of chapters 6 and 7 extend its catalogue for OCPI.
+- [Key Pins and Raw Public Keys](../SecureConnections/RawPublicKeys.md): keys without a public CA, also
+  between two companies.
+- [TOTP for OCPI](OCPIwithTOTPAuth.md): the second factor for OCPI over HTTP, and here for logins that
+  have no key.
+- [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md) and
+  [Metrological CBOR](../MetrologicalCBOR/README.md): the encoding, the tag 44252 and its units.
+- [Secure Dynamic QR-Codes](../SecureDynamicQRCodes/README.md): the web payments of section 7.2.
+- [Charging Tickets](../ChargingTickets/README.md): the properties of section 7.4, and the open
+  questions which messages could answer.
+
+## References
+
+- \[OCPI230\] EVRoaming Foundation, *Open Charge Point Interface 2.3.0, Edition 2*, 2026,
+  <https://github.com/ocpi/ocpi>, CC BY-ND 4.0
+- \[OCPIBookings\] EVRoaming Foundation, *OCPI 2.3.0 Bookings extension*, branch
+  `2.3.0/release/bookings` of the same repository
+- \[OCPI221\] *Open Charge Point Interface 2.2.1*, 2021, and \[OCPI211\] *Open Charge Point Interface
+  2.1.1*, 2017, same repository
+- \[AFIR\] [Regulation (EU) 2023/1804](https://eur-lex.europa.eu/eli/reg/2023/1804/oj) on the deployment
+  of alternative fuels infrastructure
+- [RFC 2119: Key words for use in RFCs to Indicate Requirement Levels](https://datatracker.ietf.org/doc/html/rfc2119)
+- [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)
+- [RFC 6455: The WebSocket Protocol](https://datatracker.ietf.org/doc/html/rfc6455)
+- [RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3](https://datatracker.ietf.org/doc/html/rfc8446)
+- [RFC 8949: Concise Binary Object Representation (CBOR)](https://datatracker.ietf.org/doc/html/rfc8949)
+- OCPP 2.1, Part 4 (OCPP-J)
+
+---
+
+## Appendix A: Test vectors
+
+Hexadecimal, white space for reading only. Computed from the rules of this paper by a small encoder
+written for it, not yet by the reference implementation.
+
+### A.1 HELLO over SSH
+
+```json
+{"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0"],"maxMessageSize":67108864}
+```
+
+```hex
+00 00 00 49 01 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 73 22 3A 5B 22 6F 63 70 69 32 2E 33 2E 30
+63 62 6F 72 22 2C 22 6F 63 70 69 32 2E 33 2E 30 22 5D 2C 22 6D 61 78 4D 65 73 73 61 67 65 53 69
+7A 65 22 3A 36 37 31 30 38 38 36 34 7D
+```
+
+### A.2 WELCOME over SSH
+
+```json
+{"subprotocol":"ocpi2.3.0cbor","maxMessageSize":67108864}
+```
+
+```hex
+00 00 00 3A 02 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 22 3A 22 6F 63 70 69 32 2E 33 2E 30 63 62
+6F 72 22 2C 22 6D 61 78 4D 65 73 73 61 67 65 53 69 7A 65 22 3A 36 37 31 30 38 38 36 34 7D
+```
+
+### A.3 PatchSession as CBOR
+
+The message of section 8.7, as it is in a binary frame of a WebSocket. Over SSH the length and `11`
+go before it.
+
+```hex
+84 02 64 31 30 34 31 6C 50 61 74 63 68 53 65 73 73 69 6F 6E A4 65 70 61 74 63 68 A3 63 6B 77 68
+D9 AC DC 83 C4 82 22 19 30 34 02 03 6A 74 6F 74 61 6C 5F 63 6F 73 74 A2 65 74 61 78 65 73 81 A3
+64 6E 61 6D 65 63 56 41 54 66 61 6D 6F 75 6E 74 C4 82 21 18 6E 6A 70 65 72 63 65 6E 74 61 67 65
+D9 AC DC 82 13 06 6C 62 65 66 6F 72 65 5F 74 61 78 65 73 C4 82 21 19 02 44 6C 6C 61 73 74 5F 75
+70 64 61 74 65 64 C1 1A 6B 2E 7D E8 68 70 61 72 74 79 5F 69 64 63 47 45 46 6A 73 65 73 73 69 6F
+6E 5F 69 64 66 53 2D 34 37 31 31 6C 63 6F 75 6E 74 72 79 5F 63 6F 64 65 62 44 45
+```
+
+### A.4 CommandResult as CBOR, with its SSH frame
+
+```json
+[2, "512", "CommandResult", { "id": "cmd-81", "result": { "result": "ACCEPTED" } }]
+```
+
+```hex
+00 00 00 38 11 84 02 63 35 31 32 6D 43 6F 6D 6D 61 6E 64 52 65 73 75 6C 74 A2 62 69 64 66 63 6D
+64 2D 38 31 66 72 65 73 75 6C 74 A1 66 72 65 73 75 6C 74 68 41 43 43 45 50 54 45 44
+```
+
+### A.5 Single values
+
+| Property | JSON | CBOR, diagnostic | Bytes |
+|---|---|---|---|
+| Connector `max_electric_power` | `150000` | `44252([150000, 3])` | `D9 AC DC 82 1A 00 02 49 F0 03` |
+| Parking `max_vehicle_height` | `420` | `44252([420, 15, -2])` | `D9 AC DC 83 19 01 A4 0F 21` |
+| CDR `total_time` | `1.973` | `44252([4([-3, 1973]), 18])` | `D9 AC DC 82 C4 82 22 19 07 B5 12` |
+| CdrDimension `volume` | `149.8` | `44252([4([-1, 1498]), 3, 3])` | `D9 AC DC 83 C4 82 20 19 05 DA 03 03` |
+| EnvironmentalImpact `amount` | `38.5` | `44252([4([-1, 385]), [[16, 1], [2, -1]], -3])` | `D9 AC DC 83 C4 82 20 19 01 81 82 82 10 01 82 02 20 22` |
+| PriceComponent `step_size` | `300` | `44252([300, 8])` | `D9 AC DC 82 19 01 2C 08` |
+| PriceComponent `price` | `0.49` | `4([-2, 49])` | `C4 82 21 18 31` |
+| Session `last_updated` | `"2026-12-25T14:30:00.250Z"` | `1(4([-3, 1798209000250]))` | `C1 C4 82 22 1B 00 00 01 A2 AD 9B D3 3A` |
+
+## License
+
+This document is licensed under
+[Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/).

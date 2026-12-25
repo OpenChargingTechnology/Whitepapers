@@ -132,6 +132,7 @@ The goal is not merely to secure communication channels and implicitly trust wha
 
 *Upcoming:*
 
+- [OCPI over WebSocket and SSH](OCPI/OCPI-over-WebSocket-and-SSH.md)
 - [Time-Based One-Time Passwords as 2nd Factor Authentication](OCPI/OCPIwithTOTPAuth.md) (EU RED/CRA)
 
 
