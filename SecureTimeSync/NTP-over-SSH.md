@@ -6,7 +6,7 @@ This white paper carries NTP itself over [Secure Shell (SSH)](https://datatracke
 
 [NTS Key Establishment over SSH](NTS-over-SSH.md) carries the key exchange of NTS over SSH and leaves NTP on UDP. Where a station has an SSH connection to its time server anyway, the NTP messages themselves can travel in it, as NTP-over-TLS of BSI TR-03109-5 carries them in a TLS connection (section 6 of [Secure Time Synchronization](README.md)) and [DNS over SSH](../SecureDNS/DNS-over-SSH.md) carries DNS. The SSH connection then protects the time as NTS would: the host key authenticates the server, and the channel protects the integrity of every message. There is no key exchange, no cookie and no master key, and no UDP.
 
-*Status*: this is a draft for discussion. [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implements server and client on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod) (section 10). The subsystem name is provisional (section 2). Until 2026-12-06 this paper was section 10 of [NTS Key Establishment over SSH](NTS-over-SSH.md): its section 10.*n* is section *n* here.
+*Status*: built. [Vanaheimr Norn](https://github.com/Vanaheimr/Norn) implements server and client on the SSH stack of [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod) (section 10). The subsystem name is provisional (section 2). Until 2026-12-06 this paper was section 10 of [NTS Key Establishment over SSH](NTS-over-SSH.md): its section 10.*n* is section *n* here.
 <!--  -->
 <!--  -->
 
