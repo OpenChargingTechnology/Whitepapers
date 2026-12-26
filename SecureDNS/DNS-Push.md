@@ -559,8 +559,9 @@ certificate it shows:
   one; only for a name server asked over TLS. An identity switched off or taken out is shown no
   more: the node asks without one, its log says so, and `dns.tls` answers as `clientCertificate`
   has it for a session without a certificate.
-- It is set in the file or by the JSON API; the DNS page has no field for it and keeps what is
-  there, and the Device Model has no variable for it.
+- It is set on the DNS page, in the file or by the JSON API; the Device Model has no variable for
+  it. The page sends it only where it was changed there or the server got another address or port,
+  so that a page open during a renewal does not take the new certificate back.
 - Where the identity is renewed over OCPP, the name servers that are shown the old one follow by
   themselves. Each is asked first, on a connection of its own that shows the new certificate, and
   moved to it once it answers; until then it is shown the old one, and asked again after a minute,
@@ -670,6 +671,7 @@ In WWCP_Node, as of 2026-12-26:
 | Step 7: `dns.tls` of section 7.5, and DNS Push on it for the logins its client certificates name | [WWCP_Node 08cbb0a](https://github.com/OpenChargingCloud/WWCP_Node/commit/08cbb0a), [WWCP_Node 24ea4b5](https://github.com/OpenChargingCloud/WWCP_Node/commit/24ea4b5) |
 | Step 7c: `certificateId` of a name server over TLS (section 7.5) | [WWCP_Node 62bc95d](https://github.com/OpenChargingCloud/WWCP_Node/commit/62bc95d) |
 | Name servers over TLS follow a renewed identity (section 7.5) | [WWCP_Node 7b2f088](https://github.com/OpenChargingCloud/WWCP_Node/commit/7b2f088), [ChargingStation dcd4f90](https://github.com/OpenChargingCloud/ChargingStation/commit/dcd4f90) |
+| `certificateId` on the DNS page (section 7.5) | [WWCP_Node 20ab728](https://github.com/OpenChargingCloud/WWCP_Node/commit/20ab728) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
