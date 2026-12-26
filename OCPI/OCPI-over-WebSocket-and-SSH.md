@@ -96,8 +96,8 @@ chapter 13.
 
 ### 1.3 Scope
 
-This paper covers OCPI 2.3.0 (edition 2, [\[OCPI230\]](#references)) in full, and says for each older
-version what is different (chapter 9). "OCPI" without a version means 2.3.0.
+This paper covers OCPI 2.3.0 (edition 2, [\[OCPI230\]](#references)) in full, and no older version
+(chapter 9). "OCPI" without a version means 2.3.0.
 
 It is written for the implementer of a CSMS, an EMSP, a roaming hub, a payment terminal provider or
 a smart charging service provider. The [EVQI](../SecureConnections/Multi-Channel%20Communication.md)
@@ -187,18 +187,16 @@ OCPI is meant where an action names none:
 | Subprotocol | `PutLocation` without a version is |
 |---|---|
 | `ocpi2.3.0` | that of OCPI 2.3.0 |
-| `ocpi2.2.1` | that of OCPI 2.2.1 |
-| `ocpi2.1.1` | that of OCPI 2.1.1 |
 | `ocpi` | not decided; the action has to name its version, unless the receiver has it in one version only |
 
-- **Every connection can carry every version.** `PutLocation.v2.2.1` is the one of OCPI 2.2.1, whatever the
+- **Every connection can carry every version.** `PutLocation.v2.3.0` is the one of OCPI 2.3.0, whatever the
   subprotocol is. The rules are in section 5.3. Two parties that use two versions side by side, for instance
-  during a migration, need one connection and not two.
+  during a migration to a later one, need one connection and not two.
 - The client offers what it speaks, the preferred one first; the server picks one of them. A server
   SHOULD also accept `ocpi`.
 - A server MUST refuse a client that offers no subprotocol, or none the server speaks. If a server
   agrees on none, or on one that was not offered, the client MUST close the connection with `1002`.
-- The editions of one version (2.3.0 and 2.3.0-ed2, 2.2.1 and 2.2.1-d2) share a name. What the other
+- The editions of one version (2.3.0 and 2.3.0-ed2) share a name. What the other
   side has of an edition, `GetVersionDetails` says (section 6.2).
 
 This replaces OCPI's version endpoint: nobody looks up versions and URLs before talking.
@@ -292,7 +290,7 @@ sequenceDiagram
     E-->>C: WELCOME {"subprotocol":"ocpi2.3.0","encodings":["cbor","json"],"maxMessageSize":67108864}
     C->>E: BINARY [2,"1","PutLocation",{...}]
     E-->>C: BINARY [3,"1",{}]
-    E->>C: TEXT [2,"1","StartSession.v2.2.1",{...}]
+    E->>C: TEXT [2,"1","StartSession",{...}]
     C-->>E: TEXT [3,"1",{"result":"ACCEPTED",...}]
 ```
 
@@ -545,13 +543,13 @@ the frame stays as it is:
 | Action in the frame | On `ocpi2.3.0` | On `ocpi` |
 |---|---|---|
 | `PutLocation` | OCPI 2.3.0 | the only version the receiver has, otherwise `AmbiguousAction` |
-| `PutLocation.v2.2.1` | OCPI 2.2.1 | OCPI 2.2.1 |
-| `ocpi.PutLocation.v2.2.1` | OCPI 2.2.1 | OCPI 2.2.1 |
+| `PutLocation.v2.3.0` | OCPI 2.3.0 | OCPI 2.3.0 |
+| `ocpi.PutLocation.v2.3.0` | OCPI 2.3.0 | OCPI 2.3.0 |
 | `ocpi.PutLocation` | the only version the receiver has, otherwise `AmbiguousAction` | the same |
-| `nltnm.PutLocation.v2.2.1` | the variant of the vendor `nltnm` | the same |
+| `nltnm.PutLocation.v2.3.0` | the variant of the vendor `nltnm` | the same |
 | `nltnm.GetParkingBarriers` | the only version the receiver has, otherwise `AmbiguousAction` | the same |
 
-- **How it is read.** `.v` and a number such as `2.2.1` at the end is the version. What is before the last
+- **How it is read.** `.v` and a number such as `2.3.0` at the end is the version. What is before the last
   dot of the rest is the namespace, which may contain dots itself. The name of an action has no dots.
   Upper and lower case matter.
 - **Without a namespace** the action belongs to `ocpi`. The default version of the subprotocol counts only
@@ -566,8 +564,8 @@ the frame stays as it is:
   nothing and answers `AmbiguousAction`, with the versions in `details.versions`:
 
   ```json
-  [4, "77", "AmbiguousAction", "PutLocation exists in more than one version",
-            { "versions": [ "2.2.1", "2.3.0" ] }]
+  [4, "77", "AmbiguousAction", "nltnm.GetParkingBarriers exists in more than one version",
+            { "versions": [ "1.0", "1.1" ] }]
   ```
 
 - **A missing version is not replaced by another one.** An action that the receiver does not have in the version
@@ -803,7 +801,7 @@ actions, so that nobody has to try them out:
 
 ```json
 [3, "2", { "version":  "2.3.0",
-           "versions": [ "2.2.1", "2.3.0" ],
+           "versions": [ "2.3.0" ],
            "modules": [
              { "identifier": "locations",      "role": "RECEIVER",
                "actions": [ "GetLocation", "PutLocation", "PatchLocation", "PatchEVSE" ] },
@@ -816,7 +814,7 @@ actions, so that nobody has to try them out:
 - `identifier` and `role` are those of OCPI's `Endpoint`. `actions` are the actions this side answers
   **for this login**: what the rights of the login do not allow is not listed.
 - `version` is the one that was asked for, and `modules` is about this one. `versions` are all versions of
-  OCPI that this side has; `GetVersionDetails.v2.2.1` asks for another one of them.
+  OCPI that this side has; where there are several, `GetVersionDetails.v<version>` asks for a certain one.
 - On a connection with the subprotocol `ocpi` a request without a version is answered with `AmbiguousAction` if
   there are several. This also names them.
 - A side SHOULD ask once after each connect. It is not a condition: a request may be sent without
@@ -1266,9 +1264,8 @@ name its role, and a receiver MUST NOT believe a role that a message claims. Thi
 - **Old keys are kept**, marked as no longer valid for new CDRs, as long as CDRs signed with them are.
 - An EMSP that does not know `signatures` ignores the property.
 
-This works in OCPI 2.3.0 and 2.2.1, and also over HTTP. A CDR of 2.1.1 does not name its owner and is not
-signed. A translation between two versions of OCPI changes the CDR and ends the signature. Appendix A.6
-and A.7 have an example of each form.
+This also works over HTTP. A translation between two versions of OCPI changes the CDR and ends the
+signature. Appendix A.6 and A.7 have an example of each form.
 
 ---
 
@@ -1342,7 +1339,7 @@ now in the data. A maximum power of 150000 W is `44252([150000, 3])`, a session'
 | | `volume` of `STATE_OF_CHARGE` | % | `6` |
 | TaxAmount | `percentage` | % | `6` |
 | **Tariffs** | | | |
-| PriceComponent | `vat` (OCPI 2.2.1 and 2.3.0) | % | `6` |
+| PriceComponent | `vat` | % | `6` |
 | | `step_size` of `ENERGY` | Wh | `2` |
 | | `step_size` of `TIME`, `PARKING_TIME` | s | `8` |
 | | `step_size` of `FLAT` | none | plain integer |
@@ -1446,54 +1443,14 @@ digits are.
 
 ## 9. Other versions of OCPI
 
-The connection, the frames and the rules of chapter 5 are the same for every version. Which one is meant
-is said by the action, as in `PutLocation.v2.2.1`, or else by the subprotocol (section 5.3). The payloads are the
-objects of the respective version. The examples of this chapter are from a connection with the
-subprotocol of the version they are about.
+**Older versions**, such as 2.2.1 and 2.1.1, are not part of this paper. It does not define their payloads
+as messages, nobody has to support them, and they do not count for the EVQI certification (D22). Two
+parties that still use them can do so over HTTP as before.
 
-### 9.1 OCPI 2.2.1
-
-All actions of sections 6.2 to 6.10, with the same names and payloads. What is different is in the
-objects:
-
-- No Payments, no Invoice Reconciliation, no Bookings. `NotifyWebPaymentStarted` and
-  `NotifyWebPaymentFailed` can be used between parties that have agreed on it.
-- A `Price` has `excl_vat` and `incl_vat`; both are amounts of money (section 8.5).
-- A hub is a role `HUB` of the credentials, not a `hub_party_id`.
-- Enumerations that became an *OpenEnum* in 2.3.0 are closed: an unknown value may be refused.
-
-### 9.2 OCPI 2.1.1
-
-2.1.1 knows no hubs, and its objects do not name their owner. Therefore the third rule of section 5.4
-does not apply, and **every object is a property next to its owner**:
-
-```json
-[2, "9", "PutLocation", { "country_code": "DE", "party_id": "GEF",
-                          "location": { "id": "LOC1", "type": "ON_STREET",
-                                        "last_updated": "2026-12-25T14:30:00Z" } }]
-```
-
-*(The Location is shortened here.)*
-
-| Action | Payload in 2.1.1 |
-|---|---|
-| `GetVersionDetails` | `{}`; the `modules` have no `role` |
-| `GetCredentials`, `PutCredentials` | `{country_code, party_id, business_details}` instead of `roles` |
-| `GetLocations`, `GetSessions`, `GetCDRs`, `GetTariffs`, `GetTokens` | as in section 5.5 |
-| `GetLocation`, `GetEVSE`, `GetConnector`, `GetSession`, `GetCDR`, `GetTariff`, `GetToken` | the owner and the id |
-| `PutLocation`, `PutSession`, `PutTariff`, `PutToken`, `PostCDR` | `owner`, and `location`, `session`, `tariff`, `token` or `cdr` |
-| `PutEVSE`, `PutConnector` | as in 2.3.0 |
-| `PatchLocation`, `PatchEVSE`, `PatchConnector`, `PatchSession`, `PatchToken` | as in 2.3.0 |
-| `PatchTariff` | `owner, tariff_id, patch`; only 2.1.1 has it |
-| `DeleteTariff` | as in 2.3.0 |
-| `AuthorizeToken` | `token_uid, location?`, without `from_…` and `to_…` |
-| `StartSession`, `StopSession`, `ReserveNow`, `UnlockConnector` | the command with `id`; there is no `CancelReservation` |
-| `CommandResult` | `id, result`; `result` is a CommandResponse `{result}`, as 2.1.1 has no object of its own for it |
-
-- Units that differ: `voltage` in V and `amperage` in A instead of `max_voltage` and `max_amperage`.
-  `total_cost` of a Session and a CDR is one amount without VAT.
-- No Charging Profiles, no Hub Client Info, no Payments. The routing of section 5.6 is not used;
-  a login is one party.
+**Later versions** fit in without a change of the connection, the frames or the rules of chapter 5. A later
+version gets a subprotocol named like `ocpi2.3.0`, and its actions can be named with their version
+(sections 3.2 and 5.3), so that two parties can change over one action at a time. Its payloads are to be
+defined when it exists.
 
 ---
 
@@ -1587,21 +1544,22 @@ As of WWCP_OCPI of 2026-12-20.
 
 | | |
 |---|---|
-| Subprotocols and subsystem | JSON as `ocpi2.1.1`, `ocpi2.2.1`, `ocpi2.3.0`, CBOR with `cbor` after it; `ocpi@open.charging.cloud` (`OCPIWireNames`) |
+| Subprotocols and subsystem | JSON as `ocpi2.3.0`, CBOR as `ocpi2.3.0cbor`; `ocpi@open.charging.cloud` (`OCPIWireNames`) |
 | Frames, ids, timeouts, errors | `OCPIFrames`, `OCPIMessaging`; requests are answered independently of reading, 30 s timeout |
 | Transports | WebSocket and SSH, as client and as server, on one networking node (`OCPINetworkingNode`) |
 | Connections | CSMS to EMSP, EMSP to CSMS, and parties to the RoamingHub, over `ws://`, `wss://`, `wss://` with client certificate and `ssh://` |
 | Logins | password, TOTP, client certificate, SSH key, by the shared sign-in of WWCP_Node |
 | Rights | per action and direction (`OCPIActionPermissions`, `RequestGate`, `SendGate`) |
-| Messages in 2.3.0 | `GetClientInfos`, `PutClientInfo`, `AuthorizeToken`, `PutLocation`, `PatchEVSE`, `UnlockConnector`, `CommandResult` |
-| Messages in 2.2.1 | `GetClientInfos`, `PutClientInfo`, `AuthorizeToken` |
-| Messages in 2.1.1 | none |
+| Messages | `GetClientInfos`, `PutClientInfo`, `AuthorizeToken`, `PutLocation`, `PatchEVSE`, `UnlockConnector`, `CommandResult` |
+
+The code also has subprotocols for OCPI 2.2.1 and 2.1.1, and the first three of these messages for 2.2.1.
+They are not part of this paper (chapter 9).
 
 ### 12.2 What is not built, or differs from this paper
 
 | Paper | Implementation |
 |---|---|
-| JSON and CBOR on one connection, told apart by the frame, and `EVQI-Encodings` (section 3.2) | a connection has one encoding; CBOR has a subprotocol of its own, `ocpi2.3.0cbor` and so on |
+| JSON and CBOR on one connection, told apart by the frame, and `EVQI-Encodings` (section 3.2) | a connection has one encoding; CBOR has a subprotocol of its own, `ocpi2.3.0cbor` |
 | namespaces and versions in actions, the subprotocol `ocpi`, `AmbiguousAction` (section 5.3) | not there; a connection has one version, and a request of another one ends locally with `WrongVersion` |
 | `transaction_limit` in `StartSession` (section 7.2), `signatures` of a CDR (section 7.5) | not there |
 | at most 100 open requests (section 5.2) | no limit |
@@ -1648,6 +1606,7 @@ implementation, and with the EVQI conformance tests.
 | D19 | What a subprotocol means | only the default namespace; every action can name its namespace and version (section 5.3) | decided 2026-12-26, not built |
 | D20 | An action without a version, where the receiver has several and no default applies | `AmbiguousAction`; nothing is guessed | decided 2026-12-26, not built |
 | D21 | How a side learns that the other one can read CBOR | `EVQI-Encodings`, or `encodings` over SSH; without it JSON | decided 2026-12-26, not built |
+| D22 | Older versions of OCPI | not part of this paper, and they do not count for the EVQI certification (chapter 9) | decided 2026-12-26 |
 
 **Points in OCPI** that came up while writing this and that should be reported there: the role PTP is
 missing in the enumeration `Role`; StartSession has no limits for energy, time and
@@ -1681,8 +1640,6 @@ one example of an EVSE uses `floor` instead of `floor_level`.
   <https://github.com/ocpi/ocpi>, CC BY-ND 4.0
 - \[OCPIBookings\] EVRoaming Foundation, *OCPI 2.3.0 Bookings extension*, branch
   `2.3.0/release/bookings` of the same repository
-- \[OCPI221\] *Open Charge Point Interface 2.2.1*, 2021, and \[OCPI211\] *Open Charge Point Interface
-  2.1.1*, 2017, same repository
 - \[AFIR\] [Regulation (EU) 2023/1804](https://eur-lex.europa.eu/eli/reg/2023/1804/oj) on the deployment
   of alternative fuels infrastructure
 - [RFC 2119: Key words for use in RFCs to Indicate Requirement Levels](https://datatracker.ietf.org/doc/html/rfc2119)
