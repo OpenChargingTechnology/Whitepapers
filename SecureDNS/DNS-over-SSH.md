@@ -1,6 +1,6 @@
 # DNS over SSH
 
-**Version 0.3, Draft**, 2026-12-06
+**Version 0.4**, 2026-12-26
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · building blocks in: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSH stack, DNS client and server), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (shared SSH listener, DNS configuration), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP Device Model)
 
 DNS over TLS ([RFC 7858](https://datatracker.ietf.org/doc/html/rfc7858)) puts the byte stream of DNS
@@ -39,7 +39,7 @@ This paper is part of the transport work of [EVQI](../SecureConnections/Multi-Ch
 discovers endpoints through HTTPS, SVCB and SRV records, which are only as trustworthy as the
 channel they are fetched over (its section 5.2, step 6).
 
-*Status*: this is a draft for discussion, version 0.3. All eleven questions of version 0.1 are
+*Status*: version 0.4, built but for the parts named below. All eleven questions of version 0.1 are
 decided (chapter 12). Built (chapter 10) is the client side: a DNS client in Hermod that asks over
 the subsystem, alone or as one of the servers of a client that asks several, on an SSH connection of
 its own or on one the station keeps anyway; the transport `SSH` of a node's name servers with the
@@ -83,7 +83,7 @@ views per identity.
 | Correct clock | yes, for the validity of the certificate | no, for a pinned key |
 | Client identity | none in practice; access lists by source address | the SSH login and its key |
 | Port | 853 | 22, or the SSH listener a node runs anyway |
-| Interoperable today | yes | with OpenSSH and `socat` in front of any resolver (appendix B); no native implementation yet |
+| Interoperable today | yes | with OpenSSH and `socat` in front of any resolver (appendix B); natively in Hermod, client and server (chapter 10) |
 
 In a station network all four rows in the middle are a problem:
 

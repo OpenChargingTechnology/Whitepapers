@@ -521,7 +521,7 @@ Scoped DNS Node Names" registry [RFC8552].
   RFC 9250, May 2022.
 - **[TERRAPIN]** Baeumer, F., Brinkmann, M., and J. Schwenk, "Terrapin Attack: Breaking SSH Channel
   Integrity By Sequence Number Manipulation", CVE-2023-48795, <https://terrapin-attack.com>.
-- **[DNS-SSH-WP]** Open Charging Technology, "DNS over SSH", white paper (draft),
+- **[DNS-SSH-WP]** Open Charging Technology, "DNS over SSH", white paper,
   <https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureDNS/DNS-over-SSH.md>.
 
 
