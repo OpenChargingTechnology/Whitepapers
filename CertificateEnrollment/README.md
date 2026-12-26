@@ -29,7 +29,7 @@ This paper specifies one request for all of them: **`EnrollCertificate`**, CSMS 
 the kind of certificate and what it is for, the node makes a key that never leaves it and a signing
 request, and the rest is the path OCPP already has: `SignCertificate`, `CertificateSigned`. Every
 use case that needs more than the common fields says so in an **extension**, an object named by its
-JSON-LD `@context` - or its CBOR-LD equivalent in the CBOR binding `ocpp2.1cbor` - so that
+JSON-LD `@context` - or its CBOR-LD equivalent in the CBOR binding - so that
 a new use case is a new context, not a new message.
 
 *Status*: version 0.2, built in part (below). Written on 2026-12-06 from what Achim decided for G4 of
@@ -227,7 +227,7 @@ properties that use case defines. It may carry `critical: true`.
 }
 ```
 
-In the CBOR binding `ocpp2.1cbor` the `@context` is the same URL, or its registered CBOR-LD
+In the CBOR binding the `@context` is the same URL, or its registered CBOR-LD
 term where one is registered; the properties are the same. A `@context` is only a name: a node
 never fetches it.
 

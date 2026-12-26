@@ -1,6 +1,6 @@
 # OCPI over WebSocket and SSH
 
-**Version 0.2**, 2026-12-26, draft
+**Version 0.3**, 2026-12-26, draft
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPI](https://github.com/OpenChargingCloud/WWCP_OCPI) (messages, frames), [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (WebSocket, SSH stack), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (logins, rights), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS), [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP), [OpenChargingCloud/RoamingHub](https://github.com/OpenChargingCloud/RoamingHub)
 
 OCPI is a set of HTTP calls. Each of two parties runs a web server the other one can reach, each
@@ -19,13 +19,16 @@ This paper defines OCPI in that form:
   [Secure Dynamic QR-Codes](../SecureDynamicQRCodes/README.md).
 - **The login is the party.** The connection is authenticated once, by key, certificate or
   password; no message carries a token.
-- **Two encodings**: JSON, and [Metrological CBOR](../MetrologicalCBOR/README.md), in which every
-  physical quantity carries its unit.
+- **Two encodings on one connection**: JSON in text frames, and
+  [Metrological CBOR](../MetrologicalCBOR/README.md) in binary frames, in which every physical quantity
+  carries its unit.
+- **Several versions on one connection**: the subprotocol only says which version is meant where a
+  message names none.
 
 The objects of OCPI (Location, Session, CDR, Tariff, Token and so on) stay exactly as OCPI defines
 them. This paper defines how they travel, not what they are.
 
-*Status*: version 0.2, a draft. The connection, the frames and seven messages are built in the
+*Status*: version 0.3, a draft. The connection, the frames and seven messages are built in the
 reference implementations (chapter 12). The main decisions are made (chapter 13), but all other
 messages, the units of the CBOR form and the signed CDRs are not built yet, and details may change when
 they are. This paper replaces the
@@ -124,7 +127,7 @@ OCPI message    [2,"1041","PatchSession",{...}]                     (chapters 5 
      │
 encoding        JSON in text frames · CBOR in binary frames          (chapter 8)
      │
-     ├── WebSocket    subprotocol "ocpi2.3.0json" or "ocpi2.3.0cbor" (section 3.3)
+     ├── WebSocket    subprotocol "ocpi2.3.0" or "ocpi"              (section 3.3)
      │   TLS 1.3 · TCP
      │
      └── SSH          subsystem "ocpi@open.charging.cloud",          (section 3.4)
@@ -173,39 +176,56 @@ Either side. The one that can be reached is the server, and both send requests a
 
 **One connection is enough.** If both sides are configured to dial, there are two connections, and
 each carries a complete OCPI relation. A request is always answered over the connection it came
-over. A side that has two connections to the same party for the same version SHOULD send all its
-requests over one of them, so that they stay in order.
+over. A side that has two connections to the same party SHOULD send all its requests over one of them,
+so that they stay in order.
 
 ### 3.2 Versions and encodings
 
-The version of OCPI and the encoding are agreed on when the connection is made, by the name of a
-subprotocol:
+**The subprotocol is the default namespace of the messages**, and nothing more. It says which version of
+OCPI is meant where an action names none:
 
-| Subprotocol | OCPI | Messages |
-|---|---|---|
-| `ocpi2.3.0json` | 2.3.0 | JSON, in text frames |
-| `ocpi2.3.0cbor` | 2.3.0 | CBOR, in binary frames |
-| `ocpi2.2.1json` | 2.2.1 | JSON, in text frames |
-| `ocpi2.2.1cbor` | 2.2.1 | CBOR, in binary frames |
-| `ocpi2.1.1json` | 2.1.1 | JSON, in text frames |
-| `ocpi2.1.1cbor` | 2.1.1 | CBOR, in binary frames |
+| Subprotocol | `PutLocation` without a version is |
+|---|---|
+| `ocpi2.3.0` | that of OCPI 2.3.0 |
+| `ocpi2.2.1` | that of OCPI 2.2.1 |
+| `ocpi2.1.1` | that of OCPI 2.1.1 |
+| `ocpi` | not decided; the action has to name its version, unless the receiver has it in one version only |
 
-- **Both encodings are named.** A name without an encoding, such as `ocpi2.3.0`, is not used. The
-  same names are chosen for OCPP, where `ocpp2.1` of the standard stays beside `ocpp2.1json`
-  ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 8, D1).
-- The client offers what it speaks, the preferred one first; the server picks one of them.
-- **A connection speaks one version.** Two parties that use two versions side by side, for instance
-  during a migration, open two connections.
-- A client that wants CBOR and nothing else offers only the CBOR name. If the server then agrees on
-  no subprotocol or on another one, the client MUST close the connection with `1002` and MUST NOT
-  fall back to JSON.
-- A server MUST refuse a client that offers no subprotocol, or none the server speaks.
-- A text frame on a CBOR connection, or a binary frame on a JSON connection, is an error; the
-  receiver closes with `1003`.
+- **Every connection can carry every version.** `PutLocation.v2.2.1` is the one of OCPI 2.2.1, whatever the
+  subprotocol is. The rules are in section 5.3. Two parties that use two versions side by side, for instance
+  during a migration, need one connection and not two.
+- The client offers what it speaks, the preferred one first; the server picks one of them. A server
+  SHOULD also accept `ocpi`.
+- A server MUST refuse a client that offers no subprotocol, or none the server speaks. If a server
+  agrees on none, or on one that was not offered, the client MUST close the connection with `1002`.
 - The editions of one version (2.3.0 and 2.3.0-ed2, 2.2.1 and 2.2.1-d2) share a name. What the other
   side has of an edition, `GetVersionDetails` says (section 6.2).
 
 This replaces OCPI's version endpoint: nobody looks up versions and URLs before talking.
+
+**The encoding is a property of each message**, not of the connection, and the frame shows it:
+
+| Encoding | WebSocket | SSH |
+|---|---|---|
+| JSON | text frame (opcode `0x1`) | TEXT (`0x10`) |
+| CBOR | binary frame (opcode `0x2`) | BINARY (`0x11`) |
+
+- **Both can be mixed** on one connection, in both directions and in any order. Order, ids and the limit of
+  open requests are the same for both together.
+- **An answer has the encoding of its request**, also if it is an error.
+- **Each side announces what it can read**, the preferred one first: over a WebSocket in the header
+  `EVQI-Encodings: cbor, json` of the request and of the `101`, over SSH in `encodings` of HELLO and
+  WELCOME. Without this, `json` alone is assumed. Unknown names are ignored.
+- A side MUST NOT send in an encoding that the other side has not announced, and it MUST announce every
+  encoding in which it sends requests itself. Otherwise the receiver closes with `1003`.
+- Every implementation MUST be able to read and write JSON, and SHOULD be able to do so with CBOR. Where
+  both sides can read CBOR, a sender SHOULD use it for everything with quantities or signatures.
+- **An operator can fix the encoding** for a partner. The side then announces only this one. If the other
+  side has not announced it, a client closes with `1002`, and a server refuses with `400` or REFUSED
+  `unsupported-encoding`. Nobody falls back to JSON where CBOR is required.
+
+So a platform can start with JSON and change over one action at a time. It is the same for OCPP
+([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), chapter 2).
 
 ### 3.3 Over a WebSocket
 
@@ -216,14 +236,16 @@ Connection: Upgrade
 Upgrade: websocket
 Sec-WebSocket-Version: 13
 Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
-Sec-WebSocket-Protocol: ocpi2.3.0cbor, ocpi2.3.0json
+Sec-WebSocket-Protocol: ocpi2.3.0, ocpi
+EVQI-Encodings: cbor, json
 Authorization: Basic ...
 
 HTTP/1.1 101 Switching Protocols
 Connection: Upgrade
 Upgrade: websocket
 Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
-Sec-WebSocket-Protocol: ocpi2.3.0cbor
+Sec-WebSocket-Protocol: ocpi2.3.0
+EVQI-Encodings: cbor, json
 ```
 
 - **URL**: `wss://<host>[:<port>][/<prefix>]/<login>`. The last segment is the login of the client,
@@ -238,9 +260,9 @@ Sec-WebSocket-Protocol: ocpi2.3.0cbor
 
   | Status | When |
   |---|---|
-  | `400` | no subprotocol offered, or none the server speaks; the body names those it speaks |
+  | `400` | no subprotocol offered, or none the server speaks, or not the encoding it requires; the body names those it speaks |
   | `401` | no or wrong credentials |
-  | `403` | the login is known but may not speak OCPI here, or not this version |
+  | `403` | the login is known but may not speak OCPI here |
   | `404` | no such path |
   | `409` | the login already has a live connection (section 3.8), with `Retry-After` |
   | `503` | the server is overloaded or going down, with `Retry-After` |
@@ -266,19 +288,19 @@ sequenceDiagram
     C->>E: SSH authentication: login "DEGEF", public key
     C->>E: CHANNEL_OPEN "session", "subsystem" ocpi@open.charging.cloud
     E-->>C: CHANNEL_SUCCESS
-    C->>E: HELLO {"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0json"],"maxMessageSize":67108864}
-    E-->>C: WELCOME {"subprotocol":"ocpi2.3.0cbor","maxMessageSize":67108864}
+    C->>E: HELLO {"subprotocols":["ocpi2.3.0","ocpi"],"encodings":["cbor","json"],"maxMessageSize":67108864}
+    E-->>C: WELCOME {"subprotocol":"ocpi2.3.0","encodings":["cbor","json"],"maxMessageSize":67108864}
     C->>E: BINARY [2,"1","PutLocation",{...}]
     E-->>C: BINARY [3,"1",{}]
-    E->>C: BINARY [2,"1","StartSession",{...}]
-    C-->>E: BINARY [3,"1",{"result":"ACCEPTED",...}]
+    E->>C: TEXT [2,"1","StartSession.v2.2.1",{...}]
+    C-->>E: TEXT [3,"1",{"result":"ACCEPTED",...}]
 ```
 
 - **URL**: `ssh://<login>@<host>[:<port>]`, port 22 unless given. A path is not used.
 - **Frames**: `uint32` length, one byte kind, payload. HELLO `0x01`, WELCOME `0x02`, REFUSED `0x03`,
   TEXT `0x10`, BINARY `0x11`, PING `0x20`, PONG `0x21`, CLOSE `0x30`. A message is exactly one TEXT or
   BINARY frame.
-- **HELLO** carries `subprotocols` and `maxMessageSize`, and `previousConnection` where the client has
+- **HELLO** carries `subprotocols`, `encodings` (section 3.2) and `maxMessageSize`, and `previousConnection` where the client has
   a token (section 3.8). `networkingNodeId` and `networkingMode` of OCPP are not used.
 - **REFUSED** carries a `code`:
 
@@ -286,7 +308,8 @@ sequenceDiagram
   |---|---|
   | `hello-expected`, `invalid-hello` | the first frame was no HELLO, or not a valid one |
   | `unsupported-subprotocol` | none offered, or none the server speaks; the description names those it speaks |
-  | `not-permitted` | the login may not speak OCPI here, or not this version |
+  | `unsupported-encoding` | the server requires an encoding that the client has not announced |
+  | `not-permitted` | the login may not speak OCPI here |
   | `connection-exists` | the login already has a live connection (section 3.8), with `retryAfter` |
   | `refused` | anything else |
 
@@ -302,7 +325,9 @@ sequenceDiagram
 | The login | last segment of the path | SSH login name |
 | The client proves it | client certificate, key pin, password, TOTP | SSH key, SSH certificate, password, TOTP |
 | The server proves itself | certificate chain, key pin | pinned host key, host certificate |
-| Version and encoding | `Sec-WebSocket-Protocol` | HELLO `subprotocols`, WELCOME `subprotocol` |
+| Default namespace | `Sec-WebSocket-Protocol` | HELLO `subprotocols`, WELCOME `subprotocol` |
+| Encodings a side can read | `EVQI-Encodings`, in both directions | `encodings` in HELLO and WELCOME |
+| JSON, CBOR | text frame, binary frame | TEXT, BINARY |
 | Accepted, refused | `101`, `4xx` | WELCOME, REFUSED |
 | A message | one text or binary message | one TEXT or BINARY frame |
 | Liveness | WebSocket ping and pong | PING and PONG |
@@ -332,7 +357,7 @@ sequenceDiagram
 
 ### 3.8 A second connection of the same login
 
-A login has **one connection per version and per direction of dialling**. If it dials a second one, the
+A login has **one connection per direction of dialling**, for all versions and both encodings. If it dials a second one, the
 rules are those of [OCPP over SSH](../SecureConnections/SSH-Transport.md), section 6.3, and
 [EVQI Transport](../SecureConnections/Multi-Channel%20Communication.md), chapter 12:
 
@@ -354,8 +379,8 @@ share one connection.
 |---|---|
 | `1000` | a normal end |
 | `1001` | one side is going down, for instance for an update |
-| `1002` | an error of the protocol, or no agreement on a subprotocol |
-| `1003` | a text frame on a CBOR connection or a binary frame on a JSON connection |
+| `1002` | an error of the protocol, or no agreement on a subprotocol or an encoding |
+| `1003` | a message in an encoding that the receiver has not announced |
 | `1007` | a text frame that is not valid UTF-8 |
 | `1009` | a message over the limit |
 | `4000` | replaced by a newer connection of the same instance |
@@ -426,7 +451,7 @@ OCPI's *Credentials* module does three things. Over a connection they fall apart
 | Over HTTP | Here |
 |---|---|
 | exchange of the tokens A, B and C | the login and its key, password or certificate, exchanged once by the operators of both sides |
-| exchange of the versions URL, lookup of the endpoints | one URL for the client; versions by the subprotocol; there are no endpoints |
+| exchange of the versions URL, lookup of the endpoints | one URL for the client; versions by the subprotocol and the names of the actions; there are no endpoints |
 | roles and business details of the parties | the messages `GetCredentials` and `PutCredentials` (section 6.2) |
 | change of the token at least once a month | a new key or certificate beside the old one, then removal of the old one; both sides keep more than one per login for that time |
 | `DELETE credentials` | the login is switched off, and the connection ends |
@@ -509,6 +534,53 @@ list:
 | `POST` that does something | what it does | `StartSession`, `AuthorizeToken`, `ActivateTerminal` |
 
 Most of these names are also those of the methods of the HTTP clients in WWCP_OCPI.
+
+**Namespaces and versions.** An action can say where it belongs. All of this is in the text of the action;
+the frame stays as it is:
+
+```
+[<namespace>.]<action>[.v<version>]
+```
+
+| Action in the frame | On `ocpi2.3.0` | On `ocpi` |
+|---|---|---|
+| `PutLocation` | OCPI 2.3.0 | the only version the receiver has, otherwise `AmbiguousAction` |
+| `PutLocation.v2.2.1` | OCPI 2.2.1 | OCPI 2.2.1 |
+| `ocpi.PutLocation.v2.2.1` | OCPI 2.2.1 | OCPI 2.2.1 |
+| `ocpi.PutLocation` | the only version the receiver has, otherwise `AmbiguousAction` | the same |
+| `nltnm.PutLocation.v2.2.1` | the variant of the vendor `nltnm` | the same |
+| `nltnm.GetParkingBarriers` | the only version the receiver has, otherwise `AmbiguousAction` | the same |
+
+- **How it is read.** `.v` and a number such as `2.2.1` at the end is the version. What is before the last
+  dot of the rest is the namespace, which may contain dots itself. The name of an action has no dots.
+  Upper and lower case matter.
+- **Without a namespace** the action belongs to `ocpi`. The default version of the subprotocol counts only
+  here: whoever writes a namespace leaves the default and SHOULD also write the version.
+- **`ocpi` is reserved** for the actions of OCPI and of this paper, `ocpp` for those of OCPP, and `15118` for
+  those of ISO 15118, as in `15118.SessionSetup.v20`
+  ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6). A namespace gives no right: an action of
+  `ocpp` or `15118` is answered with `NotImplemented` here (D5).
+- **The version is that of the namespace.** A vendor counts its own. For its variant of an action of OCPI it
+  SHOULD use the version of OCPI on which the variant is based, as in the table.
+- **Nothing is guessed.** If a request names no version, no default applies and the receiver has several, it does
+  nothing and answers `AmbiguousAction`, with the versions in `details.versions`:
+
+  ```json
+  [4, "77", "AmbiguousAction", "PutLocation exists in more than one version",
+            { "versions": [ "2.2.1", "2.3.0" ] }]
+  ```
+
+- **A missing version is not replaced by another one.** An action that the receiver does not have in the version
+  asked for is answered with `NotImplemented`. If it has the action in others, they are in `details.versions`.
+- What the receiver "has" does not depend on the rights of the login. But an update can add a version, and what
+  was clear before is then ambiguous. A sender on `ocpi` therefore SHOULD always write the version.
+- **The payload and the answer** are those of the version of the request. A later `CommandResult`
+  (section 5.8) has the namespace and version of its command.
+- **Rights and limits apply to the resolved name**, that is namespace, action and version, and never to the text in the
+  frame. Otherwise `ocpi.PutLocation.v2.3.0` would get past a rule for `PutLocation`.
+- **A hub resolves the name before it passes a message on**, and writes the version if the next connection has
+  another default.
+- A side SHOULD send the changes of one object in one version only.
 
 ### 5.4 What is in a payload
 
@@ -611,7 +683,8 @@ which one, with `"interface": "SENDER"` or `"RECEIVER"`.
 
 | `errorCode` | Meaning | Over HTTP |
 |---|---|---|
-| `NotImplemented` | no such action here, in this version | `404`, `405`, status `3003` |
+| `NotImplemented` | no such action here, or not in this version (section 5.3) | `404`, `405`, status `3003` |
+| `AmbiguousAction` | the action exists here in several versions, and the request does not say which (section 5.3) | - |
 | `FormationViolation` | the frame or the payload is not as it must be | `400`, status `2000`, `2001`, `2002` |
 | `SecurityError` | the login may not do this, or may not speak for this party, or a signature is wrong (section 7.5) | `401`, `403` |
 | `NotFound` | the object asked for or named is not known | `404`, status `2003`, `2004`, `4001` |
@@ -625,8 +698,7 @@ which one, with `"interface": "SENDER"` or `"RECEIVER"`.
 - `description` is for people, in English, and not to be evaluated. It MUST NOT contain secrets or
   internals such as a stack trace.
 - An implementation uses the same codes locally for what it finds itself: `Unreachable`,
-  `TransmissionFailed`, `Timeout`, and `WrongVersion` where the connection speaks another version than
-  the request.
+  `TransmissionFailed` and `Timeout`.
 - **An error does not end the connection.** An unknown action is answered with `NotImplemented` and
   nothing more. A side that hears `NotImplemented` SHOULD NOT send this action again on this
   connection.
@@ -672,9 +744,11 @@ The same holds for the charging profiles (section 6.9).
 - **More properties**: anywhere, as in OCPI. A vendor SHOULD use a prefix, so that a later version of
   OCPI does not use the same name for something else.
 - **More values**: where OCPI has an *OpenEnum*, any value; an unknown one is kept and passed on.
-- **More actions**: the prefix of a custom module, a hyphen, and a name as in section 5.3. OCPI
-  advises a prefix like `nltnm-` for custom modules; the action is then `nltnm-GetParkingBarriers`.
+- **More actions**: in a namespace of the vendor (section 5.3), which SHOULD be the prefix that OCPI
+  advises for custom modules (`nltnm`), or a domain name. The action is then `nltnm.GetParkingBarriers`.
   Whoever does not know it answers `NotImplemented`.
+- **Another variant of an action of OCPI**: the same way, `nltnm.PutLocation.v2.3.0`. The action of OCPI stays
+  what it is, and both can be used side by side.
 - Custom actions are announced in `GetVersionDetails`, and need a right like all others. A node that
   does not know which right an action needs refuses it.
 
@@ -718,28 +792,33 @@ The same holds for the charging profiles (section 6.9).
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `GetVersionDetails` | `GET` version details | anybody, anybody | `{}` | `{version, modules}` | `credentials:read` |
+| `GetVersionDetails` | `GET` version details | anybody, anybody | `{}` | `{version, versions, modules}` | `credentials:read` |
 | `GetCredentials` | `GET credentials` | anybody, anybody | `{}` | `{roles, hub_party_id?}` | `credentials:read` |
 | `PutCredentials` | `POST`, `PUT credentials` | anybody, anybody | `{roles, hub_party_id?}` | `{roles, hub_party_id?}` of the other side | `credentials:edit` |
-| - | `GET versions` | | replaced by the subprotocol (section 3.2) | | |
+| - | `GET versions` | | replaced by the subprotocol (section 3.2) and by `versions` above | | |
 | - | `DELETE credentials` | | replaced by switching off the login (section 4.5) | | |
 
 **`GetVersionDetails`** says what the other side can do. There are no URLs; instead it names the
 actions, so that nobody has to try them out:
 
 ```json
-[3, "2", { "version": "2.3.0",
+[3, "2", { "version":  "2.3.0",
+           "versions": [ "2.2.1", "2.3.0" ],
            "modules": [
              { "identifier": "locations",      "role": "RECEIVER",
                "actions": [ "GetLocation", "PutLocation", "PatchLocation", "PatchEVSE" ] },
              { "identifier": "tokens",         "role": "SENDER",
                "actions": [ "GetTokens", "AuthorizeToken" ] },
              { "identifier": "nltnm-barriers", "role": "RECEIVER",
-               "actions": [ "nltnm-GetParkingBarriers" ] } ] }]
+               "actions": [ "nltnm.GetParkingBarriers" ] } ] }]
 ```
 
 - `identifier` and `role` are those of OCPI's `Endpoint`. `actions` are the actions this side answers
   **for this login**: what the rights of the login do not allow is not listed.
+- `version` is the one that was asked for, and `modules` is about this one. `versions` are all versions of
+  OCPI that this side has; `GetVersionDetails.v2.2.1` asks for another one of them.
+- On a connection with the subprotocol `ocpi` a request without a version is answered with `AmbiguousAction` if
+  there are several. This also names them.
 - A side SHOULD ask once after each connect. It is not a condition: a request may be sent without
   having asked.
 
@@ -1119,53 +1198,83 @@ as the CPO wrote them. **Signing is voluntary.** A contract, or a certification,
 This is not the signature of the charging station. `signed_data` proves what the meter measured; the
 signature here proves what the CPO charged for it. A CDR can have both.
 
-**Where it is.** The CDR gets an optional list `signatures`. The format is that of the signed data objects
-of [Signed OCPP Messages](../SignedMessages/README.md), sections 4.2 and 4.4, and here COSE only:
+**Where it is.** The CDR gets an optional list `signatures`. Its formats are those of the signed data objects
+of [Signed OCPP Messages](../SignedMessages/README.md), sections 4.2 and 4.4. There are two, for CBOR and for
+canonical JSON:
 
-| | |
+| | COSE, **recommended** | JWS |
+|---|---|---|
+| Signed is | the deterministic CBOR of chapter 8 | the canonical JSON of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) (JCS) |
+| Form | `COSE_Sign1` ([RFC 9052](https://www.rfc-editor.org/rfc/rfc9052), tag 18), without its payload | element of a General JWS ([RFC 7515](https://www.rfc-editor.org/rfc/rfc7515), section 7.2.1), without its payload |
+| Element in CBOR | the `COSE_Sign1` itself | map with `protected` as text and `signature` as byte string |
+| Element in JSON | `{ "cose": "…" }`, its bytes in Base64url without padding | `{ "protected": "…", "signature": "…" }` |
+| `alg` | `ES256`, `ES384`, `ES512` | the same |
+| `kid` | COSE Key Thumbprint ([RFC 9679](https://www.rfc-editor.org/rfc/rfc9679), SHA-256) | JWK Thumbprint ([RFC 7638](https://www.rfc-editor.org/rfc/rfc7638), SHA-256) |
+| Also protected | `typ` = `"ocpi-cdr"` and `iat`, the time of signing in whole seconds | the same |
+
+**Which one.** A signer SHOULD use COSE, also where the CDR itself is sent as JSON:
+
+- It protects the units. In JSON the unit of a number is only in the text of OCPI, and a signature over
+  JSON does not cover it.
+- A point in time and a number have only one form in it, whatever a JSON library made of their text.
+
+JWS is for parties that have JSON and nothing else. A signer may also write both. **Whoever verifies MUST be
+able to verify both**, as the signer chooses.
+
+**What is signed** is the CDR without `signatures`. For everybody to get the same bytes, these rules are added:
+
+| | COSE | JWS |
+|---|---|---|
+| A number | in its shortest form: `12.340` as `4([-2, 1234])`, `5.0` as `5` | JCS does the same: `12.34`, `5`. More than 15 significant digits MUST NOT be used |
+| A point in time | in whole milliseconds at most | the text as received |
+| A quantity | with the unit and prefix of section 8.4 | without a unit |
+| `null`, an empty list, an empty object | left out | as received |
+| A property that neither OCPI nor this paper knows, and the `volume` of an unknown type | by its JSON type alone: a text as text, a number without a unit | as received |
+
+- Many JSON libraries drop zeros at the end of a number, and this must not break a signature. Only here do
+  the digits of section 8.3 not count.
+- **"As received" needs care with JWS.** A CDR that is signed with JWS is sent in the form a translation
+  from CBOR would give it: points in time as `2026-12-25T14:31:00Z`, with three decimal places only where the
+  milliseconds are not zero, and no `null`, no empty list and no empty object. Then the signature also
+  survives a hub that translates to CBOR and back. The receiver verifies before its JSON library turns
+  texts into dates.
+
+**One signature per role.** Each role signs with a key of its own, and each signature stands for itself: it
+covers the CDR, not the other signatures. One can be added without breaking those that are there.
+
+| Role | What it says with its signature |
 |---|---|
-| Form | `COSE_Sign1` ([RFC 9052](https://www.rfc-editor.org/rfc/rfc9052), tag 18), without its payload |
-| In CBOR | an element of `signatures` is the `COSE_Sign1` itself |
-| In JSON | an element is `{ "cose": "…" }` with its bytes in Base64url without padding |
-| Protected header | `alg` (1), `kid` (4), and with their names as text `typ` = `"ocpi-cdr"` and `iat`, the time of signing in whole seconds |
-| `alg` | `ES256`, `ES384` or `ES512` |
-| `kid` | the COSE Key Thumbprint of the public key ([RFC 9679](https://www.rfc-editor.org/rfc/rfc9679), SHA-256) |
+| CPO | this is what I charge |
+| HUB | this is what I received and passed on |
+| EMSP | this is what I accepted; for its own records or a later dispute |
 
-**What is signed** is the CDR without `signatures`, in the CBOR form of chapter 8. This is also so if the
-CDR is sent as JSON. The signature holds behind a hub that translates between the encodings, and it
-protects the units as well. For everybody to get the same bytes, these rules are added:
-
-1. **A number is written in its shortest form**: `12.340` is signed as `4([-2, 1234])`, `5.0` as `5`. Many
-   JSON libraries drop zeros at the end, and this must not break a signature. Only here do the digits of
-   section 8.3 not count.
-2. **A point in time** is signed in whole milliseconds at most.
-3. **A quantity** has the unit and prefix of section 8.4.
-4. **`null`, an empty list and an empty object** are left out.
-5. **A property that neither OCPI nor this paper knows** is signed by its JSON type alone: a text as text,
-   a number as a number without a unit. The same holds for the `volume` of an unknown type.
+The receiver knows from its configuration which key belongs to which role of which party. A signature does not
+name its role, and a receiver MUST NOT believe a role that a message claims. This is the same as for the
+[signer roles of OCPP](../RBAC/OCPPRoleBasedAccess.md). Only the signature of the CPO replaces the trust in a hub.
 
 **Who does what:**
 
 - **A hub passes the CDR on as it is**, with `signatures` and with properties it does not know (section 5.6).
-- **An EMSP that verifies** refuses a CDR with a wrong signature with `SecurityError`. The CPO MUST NOT
-  just send it again; somebody has to look.
+  It may add its own signature to the list.
+- **Whoever verifies** refuses a CDR with a wrong signature with `SecurityError`, also if another
+  signature is right. The CPO MUST NOT just send it again; somebody has to look.
 - **A missing signature is not an error in itself.** But a hub that changes a CDR can also remove its
   signature. If a CPO has announced that it signs, the EMSP notes this for the CPO and refuses its unsigned
   CDRs in the same way. Without this, the signature protects against mistakes only, not against a hub.
-- **The key comes from the CPO, not from the hub**: its thumbprint is exchanged together with the
+- **The key comes from the party itself, not from the hub**: its thumbprint is exchanged together with the
   contract. A signature with an unknown key counts as none.
 - **Old keys are kept**, marked as no longer valid for new CDRs, as long as CDRs signed with them are.
 - An EMSP that does not know `signatures` ignores the property.
 
 This works in OCPI 2.3.0 and 2.2.1, and also over HTTP. A CDR of 2.1.1 does not name its owner and is not
 signed. A translation between two versions of OCPI changes the CDR and ends the signature. Appendix A.6
-has an example.
+and A.7 have an example of each form.
 
 ---
 
 ## 8. The CBOR form
 
-On a connection with a `…cbor` subprotocol every message is one CBOR array in one binary frame. The
+A message in a binary frame is one CBOR array and nothing else (section 3.2). The
 rules are those of [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), chapter 3, applied to OCPI.
 
 ### 8.1 Frame and payload
@@ -1337,8 +1446,10 @@ digits are.
 
 ## 9. Other versions of OCPI
 
-The connection, the frames and the rules of chapter 5 are the same for every version; the name of the
-subprotocol says which one is meant. The payloads are the objects of the respective version.
+The connection, the frames and the rules of chapter 5 are the same for every version. Which one is meant
+is said by the action, as in `PutLocation.v2.2.1`, or else by the subprotocol (section 5.3). The payloads are the
+objects of the respective version. The examples of this chapter are from a connection with the
+subprotocol of the version they are about.
 
 ### 9.1 OCPI 2.2.1
 
@@ -1423,7 +1534,7 @@ section 11.2:
 ### 10.4 Overload
 
 - **Before it is read**: the length of a frame is checked against the limit before memory is taken.
-- **Per login**: one connection per version, at most 100 open requests, and a limit on the messages per
+- **Per login**: one connection, at most 100 open requests, and a limit on the messages per
   second that the operator can set. Whoever goes over it is not read for a while; TCP slows the sender
   down. If that does not help, the connection is closed with `1008`. There is no error code of its own for
   this (D17).
@@ -1435,9 +1546,11 @@ section 11.2:
 
 - The transport is configured. No node switches from `wss://` to `ws://` or to HTTP by itself because a
   connection failed.
-- A client that has been told to use CBOR does not fall back to JSON (section 3.2).
+- A side that has been told to use CBOR does not fall back to JSON (section 3.2). Without this setting a
+  peer that announces only JSON gets JSON, and with it numbers without a unit.
 - A higher version of OCPI is not a security feature, but an attacker who can suppress it can suppress
-  its extensions. As the subprotocol is negotiated inside TLS or SSH, only the server itself can do so.
+  its extensions. As subprotocol and encodings are agreed on inside TLS or SSH, only the other side itself can
+  do so.
 
 ### 10.6 Time
 
@@ -1455,6 +1568,8 @@ changes of the object by the rule *older news* of section 5.2.
   Otherwise two paths deliver changes in an unknown order.
 - **In this order**: agree on the login and exchange keys; connect; compare `GetVersionDetails`; fetch
   everything once with the `Get…s` actions; switch over the pushes; switch off the HTTP token.
+- **From one version to the next** and from JSON to CBOR on the same connection, one action at a time
+  (sections 3.2 and 5.3).
 - **One module at a time** is possible. `AuthorizeToken` and the commands gain the most.
 - **Translation.** As objects, codes and rules are those of OCPI, a gateway can translate in both
   directions without knowing the business: the tables of chapter 6 are the mapping. This is how a hub
@@ -1486,7 +1601,8 @@ As of WWCP_OCPI of 2026-12-20.
 
 | Paper | Implementation |
 |---|---|
-| `ocpi2.3.0json` and so on for JSON (section 3.2) | `ocpi2.3.0` and so on, without `json` |
+| JSON and CBOR on one connection, told apart by the frame, and `EVQI-Encodings` (section 3.2) | a connection has one encoding; CBOR has a subprotocol of its own, `ocpi2.3.0cbor` and so on |
+| namespaces and versions in actions, the subprotocol `ocpi`, `AmbiguousAction` (section 5.3) | not there; a connection has one version, and a request of another one ends locally with `WrongVersion` |
 | `transaction_limit` in `StartSession` (section 7.2), `signatures` of a CDR (section 7.5) | not there |
 | at most 100 open requests (section 5.2) | no limit |
 | all other actions of chapters 6 and 7 | over HTTP only, as far as they exist there |
@@ -1511,8 +1627,8 @@ implementation, and with the EVQI conformance tests.
 
 | | Question | Answer | Status |
 |---|---|---|---|
-| D1 | Names on the wire | `ocpiX.Y.Z` followed by the encoding (D2), `ocpi@open.charging.cloud` | decided 2026-11-21, built |
-| D2 | JSON and CBOR as two subprotocols per version | yes, both named: `ocpi2.3.0json` and `ocpi2.3.0cbor` | decided 2026-12-26; built with `ocpi2.3.0` for JSON |
+| D1 | Names on the wire | `ocpiX.Y.Z` and `ocpi`, `ocpi@open.charging.cloud` | decided 2026-11-21, built without `ocpi` |
+| D2 | JSON and CBOR | no subprotocols of their own; the kind of frame tells them apart, both can be mixed (section 3.2) | decided anew 2026-12-26, not built |
 | D3 | The login check is shared with OCPP | yes, in WWCP_Node | decided 2026-11-21, built |
 | D4 | One model for connections of OCPP and OCPI | the smallest form, with the connection types `EMSP` and `CPO` | decided 2026-11-21, built |
 | D5 | Can a login change its protocol | no: a station does not speak OCPI, a party does not speak OCPP | built |
@@ -1526,9 +1642,12 @@ implementation, and with the EVQI conformance tests.
 | D13 | Limits of the driver in StartSession | an optional `transaction_limit` after OCPP 2.1; the backend keeps counting (section 7.2) | decided 2026-12-26, not built |
 | D14 | More than one open request | yes, up to 100 | decided 2026-12-26, built without the limit |
 | D15 | Names of the two headers for a second connection | `EVQI-Connection-Token` and `EVQI-Previous-Connection`, for OCPP and OCPI | decided 2026-12-26, not built |
-| D16 | Signed messages | CDRs only, voluntary, COSE over the CBOR form (section 7.5) | decided 2026-12-26, not built |
+| D16 | Signed messages | CDRs only, voluntary, one signature per role; over CBOR (COSE, recommended) or canonical JSON (JWS), section 7.5 | decided 2026-12-26, not built |
 | D17 | A code of its own for too many requests | no; the connection is slowed down, and closed if need be | decided 2026-12-26 |
 | D18 | IANA registration of the subprotocols and of the subsystem | when a second, independent implementation exists | decided 2026-12-26 |
+| D19 | What a subprotocol means | only the default namespace; every action can name its namespace and version (section 5.3) | decided 2026-12-26, not built |
+| D20 | An action without a version, where the receiver has several and no default applies | `AmbiguousAction`; nothing is guessed | decided 2026-12-26, not built |
+| D21 | How a side learns that the other one can read CBOR | `EVQI-Encodings`, or `encodings` over SSH; without it JSON | decided 2026-12-26, not built |
 
 **Points in OCPI** that came up while writing this and that should be reported there: the role PTP is
 missing in the enumeration `Role`; StartSession has no limits for energy, time and
@@ -1570,6 +1689,9 @@ one example of an EVSE uses `floor` instead of `floor_level`.
 - [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)
 - [RFC 6455: The WebSocket Protocol](https://datatracker.ietf.org/doc/html/rfc6455)
 - [RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3](https://datatracker.ietf.org/doc/html/rfc8446)
+- [RFC 7515: JSON Web Signature (JWS)](https://datatracker.ietf.org/doc/html/rfc7515)
+- [RFC 7638: JSON Web Key (JWK) Thumbprint](https://datatracker.ietf.org/doc/html/rfc7638)
+- [RFC 8785: JSON Canonicalization Scheme (JCS)](https://datatracker.ietf.org/doc/html/rfc8785)
 - [RFC 8949: Concise Binary Object Representation (CBOR)](https://datatracker.ietf.org/doc/html/rfc8949)
 - [RFC 9052: CBOR Object Signing and Encryption (COSE): Structures and Process](https://datatracker.ietf.org/doc/html/rfc9052)
 - [RFC 9679: CBOR Object Signing and Encryption (COSE) Key Thumbprint](https://datatracker.ietf.org/doc/html/rfc9679)
@@ -1585,24 +1707,25 @@ written for it, not yet by the reference implementation.
 ### A.1 HELLO over SSH
 
 ```json
-{"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0json"],"maxMessageSize":67108864}
+{"subprotocols":["ocpi2.3.0","ocpi"],"encodings":["cbor","json"],"maxMessageSize":67108864}
 ```
 
 ```hex
-00 00 00 4D 01 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 73 22 3A 5B 22 6F 63 70 69 32 2E 33 2E 30
-63 62 6F 72 22 2C 22 6F 63 70 69 32 2E 33 2E 30 6A 73 6F 6E 22 5D 2C 22 6D 61 78 4D 65 73 73 61
-67 65 53 69 7A 65 22 3A 36 37 31 30 38 38 36 34 7D
+00 00 00 5C 01 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 73 22 3A 5B 22 6F 63 70 69 32 2E 33 2E 30
+22 2C 22 6F 63 70 69 22 5D 2C 22 65 6E 63 6F 64 69 6E 67 73 22 3A 5B 22 63 62 6F 72 22 2C 22 6A
+73 6F 6E 22 5D 2C 22 6D 61 78 4D 65 73 73 61 67 65 53 69 7A 65 22 3A 36 37 31 30 38 38 36 34 7D
 ```
 
 ### A.2 WELCOME over SSH
 
 ```json
-{"subprotocol":"ocpi2.3.0cbor","maxMessageSize":67108864}
+{"subprotocol":"ocpi2.3.0","encodings":["cbor","json"],"maxMessageSize":67108864}
 ```
 
 ```hex
-00 00 00 3A 02 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 22 3A 22 6F 63 70 69 32 2E 33 2E 30 63 62
-6F 72 22 2C 22 6D 61 78 4D 65 73 73 61 67 65 53 69 7A 65 22 3A 36 37 31 30 38 38 36 34 7D
+00 00 00 52 02 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 22 3A 22 6F 63 70 69 32 2E 33 2E 30 22 2C
+22 65 6E 63 6F 64 69 6E 67 73 22 3A 5B 22 63 62 6F 72 22 2C 22 6A 73 6F 6E 22 5D 2C 22 6D 61 78
+4D 65 73 73 61 67 65 53 69 7A 65 22 3A 36 37 31 30 38 38 36 34 7D
 ```
 
 ### A.3 PatchSession as CBOR
@@ -1643,7 +1766,7 @@ D9 AC DC 82 13 06 6C 62 65 66 6F 72 65 5F 74 61 78 65 73 C4 82 21 19 02 44 6C 6C
 | PriceComponent `price` | `0.49` | `4([-2, 49])` | `C4 82 21 18 31` |
 | Session `last_updated` | `"2026-12-25T14:30:00.250Z"` | `1(4([-3, 1798209000250]))` | `C1 C4 82 22 1B 00 00 01 A2 AD 9B D3 3A` |
 
-### A.6 A signed CDR
+### A.6 A CDR signed over CBOR (COSE)
 
 The CDR, without `signatures`:
 
@@ -1701,6 +1824,37 @@ and in JSON:
 
 The same signature verifies if the JSON says `12.34` instead of `12.340` or `14:31:00.000Z` instead of
 `14:31:00Z`, and after a translation to CBOR and back. It fails if the energy or the price is changed.
+
+### A.7 The same CDR signed over canonical JSON (JWS)
+
+The CDR of A.6 and the same key. Its canonical JSON has 912 bytes, with the SHA-256
+
+```hex
+4A 8A BE CE B7 C5 7E BA E3 06 14 44 8A 4B 20 7E AB AC 3D 51 0F 72 88 2D D7 63 80 0A D0 FF 3A 47
+```
+
+The protected header, encoded without white space, is
+
+```json
+{"alg": "ES256", "kid": "DOvxvJiAdIqVWIkFt5hDtCunXLF0BV4-JGv4f-ALSm0", "typ": "ocpi-cdr", "iat": 1798209060}
+```
+
+What is signed is, as in every JWS, `protected`, a dot, and the canonical JSON in Base64url. The element in JSON:
+
+```json
+{
+  "signatures": [
+    {
+      "protected": "eyJhbGciOiJFUzI1NiIsImtpZCI6IkRPdnh2SmlBZElxVldJa0Z0NWhEdEN1blhMRjBCVjQtSkd2NGYtQUxTbTAiLCJ0eXAiOiJvY3BpLWNkciIsImlhdCI6MTc5ODIwOTA2MH0",
+      "signature": "75geNDzQCrczt2P9TQ-j_jiMh0IOJE7Bv7rHczMPTE7gHcJ05En7jH6YNjlbgAbFNcOH0FSTKfcmBR3m1_7b8g"
+    }
+  ]
+}
+```
+
+This signature verifies if the JSON says `12.34` instead of `12.340`, and after a translation to CBOR and
+back. It fails if the JSON says `14:31:00.000Z` instead of `14:31:00Z`, where the one of A.6 still holds.
+Both can be in the list `signatures` of one CDR.
 
 ## License
 

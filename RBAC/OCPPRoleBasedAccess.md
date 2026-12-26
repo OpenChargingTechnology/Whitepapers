@@ -175,9 +175,9 @@ Operators can override default catalogue permissions or require multi-party quor
 |---|---|
 | `id` | Unique identifier of the policy entry within the table. |
 | `match.messageType` | Optional: `"Request"` (default; matches `CALL` and `SEND` for full backward compatibility with v0.2 policy tables), `"Response"` (matches `CALLRESULT`), `"Send"` (matches `SEND` only), or `"*"`. |
-| `match.action` | OCPP action name as on the wire (e.g., `"Reset"`, `"SetVariables"`, `"Authorize"`), or `"*"`. |
+| `match.action` | OCPP action name, resolved: without version, and with its namespace only where that is not `ocpp` (e.g., `"Reset"`, `"SetVariables"`, `"vendorXYZ.Reset"`), or `"*"`. The text in the frame does not count, as `ocpp.Reset.v2.1` is the same action ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6). |
 | `match.direction` | `"CSMS->CS"` or `"CS->CSMS"` (on a Local Controller, evaluated per facing side). |
-| `match.versions` | Optional list of subprotocols (`"ocpp1.6"`, `"ocpp2.0.1"`, `"ocpp2.1"`, `"ocpp2.1cbor"`); defaults to all versions. |
+| `match.versions` | Optional list of the versions of the action (`"ocpp1.6"`, `"ocpp2.0.1"`, `"ocpp2.1"`), whatever the subprotocol of the connection; defaults to all versions. |
 | `match.component`, `match.variable`, `match.instance`, `match.evse` | Optional Device Model target selectors for per-entry actions (`SetVariables`, `GetVariables`, `SetVariableMonitoring`, `GetReport`, `GetBaseReport`). |
 | `match.where` | Optional map of dotted payload field paths to closed operators (`equals`, `in`), e.g. `{ "type": { "in": ["Immediate", "ImmediateAndResume"] } }` or `{ "chargingProfile.chargingProfilePurpose": { "equals": "ChargingStationMaxProfile" } }`. |
 | `require` | `"Unsigned"`, `"AnySigner"` (at least 1 valid key holding any recognized role for this subject), `{ "anyOf": ["roleA", "roleB"], "count": k }` ($k \ge 1$ distinct keys each holding at least one listed role), or `{ "allOf": ["roleA", "roleB"] }` (at least one valid key for **every** listed role). |

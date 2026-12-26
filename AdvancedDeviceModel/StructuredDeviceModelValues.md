@@ -92,7 +92,7 @@ Standard OCPP v2.1 JSON schemas declare `attributeValue`, `value`, `actualValue`
 |---|---|
 | `OCPPString` | **Default.** Standard OCPP v2.0.1 / v2.1 string and CSV encoding. New types (`Array`, `Object`, `Any`) are serialized as compact JSON strings; `Binary` uses Base64url. Fully compliant with official OCA JSON schemas. |
 | `NativeJSON` | Native JSON values (`array`, `object`, `boolean`, `number`, `string`, `null`) carried directly in `attributeValue`, `oldAttributeValue`, `VariableAttribute.value`, `EventData.actualValue`, and `VariableCharacteristics.valuesList`. |
-| `NativeCBOR` | Native CBOR values (arrays, text-keyed maps, integers, booleans, Tag 1 timestamps, Tag 4 decimals, `bstr` binary, `null`) over an `ocpp2.1cbor` transport. |
+| `NativeCBOR` | Native CBOR values (arrays, text-keyed maps, integers, booleans, Tag 1 timestamps, Tag 4 decimals, `bstr` binary, `null`) in a CBOR message. |
 | `Native` *(request shorthand)* | Matches the active wire transport automatically: `NativeJSON` on JSON connections, `NativeCBOR` on CBOR connections. |
 
 ### 3.2 Request / Response Negotiation Rules
@@ -111,7 +111,7 @@ Standard OCPP v2.1 JSON schemas declare `attributeValue`, `value`, `actualValue`
 
 ### 3.3 Lossless Translation Across Mixed-Encoding Hops
 
-In multi-hop architectures (`Charging Station --CBOR--> Local Controller --JSON--> CSMS`), a Local Controller translating between `ocpp2.1cbor` and `ocpp2.1` (JSON) applies deterministic, lossless rules:
+In multi-hop architectures (`Charging Station --CBOR--> Local Controller --JSON--> CSMS`), a Local Controller translating between CBOR and JSON applies deterministic, lossless rules:
 
 - `NativeCBOR` ↔ `NativeJSON`: CBOR arrays ↔ JSON arrays; text-keyed CBOR maps ↔ JSON objects; CBOR `bstr` ↔ Base64url string (when variable `dataType = Binary`); Tag 1 ↔ RFC 3339 string; Tag 4 `decfrac` ↔ exact JSON decimal.
 - `Native*` ↔ `OCPPString`: `MemberList` / `SequenceList` arrays ↔ CSV strings (provided no element contains a comma; otherwise translation fails closed with `EncodingError`); `Array` / `Object` ↔ compact JSON string; primitives ↔ canonical string form.
@@ -344,7 +344,7 @@ In `NativeCBOR` diagnostic notation, appending a raw 32-byte SHA-256 certificate
 | ID | Phase | Scenario | Expected Result |
 |---|---|---|---|
 | **SV1** | P1 | `GetVariables` without `valueEncoding` on `MemberList`, `boolean`, `integer`, and `Object` variables. | All returned as standard `OCPPString` values (100 % legacy OCPP 2.1 compatible). |
-| **SV2** | P1 | `GetVariables` with `valueEncoding: "Native"` over JSON and over CBOR (`ocpp2.1cbor`). | `MemberList` as array, `boolean`/`integer` as native primitives, `Binary` as Base64url (JSON) / `bstr` (CBOR), `dateTime` as RFC 3339 (JSON) / Tag 1 (CBOR). |
+| **SV2** | P1 | `GetVariables` with `valueEncoding: "Native"` over JSON and over CBOR. | `MemberList` as array, `boolean`/`integer` as native primitives, `Binary` as Base64url (JSON) / `bstr` (CBOR), `dateTime` as RFC 3339 (JSON) / Tag 1 (CBOR). |
 | **SV3** | P1 | `SetVariables` sending legacy `"true"` and `"ACID,BASE"` alongside native `true` and `["ACID", "BASE"]`. | Both accepted when station supports native encoding; mismatched type (e.g., object for `integer`) rejected with `InvalidValue`. |
 | **SV4** | P1 | `Array` / `Object` containing commas, quotes, and Unicode inside elements (e.g., X.500 DN). | Round-trips losslessly in `NativeJSON` and `NativeCBOR` without CSV corruption. |
 | **SV5** | P1 | Value exceeding `MaxStructuredValueDepth` or `MaxStructuredValueBytes`, or containing duplicate object/map keys (JSON & CBOR). | Rejected with `InvalidValue` before applying any state change. |

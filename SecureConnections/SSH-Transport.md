@@ -1,6 +1,6 @@
 # OCPP over SSH
 
-**Version 0.3**, 2026-12-20
+**Version 0.4**, 2026-12-26
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSH stack, message protocol), [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (transport of networking nodes), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.x over SSH), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (shared SSH listener, access rules), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS)
 
 OCPP-J runs over WebSockets, and its security profiles over TLS. Profiles 2 and 3 need a server
@@ -242,8 +242,9 @@ sequenceDiagram
 
    | Property | Required | Meaning | WebSocket equivalent |
    |---|---|---|---|
-   | `subprotocols` | no | the OCPP versions the client speaks, by preference: `ocpp1.6`, `ocpp2.0.1`, `ocpp2.1`; at most 32 strings of 1 to 256 characters | `Sec-WebSocket-Protocol` |
+   | `subprotocols` | no | the default versions of OCPP the client offers, by preference: `ocpp1.6`, `ocpp2.0.1`, `ocpp2.1`, or `ocpp` without a default ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6); at most 32 strings of 1 to 256 characters | `Sec-WebSocket-Protocol` |
    | `maxMessageSize` | no | the largest TEXT or BINARY payload the client takes, a positive integer | - |
+   | `encodings` | no | the encodings the client can read, the preferred one first: `cbor`, `json`; `json` alone where it is left out (section 3.4) | `EVQI-Encodings` |
    | `networkingNodeId` | no | the networking node the client connects as, where it is not its login (section 4.1) | the last segment of the URL path |
    | `networkingMode` | no | `Standard` or `OverlayNetwork` (or `Unknown`), by name; never a number | `X-OCPP-NetworkingMode` |
    | `previousConnection` | no | the `connectionToken` of the client's last connection to this server (section 6.3) | `EVQI-Previous-Connection` |
@@ -267,6 +268,7 @@ sequenceDiagram
    |---|---|
    | `subprotocol` | the client's first choice that the server speaks; left out where the client offered none |
    | `maxMessageSize` | the largest TEXT or BINARY payload the server takes |
+   | `encodings` | the encodings the server can read, as in HELLO |
    | `connectionToken` | a fresh token for this connection, which the client presents as `previousConnection` next time (section 6.3); the analogue of `EVQI-Connection-Token` |
 
    - A client checks that the subprotocol chosen is one it offered, and waits 10 s for the answer.
@@ -285,6 +287,7 @@ sequenceDiagram
    | `hello-expected` | framing | the first frame was a well-formed frame of another kind |
    | `invalid-hello` | framing, OCPP binding | the first frame was a TEXT or BINARY frame with a payload, an oversized control frame or a frame of length 0; or the HELLO is not a JSON object, its subprotocols or size are malformed, `networkingNodeId` is not a valid id, or `networkingMode` is not one of the names |
    | `unsupported-subprotocol` | framing | the client offered versions, none of which the server speaks; the description names those it speaks |
+   | `unsupported-encoding` | OCPP binding | the server requires an encoding that the client has not announced |
    | `not-permitted` | OCPP binding | the login names no networking node, or the HELLO names a node the login may not act for (section 4.1) |
    | `connection-exists` | OCPP binding | the identity has a live connection this one may not take over (section 6.3); `retryAfter` says after how many seconds to try again, the analogue of `409` with `Retry-After` |
    | `refused` | framing | anything else, or a REFUSED without a code |
@@ -303,7 +306,14 @@ sequenceDiagram
 - **TEXT** carries exactly one OCPP-J message, as a WebSocket text frame does: a JSON array
   `[2, …]` CALL, `[3, …]` CALLRESULT, `[4, …]` CALLERROR, and in OCPP 2.1 also `[5, …]`
   CALLRESULTERROR and `[6, …]` SEND (OCPP 2.1 Part 4).
-- **BINARY** carries exactly one binary message, as a WebSocket binary frame does.
+- **BINARY** carries exactly one binary message, as a WebSocket binary frame does. This is either the same
+  array as CBOR, which starts with a byte from `0x80` to `0x9F`, or a message of the OCPP binary format,
+  which starts with its message type, `0x02` to `0x06`.
+- **Both can be mixed** on one connection. CBOR is sent only to a side that has announced it in
+  `encodings`, and an answer has the encoding of its request
+  ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), chapter 2).
+- **The subprotocol is only the default.** An action can name another version, as in
+  `BootNotification.v2.0.1` (section 2.6 there).
 - **Nothing else changes.** Message ids, timeouts, the one outstanding CALL per direction of OCPP
   1.6 and 2.0.1, error codes and the routing of OCPP 2.1's networking nodes are those of OCPP-J.
 
@@ -317,6 +327,7 @@ sequenceDiagram
 | TLS client certificate (profile 3) | SSH public key, or an SSH user certificate (section 10.5) |
 | server certificate and its chain | pinned host key, or a host certificate (section 10.4) |
 | `Sec-WebSocket-Protocol: ocpp2.1, ocpp2.0.1` | HELLO `subprotocols`, WELCOME `subprotocol` |
+| `EVQI-Encodings: cbor, json` | `encodings` in HELLO and WELCOME |
 | `X-OCPP-NetworkingMode` | HELLO `networkingMode` |
 | `101 Switching Protocols` | WELCOME |
 | `401` (credentials) | SSH user authentication fails |
@@ -339,6 +350,7 @@ sequenceDiagram
 | `1000` | a normal end; today also a connection replaced by a newer one of the same identity, reason `Newer connection detected!`, which EVQI replaces by `4000` and `4001` (section 6.3) |
 | `1001` | the server or client is going away, e.g. stopping |
 | `1002` | a protocol error: a malformed frame, an unknown kind below `0x80`, a handshake frame after the handshake, a control frame over 64 KiB |
+| `1003` | a message in an encoding that the receiver has not announced (section 3.4) |
 | `1007` | TEXT that is not valid UTF-8 |
 | `1009` | a TEXT or BINARY frame over the receiver's limit |
 
@@ -696,7 +708,8 @@ would, on the station's own SSH server:
 - **Versions.** `ocpp2.1`, `ocpp2.0.1` and `ocpp1.6` (decision 13). A subsystem has one handler,
   and a station runs one OCPP node per version. A handler in front of both nodes therefore reads
   the HELLO, chooses the version as the framing would, and hands the connection with its HELLO to
-  the node of that version, which answers with the WELCOME. In OCPP 1.6 such a request is for the
+  the node of that version, which answers with the WELCOME. Once actions can name another version
+  (section 3.4), it has to look at each request as well; this is not built yet. In OCPP 1.6 such a request is for the
   Central System, by that name, as in 2.x for the CSMS.
 - **Security events** (proposed, not reported yet): a tool signing in is a
   `MaintenanceLoginAccepted`, a failed attempt a `MaintenanceLoginFailed`, as OCPP 2.1 defines them
@@ -1239,6 +1252,8 @@ What decisions 2 to 15 asked for was built and pushed on 2026-11-10, Hermod's pa
 | Subsystem refused at the SSH level | retried | final, like a REFUSED (section 6.2) |
 | HELLO without `subprotocols` | welcomed without a subprotocol | refused by an OCPP server (section 3.3) |
 | WELCOME without `subprotocol` | accepted | refused by an OCPP client (section 3.3) |
+| JSON and CBOR on one connection, `encodings` and `unsupported-encoding` (sections 3.3 and 3.4) | a connection has one encoding; CBOR has the subprotocols `ocpp2.1cbor` and `ocpp1.6cbor` |
+| Versions and namespaces in the names of actions, the subprotocol `ocpp` (section 3.4) | not there |
 | Duplicate connections | the newest wins, CLOSE `1000`; REFUSED `connection-exists` and its `retryAfter` are read and honoured by the clients, but no server sends them yet | probe, `connectionToken` and `previousConnection`, `4000`/`4001` (decision 12, section 6.3): with phase R of EVQI Transport, for WebSocket and SSH alike |
 | PINGs of the station | every 30 s, fixed | every `OCPPCommCtrlr.WebSocketPingInterval`, which the station does not map yet (section 6.1) |
 | Slots | the instances of `SSHClientController` are named after the station's connections, which has no configuration slots | named after the slot (section 9.2) |

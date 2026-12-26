@@ -1,6 +1,6 @@
 # Signed OCPP Messages
 
-**Version 0.4**, 2026-12-15
+**Version 0.5**, 2026-12-26
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · companion specifications: [EVQI Role-Based Access Control](../RBAC/README.md), [OCPP Role-Based Access Control from Signed Requests and Responses](../RBAC/OCPPRoleBasedAccess.md), [RBAC for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md) · reference implementations: [OpenChargingCloud/WWCP_Core](https://github.com/OpenChargingCloud/WWCP_Core) (JWS/COSE signatures, protected header, signed data objects), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (the signed OCPP messages), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation) (station)
 
 TLS authenticates a hop, not an author. A Local Controller, a load balancer, a protocol gateway
@@ -84,7 +84,7 @@ request and response, and of every OCPP 2.1 SEND message:
    - The same field set serves two encodings:
      - the embedded `signatures` array, as a detached General JWS over the RFC 8785 (JCS)
        canonicalization of the received payload;
-     - `COSE_Sign1` over deterministic CBOR on EVQI's CBOR channels (`ocpp2.1cbor`, `ocpp1.6cbor`),
+     - `COSE_Sign1` over deterministic CBOR in EVQI's CBOR messages,
        surviving JSON ↔ CBOR translation hops.
    - The OCPP 2.1 `<Action>-Signed` wrapper is not used; a standard peer is sent no signature (Q9).
 2. **Role-based access control and provisioning** — consolidated in **[OCPP Role-Based Access Control from Signed Requests and Responses](../RBAC/OCPPRoleBasedAccess.md)** and **[RBAC for the OCPP v2.x Device Model](../AdvancedDeviceModel/RoleBasedDeviceModelAccess.md)**:
@@ -567,7 +567,7 @@ Every signature carries a protected header. Its fields are signed together with 
 | `alg` | `ES256`, `ES384`, `ES512`, `EdDSA`, `ESB256` (brainpool, where metrology demands it), later ML-DSA (EVQI 7.2) | M | M | M |
 | `kid` | key id: the RFC 7638 JWK thumbprint (SHA-256, base64url) of the public key, or the RFC 9679 COSE key thumbprint for COSE | M¹ | M¹ | M¹ |
 | `x5t#S256` | SHA-256 of the DER signing certificate, when the key is certified (OCPP 2.1 §7.4) | O¹ | O¹ | O¹ |
-| `OCPPVersion` | the WebSocket subprotocol: `ocpp1.6`, `ocpp2.0.1`, `ocpp2.1` | M | M | M |
+| `OCPPVersion` | the version of the action³: `ocpp1.6`, `ocpp2.0.1`, `ocpp2.1` | M | M | M |
 | `OCPPMessageTypeId` | 2, 3, 5 or 6 | M | M | M |
 | `OCPPAction` | the action (for a response: the action of the request), as in OCPP 2.1 §7 | M | M | M |
 | `OCPPMessageId` | the message ID of the frame (a response: that of the request) | M | M | M |
@@ -582,11 +582,17 @@ Every signature carries a protected header. Its fields are signed together with 
 
 ¹ At least one of `kid` and `x5t#S256`.
 ² Mandatory when the signer is not the sender of the frame (section 4.3).
+³ The resolved name counts, not the text in the frame and not the subprotocol of the connection
+([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6). `BootNotification` on an `ocpp2.0.1`
+connection and `BootNotification.v2.0.1` on any other are both `OCPPAction` = `BootNotification` and
+`OCPPVersion` = `ocpp2.0.1`, so a signature survives a hop with another default version. An action of
+another namespace keeps it, and has the version alone: `vendorXYZ.BootNotification` and `2.0.1`. A signed
+request MUST have a version, from its name or from the subprotocol.
 
 **Verification rules** (in addition to the signature itself):
 
 - **Header against frame.** `OCPPVersion`, `OCPPMessageTypeId`, `OCPPAction` and
-  `OCPPMessageId` equal the frame and the connection.
+  `OCPPMessageId` equal the frame, its action resolved as in note 3.
 - **Destination.** For a request or SEND, `OCPPDestination` is the verifying node itself, or a
   group it belongs to. A response is not checked for it. A node is known to its peers under
   aliases (`CSMS`, `CentralSystem`), and the response binding below ties a response to its
@@ -619,8 +625,7 @@ standard peer a node signs nothing.
    - Towards a peer that validates the 2.1 schemas, the array would have to travel inside
      `customData` (`"vendorId": "org.openchargingcloud.signatures"`), which the schemas allow.
      This is not built, and such a peer is sent no signature (Q9).
-2. **COSE** (CBOR connections: EVQI channels, and OCPP 2.1 as CBOR over the subprotocol
-   `ocpp2.1cbor`).
+2. **COSE** (messages in CBOR, and those in JSON where the signer chooses it).
    - A `COSE_Sign1` (RFC 9052, tag 18) with a **detached payload**. `alg` is the COSE
      algorithm under label 1, `kid` under label 4 and `crit` under label 2; every other field
      of section 4.1 keeps its name, as a text label in the protected header (EVQI 7.2).
@@ -644,6 +649,22 @@ standard peer a node signs nothing.
    - Several signers are several `COSE_Sign1` next to each other. `COSE_Sign` with several
      signers in one structure, and countersignatures (RFC 9338) of a forwarding node, are
      not built.
+
+**Which one: COSE is recommended** (Q28), also for a message that is sent as JSON. Both can be computed
+for JSON, as both sign a canonical form: JCS for the JWS, deterministic CBOR for COSE. But the CBOR
+says more:
+
+- A quantity carries its unit, and the signature covers it. In JSON the unit is often only in the
+  text of the specification.
+- Decimals are exact. JCS writes a number as a binary floating-point number would have it.
+- A point in time has one form. JCS signs its text, so a node that reads a time and writes it again
+  (`…:00Z`, `…:00.000Z`) breaks the signature.
+- The signature holds on every hop, whichever encoding that hop has.
+
+The JWS stays for signers and verifiers that have JSON and nothing else. Both can be in one message,
+and each role signs with its own key in either form
+([OCPP Role-Based Access Control](../RBAC/OCPPRoleBasedAccess.md)). What a node writes where nothing is
+said is a different question (Q25).
 
 The verifier builds the same decision input from both: header fields, key, payload and
 validity. Policy and roles (chapter 5) see no difference.
@@ -781,8 +802,8 @@ What the implementation does:
   - `exp` and `OCPPNonce` are read, but not written yet.
 - **Binding.** The node's OCPP adapter binds its policy to the node.
   - `OCPPSource` is the node's identity.
-  - `OCPPVersion` is the WebSocket subprotocol of the library (`ocpp2.1`, `ocpp1.6`), not yet that
-    of each connection.
+  - `OCPPVersion` is the WebSocket subprotocol of the library (`ocpp2.1`, `ocpp1.6`), not yet the
+    version of each action.
   - A policy refuses to be bound to a second node.
 - **Verifying.** The adapters hand the payload as received to the policy, so that unknown fields
   are covered (F7).
@@ -855,7 +876,7 @@ On the cryptographic side of Phase 4 (built on 2026-11-13 in `WWCP_Core` 627372c
    cc333ecb, and `signatureFormats` of a connection in ChargingStation 3574244.
 3. Role certificates with the EVQI role extension follow.
 4. Binary messages get COSE_Sign1 with the header of section 4.1 (F17, Q19).
-5. `OCPPVersion` names the subprotocol of each connection (Q17).
+5. `OCPPVersion` names the version of the action (section 4.1, note 3; Q17).
 
 ### Phase 6: intermediaries
 
@@ -896,7 +917,7 @@ Q10–Q12 are maintained in [OCPP Role-Based Access Control §8.2](../RBAC/OCPPR
 | Q14 | Where do the papers live? | `SignedMessages/` for the cryptographic signature format; [`RBAC/`](../RBAC/README.md) for signer roles, policy evaluation, and provisioning. |
 | Q15 | When do nodes whose messages pass a relay that renumbers them (`WWCP_OCPP`'s Local Controller) sign with `OCPPMessageId: "*"` and `OCPPNonce`? | When the operator sets it: `SignaturePolicy.NonceInsteadOfMessageId`, off by default. Signed messages through such a relay need it. |
 | Q16 | Is `OCPPDestination` checked on responses too? | No (section 4.1). The message id and `OCPPRequestHash` bind a response more tightly than a name, and nodes are known under aliases (`CSMS`, `CentralSystem`). Responder identity is enforced by subject-bound RBAC ([OCPPRoleBasedAccess §5](../RBAC/OCPPRoleBasedAccess.md#5-response-callresult-authorization-in-both-directions)). |
-| Q17 | Does `OCPPVersion` name the library's protocol or each connection's? | The library's for now (`ocpp2.1`, `ocpp1.6`), which keeps 1.6 and 2.x apart. Each connection's comes with phase 5. |
+| Q17 | Does `OCPPVersion` name the library's protocol, each connection's or the action's? | The action's, as one connection can carry several versions (section 4.1, note 3, decided on 2026-12-26). The implementation still writes the library's (`ocpp2.1`, `ocpp1.6`), which keeps 1.6 and 2.x apart. |
 | Q18 | Does a signer write `exp` by default? | No. The verifier's `MaxSignatureAge` applies. `exp` is written only where a signer sets it explicitly, e.g. for a command signed in advance. |
 | Q19 | When do binary messages get a form that binds the frame (F17)? | With phase 5: `COSE_Sign1` with the header of section 4.1. Until then they keep format 0, with the semantics of phase 1. |
 | Q20 | What happens to `SecureDataTransfer` without authentication (F11)? | AES-CTR stays as it is. AES-GCM is added as a second method, selected by `Parameter` (section 2.6), and built. |
@@ -907,6 +928,7 @@ Q10–Q12 are maintained in [OCPP Role-Based Access Control §8.2](../RBAC/OCPPR
 | Q25 | Which signatures does a node write where nothing is said? | The embedded JWS alone. A node writes COSE, or both, only where it is set to (`Formats`); it verifies every signature it can read. |
 | Q26 | Which COSE algorithm identifiers? | `ES256`, `ES384` and `ES512` are written, as for the JWS. The fully-specified `ESP256`, `ESP384` and `ESP512` of RFC 9864 are read as well. |
 | Q27 | How is `Formats` "per connection" where a node signs before it sends? | The policy asks, for each message it signs, what the connection that message leaves over says (`signatureFormats`); where the connection says nothing, the policy's own `Formats` applies. |
+| Q28 | Which of the two forms is recommended? | COSE over deterministic CBOR, also for messages sent as JSON (section 4.2, decided on 2026-12-26). The JWS over canonical JSON stays valid. The default of the implementation is still the JWS alone (Q25), until peers can be expected to read COSE. |
 
 ---
 

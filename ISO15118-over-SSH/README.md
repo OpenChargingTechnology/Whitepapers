@@ -831,6 +831,9 @@ The numbers are those of version 0.1; question 1 became D1.
 
 ## 14. Relation to other white papers
 
+- [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6, reserves the namespace `15118` for messages of
+  ISO 15118 in JSON or CBOR, with `15118.v2` and `15118.v20` for the two parts. This is for other
+  connections. The subsystem of this paper carries V2GTP unchanged and has no subprotocols.
 - [OCPP over SSH](../SecureConnections/SSH-Transport.md): the same idea between station and back end, from which
   this paper takes the naming of the subsystem, the confinement of logins, the host key mechanisms
   and the rejected alternatives. It needs a framing of its own because a WebSocket has frames; this

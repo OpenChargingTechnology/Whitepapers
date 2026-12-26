@@ -1155,9 +1155,10 @@ with IANA on 2026-08-19).
   (`[MessageTypeId, MessageId, Action, Payload]`), sent in WebSocket **binary** frames. In
   version 1 the payload is a CBOR map with the field names of the OCPP JSON schemas as text keys;
   integer keys for further compactness are an option for later (chapter 15).
-- **Negotiation per channel:** the representation is part of the capability negotiation
-  (`representations: ["cbor", "json"]`) and fixed for the lifetime of a channel
-  (`EVQI-Channel: …; repr=cbor`). The control channel stays JSON towards legacy peers.
+- **Negotiation per channel:** each side announces what it can read (`EVQI-Encodings: cbor, json`), and
+  every frame shows what it is: text is JSON, binary is CBOR
+  ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), chapter 2). `EVQI-Channel: …; repr=cbor`
+  names the preferred representation of a channel. Towards legacy peers it stays JSON.
 - **Gateways to JSON-only peers:** [metrological-text.md](../MetrologicalCBOR/metrological-text.md)
   defines the text form of a metrological value and the CBOR ↔ JSON document conversion. A
   signature covers CBOR bytes, though, so a gateway must carry a signed object **unchanged** (as a
