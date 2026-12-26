@@ -181,7 +181,7 @@ The *NotifyWebPaymentStarted* will not change any charging station or EVSE statu
 
 #### OCPI NotifyWebPaymentStarted
 
-The QR Code backend sends an optional NotifyWebPaymentStarted command including the EVSE identification and a timeout to the **OCPI command module of the CSMS** in order to inform the CPO about a started web payment process. This command is similar to its OCPP counterpart with the only difference, that the *EVSE Identifcation* will use the ISO 15118 (eMI3) EV Roaming data format like e.g.: `DE*GEF*E12345678*1` as default. Alternatively the command can use the OCPI `location_id` together with the `evse_uid` for legacy use cases. One of the two is required: either the `evse_id`, or both `location_id` and `evse_uid`. When all three are given, they must identify the same EVSE, otherwise the command is invalid. The `response_url` is optional, as in most cases there will be no interesting response from the CSMS and/or charging station back to the QR code backend.
+The QR Code backend sends an optional NotifyWebPaymentStarted command including the EVSE identification and a timeout to the **OCPI command module of the CSMS** in order to inform the CPO about a started web payment process. The command follows the other commands of OCPI, e.g. *StartSession*: The EVSE is identified by its `location_id` and `evse_uid`, which the QR code backend knows from the OCPI locations module of the CPO, where it can look them up by the *EVSE Identification* of the QR code. This `evse_id` in the ISO 15118 (eMI3) EV Roaming data format, e.g. `DE*GEF*E12345678*1`, can be sent additionally to support debugging and logging. As for every OCPI command the `response_url` is required, even when the QR code backend is not interested in the result.
 
 For improved compatibility with OCPP v2.x this OCPI request/response also allows a *CustomData* JSON object. This field should be forwarded as it is from the CSMS to the charging station and vice versa.
 
@@ -193,15 +193,13 @@ POST https://ocpi.example.com/cpo/2.3.0/commands/NOTIFY_WEB_PAYMENT_STARTED
 
 |Property Name|M/O|Type|JSON Type|Description|
 |-|-|-|-|-|
-|response_url|O|URL|String|URL that the CommandResult POST should be sent to. This URL might contain a unique Id to be able to distinguish between NotifyWebPaymentStarted commands.
-|evse_id|C|EVSE Id|String|The identification of the EVSE for which a WebPayment process shall be started *(ISO 15118 format, e.g. DE\*GEF\*E12345678\*1)*. Required, unless `location_id` and `evse_uid` are given.|
-|location_id|C|Location Id|String|The identification of the location for which a WebPayment process shall be started. Required together with `evse_uid`, unless `evse_id` is given.|
-|evse_uid|C|EVSE UId|String|The unique identification of the EVSE for which a WebPayment process shall be started. Required together with `location_id`, unless `evse_id` is given.|
+|response_url|M|URL|String|URL that the CommandResult POST should be sent to. This URL might contain a unique Id to be able to distinguish between NotifyWebPaymentStarted commands.
+|location_id|M|Location Id|String|The identification of the location for which a WebPayment process shall be started.|
+|evse_uid|M|EVSE UId|String|The unique identification of the EVSE for which a WebPayment process shall be started.|
+|evse_id|O|EVSE Id|String|An optional identification of the EVSE for which a WebPayment process shall be started. This can support debugging and logging, but is not required as the EVSE can be identified by the combination of location_id and evse_uid *(ISO 15118 format, e.g. DE\*GEF\*E12345678\*1)*.|
 |connector_id|O|Connector Id|String|An optional identification of the connector for which a WebPayment process shall be started. This field is required when the capability: START_SESSION_CONNECTOR_REQUIRED is set on the EVSE.|
 |timeout|M|TimeSpan|Integer (seconds)|The timeout after which the WebPayment process is considered failed of aborted. Should be <= 5 minutes.|
 |customData|O|-|Object|Optional custom OCPP data to be forwarded to the charging station.|
-
-*M = mandatory, O = optional, C = conditional, see description*
 
 **OCPI NotifyWebPaymentStarted Command Result**
 
@@ -379,7 +377,7 @@ With the *NotifyWebPaymentFailed* request the QR code backend can inform the CSM
 
 #### OCPI NotifyWebPaymentFailed
 
-The QR Code backend sends an optional NotifyWebPaymentFailed command including the EVSE identification and an additional multi-language error message to the **OCPI command module of the CSMS** in order to inform the CPO about a canceled or failed web payment process. This command is similar to its OCPP counterpart with the only difference, that the *EVSE Identifcation* will use the ISO 15118 (eMI3) EV Roaming data format like e.g.: `DE*GEF*E12345678*1` as default. Alternatively the command can use the OCPI `location_id` together with the `evse_uid` for legacy use cases. One of the two is required: either the `evse_id`, or both `location_id` and `evse_uid`. When all three are given, they must identify the same EVSE, otherwise the command is invalid. The `response_url` is optional, as in most cases there will be no interesting response from the CSMS and/or charging station back to the QR code backend.
+The QR Code backend sends an optional NotifyWebPaymentFailed command including the EVSE identification and an additional multi-language error message to the **OCPI command module of the CSMS** in order to inform the CPO about a canceled or failed web payment process. The command follows the other commands of OCPI, e.g. *StartSession*: The EVSE is identified by its `location_id` and `evse_uid`, which the QR code backend knows from the OCPI locations module of the CPO, where it can look them up by the *EVSE Identification* of the QR code. This `evse_id` in the ISO 15118 (eMI3) EV Roaming data format, e.g. `DE*GEF*E12345678*1`, can be sent additionally to support debugging and logging. As for every OCPI command the `response_url` is required, even when the QR code backend is not interested in the result.
 
 For improved compatibility with OCPP v2.x this OCPI request/response also allows a *CustomData* JSON object. This field should be forwarded as it is from the CSMS to the charging station and vice versa.
 
@@ -391,15 +389,13 @@ POST https://ocpi.example.com/cpo/2.3.0/commands/NOTIFY_WEB_PAYMENT_FAILED
 
 |Property Name|M/O|Type|JSON Type|Description|
 |-|-|-|-|-|
-|response_url|O|URL|String|URL that the CommandResult POST should be sent to. This URL might contain a unique Id to be able to distinguish between NotifyWebPaymentStarted commands.
-|evse_id|C|EVSE Id|String|The identification of the EVSE at which the WebPayment process was aborted or failed *(ISO 15118 format, e.g. DE\*GEF\*E12345678\*1)*. Required, unless `location_id` and `evse_uid` are given.|
-|location_id|C|Location Id|String|The identification of the location at which the WebPayment process was aborted or failed. Required together with `evse_uid`, unless `evse_id` is given.|
-|evse_uid|C|EVSE UId|String|The unique identification of the EVSE at which the WebPayment process was aborted or failed. Required together with `location_id`, unless `evse_id` is given.|
+|response_url|M|URL|String|URL that the CommandResult POST should be sent to. This URL might contain a unique Id to be able to distinguish between NotifyWebPaymentStarted commands.
+|location_id|M|Location Id|String|The identification of the location at which the WebPayment process was aborted or failed.|
+|evse_uid|M|EVSE UId|String|The unique identification of the EVSE at which the WebPayment process was aborted or failed.|
+|evse_id|O|EVSE Id|String|An optional identification of the EVSE at which the WebPayment process was aborted or failed. This can support debugging and logging, but is not required as the EVSE can be identified by the combination of location_id and evse_uid *(ISO 15118 format, e.g. DE\*GEF\*E12345678\*1)*.|
 |connector_id|O|Connector Id|String|An optional identification of the connector at which the WebPayment process was aborted or failed. This field is required when the capability: START_SESSION_CONNECTOR_REQUIRED is set on the EVSE.|
 |error_message|O|DisplayText[]|Array&lt;Object&gt;|An optional error message why the WebPayment process was aborted or failed.|
 |customData|O|-|Object|Optional custom OCPP data to be forwarded to the charging station.|
-
-*M = mandatory, O = optional, C = conditional, see description*
 
 **OCPI NotifyWebPaymentFailed Command Result**
 

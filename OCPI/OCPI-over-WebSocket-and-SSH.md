@@ -994,28 +994,29 @@ role of an EMSP, tells the CPO:
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `NotifyWebPaymentStarted` | `R POST NOTIFY_WEB_PAYMENT_STARTED` | EMSP or PTP, CPO | `id?`, an EVSE, `connector_id?, timeout, customData?` | CommandResponse, `customData?` | `commands:run` |
-| `NotifyWebPaymentFailed` | `R POST NOTIFY_WEB_PAYMENT_FAILED` | EMSP or PTP, CPO | `id?`, an EVSE, `connector_id?, error_message?, customData?` | CommandResponse, `customData?` | `commands:run` |
+| `NotifyWebPaymentStarted` | `R POST NOTIFY_WEB_PAYMENT_STARTED` | EMSP or PTP, CPO | `id, location_id, evse_uid, evse_id?, connector_id?, timeout, customData?` | CommandResponse, `customData?` | `commands:run` |
+| `NotifyWebPaymentFailed` | `R POST NOTIFY_WEB_PAYMENT_FAILED` | EMSP or PTP, CPO | `id, location_id, evse_uid, evse_id?, connector_id?, error_message?, customData?` | CommandResponse, `customData?` | `commands:run` |
 
 ```json
-[2, "21", "NotifyWebPaymentStarted", { "evse_id": "DE*GEF*E12345678*1", "timeout": 180 }]
+[2, "21", "NotifyWebPaymentStarted", { "id": "web-4711", "location_id": "LOC1", "evse_uid": "3256",
+                                       "evse_id": "DE*GEF*E12345678*1", "timeout": 180 }]
 ```
 
 ```json
-[2, "22", "NotifyWebPaymentFailed",  { "evse_id": "DE*GEF*E12345678*1",
+[2, "22", "NotifyWebPaymentFailed",  { "id": "web-4712", "location_id": "LOC1", "evse_uid": "3256",
                                        "error_message": [ { "language": "en",
                                                             "text": "The card was declined." } ] }]
 ```
 
-- **Which EVSE**: either by its `evse_id`, which the backend knows from the QR code, **or** by
-  `location_id` and `evse_uid`. If all three are there they must mean the same EVSE; otherwise the answer
-  is `FormationViolation`. An unknown EVSE is `NotFound` with `2003`. The tables of the QR code paper
-  required the latter two until 2026-12-25; they now have the same rule.
+- **Which EVSE**: `location_id` and `evse_uid`, as in the other commands of OCPI. The backend knows the
+  `evse_id` from the QR code and finds the two in the locations of the CPO (`GetLocations`, `PutLocation`);
+  it needs the `location_id` for `StartSession` anyway. The `evse_id` MAY be sent as well, for logs; the
+  receiver does not look the EVSE up by it. An unknown location or EVSE is `NotFound` with `2003`.
 - **`connector_id`** is required where the EVSE has the capability `START_SESSION_CONNECTOR_REQUIRED`.
 - **`timeout`** in seconds, at most 300. Until then the CPO lets nobody else start or reserve there.
   The message may be repeated to extend the time; `0` takes it back without a word to the driver.
-- **`id` is optional.** Without it there is no `CommandResult`; the backend rarely needs one. With it the
-  result comes as for every command, with `customData` of the station in `result`.
+- **`id`** is required and brings a `CommandResult`, as for every command (section 5.8), with
+  `customData` of the station in `result`.
 - **`customData`** goes unchanged to the station in the OCPP message of the same name, and back.
 - **Then the session starts** with `StartSession`. The reference of the payment service provider
   (`pspRef`) is the `uid` of a token of the type `AD_HOC_USER` and the `authorization_reference`; the CPO
@@ -1398,7 +1399,6 @@ As of WWCP_OCPI of 2026-12-20.
 | commands also from a PTP (section 6.8) | only an EMSP may send them |
 | `details.status_code` in errors (section 5.7) | `details` is empty |
 | ids of 1 to 36 characters | any text that is not empty |
-| a web payment by its `evse_id` alone (section 7.2) | over HTTP, `location_id`, `evse_uid` and `response_url` are required |
 | `4000`, `4001` and the connection token (section 3.8) | the newer connection replaces the older one, as in OCPP over SSH |
 | limits per login (section 10.4) | only the limit of the message size |
 
@@ -1426,7 +1426,7 @@ implementation, and with the EVQI conformance tests.
 | D9 | The object is the payload where it names its owner and id | yes | built for `PutLocation` and `PutClientInfo`, otherwise proposed |
 | D10 | `id` instead of `response_url` | yes, `response_url` is never called | `id` built, the rest proposed |
 | D11 | Units of the CBOR form | those of OCPI, not converted to SI | proposed |
-| D12 | A web payment names the EVSE by `evse_id`, or by `location_id` and `evse_uid` | either | decided 2026-12-25, the QR code paper is changed accordingly |
+| D12 | How a web payment names the EVSE | by `location_id` and `evse_uid`, as OCPI and the code do; `evse_id` is only additional | decided 2026-12-26, the QR code paper says the same |
 | D13 | `maxTime`, `maxPrice`, `maxKWh` in StartSession | not yet; the backend stops the session | open |
 | D14 | More than one open request | yes, up to 100 | built without the limit |
 | D15 | Neutral names for `OCPP-Connection-Token` and `OCPP-Previous-Connection` | to be decided with EVQI Transport | open |
