@@ -28,7 +28,7 @@ This paper defines OCPI in that form:
 The objects of OCPI (Location, Session, CDR, Tariff, Token and so on) stay exactly as OCPI defines
 them. This paper defines how they travel, not what they are.
 
-*Status*: version 0.3, a draft. The connection, the frames and seven messages are built in the
+*Status*: version 0.3, a draft. The connection, the frames and 35 messages are built in the
 reference implementations (chapter 12). The main decisions are made (chapter 13), but all other
 messages, the units of the CBOR form and the signed CDRs are not built yet, and details may change when
 they are. This paper replaces the
@@ -838,16 +838,16 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `GetLocations` | `S GET locations` | EMSP, CPO | section 5.5 | list `locations` | `locations:read` |
-| `GetLocation` | `S GET {location_id}`, `R GET {o}/{location_id}` | EMSP or CPO, the other | `owner, location_id` | Location | `locations:read` |
-| `GetEVSE` | the same with `/{evse_uid}` | EMSP or CPO, the other | `owner, location_id, evse_uid` | EVSE | `locations:read` |
-| `GetConnector` | the same with `/{connector_id}` | EMSP or CPO, the other | `owner, location_id, evse_uid, connector_id` | Connector | `locations:read` |
+| `GetLocations` **built** | `S GET locations` | EMSP, CPO | section 5.5 | list `locations` | `locations:read` |
+| `GetLocation` **built** | `S GET {location_id}`, `R GET {o}/{location_id}` | EMSP or CPO, the other | `owner, location_id` | Location | `locations:read` |
+| `GetEVSE` **built** | the same with `/{evse_uid}` | EMSP or CPO, the other | `owner, location_id, evse_uid` | EVSE | `locations:read` |
+| `GetConnector` **built** | the same with `/{connector_id}` | EMSP or CPO, the other | `owner, location_id, evse_uid, connector_id` | Connector | `locations:read` |
 | `PutLocation` **built** | `R PUT {o}/{location_id}` | CPO, EMSP | Location | `{}` | `locations:edit` |
-| `PutEVSE` | `R PUT …/{evse_uid}` | CPO, EMSP | `owner, location_id, evse` | `{}` | `locations:edit` |
-| `PutConnector` | `R PUT …/{connector_id}` | CPO, EMSP | `owner, location_id, evse_uid, connector` | `{}` | `locations:edit` |
-| `PatchLocation` | `R PATCH {o}/{location_id}` | CPO, EMSP | `owner, location_id, patch` | `{}` | `locations:edit` |
+| `PutEVSE` **built** | `R PUT …/{evse_uid}` | CPO, EMSP | `owner, location_id, evse` | `{}` | `locations:edit` |
+| `PutConnector` **built** | `R PUT …/{connector_id}` | CPO, EMSP | `owner, location_id, evse_uid, connector` | `{}` | `locations:edit` |
+| `PatchLocation` **built** | `R PATCH {o}/{location_id}` | CPO, EMSP | `owner, location_id, patch` | `{}` | `locations:edit` |
 | `PatchEVSE` **built** | `R PATCH …/{evse_uid}` | CPO, EMSP | `owner, location_id, evse_uid, patch` | `{}` | `locations:edit` |
-| `PatchConnector` | `R PATCH …/{connector_id}` | CPO, EMSP | `owner, location_id, evse_uid, connector_id, patch` | `{}` | `locations:edit` |
+| `PatchConnector` **built** | `R PATCH …/{connector_id}` | CPO, EMSP | `owner, location_id, evse_uid, connector_id, patch` | `{}` | `locations:edit` |
 
 - **A status change is a `PatchEVSE`** with `status` and `last_updated`, about 150 bytes of JSON. It is
   by far the most frequent message of OCPI.
@@ -862,11 +862,11 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `GetSessions` | `S GET sessions` | EMSP, CPO | section 5.5, `date_from` is required | list `sessions` | `sessions:read` |
-| `GetSession` | `R GET {o}/{session_id}` | CPO, EMSP | `owner, session_id` | Session | `sessions:read` |
-| `PutSession` | `R PUT {o}/{session_id}` | CPO, EMSP | Session | `{}` | `sessions:edit` |
-| `PatchSession` | `R PATCH {o}/{session_id}` | CPO, EMSP | `owner, session_id, patch` | `{}` | `sessions:edit` |
-| `SetChargingPreferences` | `S PUT {session_id}/charging_preferences` | EMSP, CPO | `owner, session_id, charging_preferences` | `{result}` | `sessions:run` |
+| `GetSessions` **built** | `S GET sessions` | EMSP, CPO | section 5.5, `date_from` is required | list `sessions` | `sessions:read` |
+| `GetSession` **built** | `R GET {o}/{session_id}` | CPO, EMSP | `owner, session_id` | Session | `sessions:read` |
+| `PutSession` **built** | `R PUT {o}/{session_id}` | CPO, EMSP | Session | `{}` | `sessions:edit` |
+| `PatchSession` **built** | `R PATCH {o}/{session_id}` | CPO, EMSP | `owner, session_id, patch` | `{}` | `sessions:edit` |
+| `SetChargingPreferences` **built** | `S PUT {session_id}/charging_preferences` | EMSP, CPO | `owner, session_id, charging_preferences` | `{result}` | `sessions:run` |
 
 - `charging_periods` in a `patch` are added to those that are there, as in OCPI; everything else in
   a `patch` replaces.
@@ -877,9 +877,9 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `GetCDRs` | `S GET cdrs` | EMSP, CPO | section 5.5 | list `cdrs` | `cdrs:read` |
-| `GetCDR` | `R GET <URL of the CDR>` | CPO, EMSP | `owner, cdr_id` | CDR | `cdrs:read` |
-| `PostCDR` | `R POST cdrs` | CPO, EMSP | CDR | `{}` | `cdrs:edit` |
+| `GetCDRs` **built** | `S GET cdrs` | EMSP, CPO | section 5.5 | list `cdrs` | `cdrs:read` |
+| `GetCDR` **built** | `R GET <URL of the CDR>` | CPO, EMSP | `owner, cdr_id` | CDR | `cdrs:read` |
+| `PostCDR` **built** | `R POST cdrs` | CPO, EMSP | CDR | `{}` | `cdrs:edit` |
 
 - **No URL.** Over HTTP the EMSP answers with a URL of its choice, by which the CPO can read the CDR
   again. Here `country_code`, `party_id` and `id` name it, which together are unique in OCPI.
@@ -895,10 +895,10 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `GetTariffs` | `S GET tariffs` | EMSP or PTP, CPO | section 5.5 | list `tariffs` | `tariffs:read` |
-| `GetTariff` | `R GET {o}/{tariff_id}` | CPO, EMSP or PTP | `owner, tariff_id` | Tariff | `tariffs:read` |
-| `PutTariff` | `R PUT {o}/{tariff_id}` | CPO, EMSP or PTP | Tariff | `{}` | `tariffs:edit` |
-| `DeleteTariff` | `R DELETE {o}/{tariff_id}` | CPO, EMSP or PTP | `owner, tariff_id` | `{}` | `tariffs:edit` |
+| `GetTariffs` **built** | `S GET tariffs` | EMSP or PTP, CPO | section 5.5 | list `tariffs` | `tariffs:read` |
+| `GetTariff` **built** | `R GET {o}/{tariff_id}` | CPO, EMSP or PTP | `owner, tariff_id` | Tariff | `tariffs:read` |
+| `PutTariff` **built** | `R PUT {o}/{tariff_id}` | CPO, EMSP or PTP | Tariff | `{}` | `tariffs:edit` |
+| `DeleteTariff` **built** | `R DELETE {o}/{tariff_id}` | CPO, EMSP or PTP | `owner, tariff_id` | `{}` | `tariffs:edit` |
 
 - OCPI 2.3.0 has no partial change of a tariff.
 - New for AFIR are `tax_included` and `preauthorize_amount`, the amount a payment terminal reserves
@@ -908,11 +908,11 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `GetTokens` | `S GET tokens` | CPO, EMSP | section 5.5 | list `tokens` | `tokens:read` |
+| `GetTokens` **built** | `S GET tokens` | CPO, EMSP | section 5.5 | list `tokens` | `tokens:read` |
 | `AuthorizeToken` **built** | `S POST {token_uid}/authorize` | CPO, EMSP | `token_uid, type?, location?` | AuthorizationInfo | `tokens:read` |
-| `GetToken` | `R GET {o}/{token_uid}` | EMSP, CPO | `owner, token_uid, type?` | Token | `tokens:read` |
-| `PutToken` | `R PUT {o}/{token_uid}` | EMSP, CPO | Token | `{}` | `tokens:edit` |
-| `PatchToken` | `R PATCH {o}/{token_uid}` | EMSP, CPO | `owner, token_uid, type?, patch` | `{}` | `tokens:edit` |
+| `GetToken` **built** | `R GET {o}/{token_uid}` | EMSP, CPO | `owner, token_uid, type?` | Token | `tokens:read` |
+| `PutToken` **built** | `R PUT {o}/{token_uid}` | EMSP, CPO | Token | `{}` | `tokens:edit` |
+| `PatchToken` **built** | `R PATCH {o}/{token_uid}` | EMSP, CPO | `owner, token_uid, type?, patch` | `{}` | `tokens:edit` |
 
 - `type` is `RFID` unless given, as in OCPI. `location` is OCPI's `LocationReferences`.
 - An unknown token is the error `NotFound` with `status_code` `2004`; a known one that may not charge is
@@ -924,10 +924,10 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `StartSession` | `R POST START_SESSION` | EMSP or PTP, CPO | `id`, StartSession, `transaction_limit?` (section 7.2) | CommandResponse | `commands:run` |
-| `StopSession` | `R POST STOP_SESSION` | EMSP or PTP, CPO | `id`, StopSession | CommandResponse | `commands:run` |
-| `ReserveNow` | `R POST RESERVE_NOW` | EMSP, CPO | `id`, ReserveNow | CommandResponse | `commands:run` |
-| `CancelReservation` | `R POST CANCEL_RESERVATION` | EMSP, CPO | `id`, CancelReservation | CommandResponse | `commands:run` |
+| `StartSession` **built** | `R POST START_SESSION` | EMSP or PTP, CPO | `id`, StartSession, `transaction_limit?` (section 7.2) | CommandResponse | `commands:run` |
+| `StopSession` **built** | `R POST STOP_SESSION` | EMSP or PTP, CPO | `id`, StopSession | CommandResponse | `commands:run` |
+| `ReserveNow` **built** | `R POST RESERVE_NOW` | EMSP, CPO | `id`, ReserveNow | CommandResponse | `commands:run` |
+| `CancelReservation` **built** | `R POST CANCEL_RESERVATION` | EMSP, CPO | `id`, CancelReservation | CommandResponse | `commands:run` |
 | `UnlockConnector` **built** | `R POST UNLOCK_CONNECTOR` | EMSP, CPO | `id`, UnlockConnector | CommandResponse | `commands:run` |
 | `CommandResult` **built** | `S POST <response_url>` | CPO, EMSP or PTP | `id, result` | `{}` | `commands:edit` |
 
@@ -1538,7 +1538,7 @@ changes of the object by the rule *older news* of section 5.2.
 
 ## 12. Implementation status
 
-As of WWCP_OCPI of 2026-12-20.
+As of WWCP_OCPI of 2026-12-26.
 
 ### 12.1 What is built
 
@@ -1550,9 +1550,11 @@ As of WWCP_OCPI of 2026-12-20.
 | Connections | CSMS to EMSP, EMSP to CSMS, and parties to the RoamingHub, over `ws://`, `wss://`, `wss://` with client certificate and `ssh://` |
 | Logins | password, TOTP, client certificate, SSH key, by the shared sign-in of WWCP_Node |
 | Rights | per action and direction (`OCPIActionPermissions`, `RequestGate`, `SendGate`) |
-| Messages | `GetClientInfos`, `PutClientInfo`, `AuthorizeToken`, `PutLocation`, `PatchEVSE`, `UnlockConnector`, `CommandResult` |
+| Messages | all of locations, sessions, CDRs, tariffs, tokens and commands (sections 6.3 to 6.8), and `GetClientInfos` and `PutClientInfo`: 35 in all, each as JSON and as CBOR |
+| CPO and EMSP | `CPO_HTTPAPI.AnswerOverTheLine`, `EMSP_HTTPAPI.AnswerOverTheLine`: the same stores as over HTTP |
+| Repeats, older news | as in section 5.2; the ids of commands are remembered for 25 hours, in memory |
 
-The code also has subprotocols for OCPI 2.2.1 and 2.1.1, and the first three of these messages for 2.2.1.
+The code also has subprotocols for OCPI 2.2.1 and 2.1.1, and `GetClientInfos`, `PutClientInfo` and `AuthorizeToken` for 2.2.1.
 They are not part of this paper (chapter 9).
 
 ### 12.2 What is not built, or differs from this paper
@@ -1563,19 +1565,25 @@ They are not part of this paper (chapter 9).
 | namespaces and versions in actions, the subprotocol `ocpi`, `AmbiguousAction` (section 5.3) | not there; a connection has one version, and a request of another one ends locally with `WrongVersion` |
 | `transaction_limit` in `StartSession` (section 7.2), `signatures` of a CDR (section 7.5) | not there |
 | at most 100 open requests (section 5.2) | no limit |
-| all other actions of chapters 6 and 7 | over HTTP only, as far as they exist there |
+| all other actions of chapters 6 and 7: Versions, Credentials, Charging Profiles, Payments, bookings, Invoice Reconciliation, `GetClientInfo` | over HTTP only, as far as they exist there |
 | quantities with units in CBOR (section 8.4), timestamps as tag 1 | CBOR is the JSON, value by value |
-| `response_url` left out of commands (section 5.8) | `UnlockConnector` still requires it, next to `id` |
-| commands also from a PTP (section 6.8) | only an EMSP may send them |
-| `details.status_code` in errors (section 5.7) | `details` is empty |
-| ids of 1 to 36 characters | any text that is not empty |
+| a PTP as receiver (section 6.6) | a PTP may ask a CPO; what a CPO sends to a PTP (`PutTariff`, `DeleteTariff`, `GetTariff`) has its messages, but no PTP behind them |
+| lines of a hub (section 5.6) | a hub may send none of these messages, and forwards none; `from_…` is only checked against the party of the line |
+| `details.status_code` in errors (section 5.7) | in the messages of sections 6.3 to 6.8, but not in the errors of `AuthorizeToken` and `CommandResult` |
+| ids of 1 to 36 characters | sent so where the implementation chooses them; any text that is not empty is taken |
+| a CDR is unique by its CPO and its id (section 6.5) | an EMSP stores CDRs by their id alone; a second CPO with the same id is answered `InternalError` |
+| the ids of commands are remembered for 24 hours (section 5.2) | not beyond a restart |
+| a CPO checks whose reservation is cancelled | the handler of the CPO is told who asks, and has to check it |
 | `4000`, `4001` and the connection token (section 3.8) | the newer connection replaces the older one, as in OCPP over SSH |
 | limits per login (section 10.4) | only the limit of the message size |
 
 ### 12.3 Tests
 
 `OCPIMessagingTests` in WWCP_OCPI covers the frames, both encodings over a WebSocket, the errors, the
-timeout and a login that is no party. `CSMS_2_EMSP` and `EMSP_2_CSMS` in EVChargingTestEnvironment
+timeout and a login that is no party. `AllActionsOverTheLineTests` covers every message of sections 6.3 to
+6.8 but `AuthorizeToken`, between a CPO and two EMSPs, with their stores, on four ways: over a WebSocket and over SSH, each as
+JSON and as CBOR. That includes repeats, older news, objects of another party, lists page by page, and
+the result of a command after a reconnect. `CSMS_2_EMSP` and `EMSP_2_CSMS` in EVChargingTestEnvironment
 connect both ways over all transports. Tests for the rest of this paper are to come with its
 implementation, and with the EVQI conformance tests.
 
@@ -1592,9 +1600,9 @@ implementation, and with the EVQI conformance tests.
 | D5 | Can a login change its protocol | no: a station does not speak OCPI, a party does not speak OCPP | built |
 | D6 | HTTPS as a third equal way | no, not for the EVQI certification | decided 2026-12-25 |
 | D7 | One paper for both transports | yes, only section 3.3 and 3.4 differ | decided 2026-12-25 |
-| D8 | Names of the actions | the method and the object, section 5.3 | decided 2026-12-26, built for seven |
-| D9 | The object is the payload where it names its owner and id | yes | decided 2026-12-26, built for `PutLocation` and `PutClientInfo` |
-| D10 | `id` instead of `response_url` | yes, `response_url` is left out and never called | decided 2026-12-26, `id` built |
+| D8 | Names of the actions | the method and the object, section 5.3 | decided 2026-12-26, built for 35 |
+| D9 | The object is the payload where it names its owner and id | yes | decided 2026-12-26, built |
+| D10 | `id` instead of `response_url` | yes, `response_url` is left out and never called | decided 2026-12-26, built |
 | D11 | Units of the CBOR form | those of OCPI, not converted to SI | decided 2026-12-26, not built |
 | D12 | How a web payment names the EVSE | by `location_id` and `evse_uid`, as OCPI and the code do; `evse_id` is only additional | decided 2026-12-26, the QR code paper says the same |
 | D13 | Limits of the driver in StartSession | an optional `transaction_limit` after OCPP 2.1; the backend keeps counting (section 7.2) | decided 2026-12-26, not built |
