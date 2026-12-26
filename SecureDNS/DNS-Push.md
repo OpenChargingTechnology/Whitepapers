@@ -560,9 +560,14 @@ certificate it shows:
   more: the node asks without one, its log says so, and `dns.tls` answers as `clientCertificate`
   has it for a session without a certificate.
 - It is set in the file or by the JSON API; the DNS page has no field for it and keeps what is
-  there, and the Device Model has no variable for it. An identity renewed over OCPP becomes that of
-  the connections that showed the old one, not that of a name server, which goes on naming the old
-  one until it is told otherwise.
+  there, and the Device Model has no variable for it.
+- Where the identity is renewed over OCPP, the name servers that are shown the old one follow by
+  themselves. Each is asked first, on a connection of its own that shows the new certificate, and
+  moved to it once it answers; until then it is shown the old one, and asked again after a minute,
+  doubling to an hour. A Local Controller that lists pins of keys is therefore given the new pin
+  before the old certificate runs out; one that accepts a chain needs nothing. What was not done
+  when a station stopped is done when it connects, within thirty days of the end of the old
+  certificate. The CSMS is told by `ReconfigurationOfSecurityParameters`.
 
 A change of the section takes effect at once. The server of the channel `dns@open.charging.cloud`
 is made anew. The DSO sessions of the old one are ended with a Retry Delay (RFC 8490 section
@@ -652,7 +657,7 @@ In Hermod, as of 2026-12-11:
 | A watch that takes the push client of a DSO session carried by OCPP while the last one is let go of is no longer told `NotConnected`: the push client is let go of before the session can be taken again | [Vanaheimr/Hermod#495](https://github.com/Vanaheimr/Hermod/pull/495) |
 | The client certificate shown to a name server over TLS (`WithTLSClientCertificate` of a name server's configuration), on the connection for queries and on that of DNS Push; the pooled connection is let go of when it changes | [Vanaheimr/Hermod#532](https://github.com/Vanaheimr/Hermod/pull/532) |
 
-In WWCP_Node, as of 2026-12-22:
+In WWCP_Node, as of 2026-12-26:
 
 | What | Where |
 |---|---|
@@ -664,6 +669,7 @@ In WWCP_Node, as of 2026-12-22:
 | Step 5c over SSH: an `ssh://` connection dialled by a name follows a pushed change as a WebSocket connection does, and its whole SSH connection moves ([DNS Push in Operation](DNS-Push-Operations.md), section 3.7) - make-before-break, held to the pins of the connection, the new SSH connection the peer's once OCPP is accepted on it | [WWCP_Node 335eb9f](https://github.com/OpenChargingCloud/WWCP_Node/commit/335eb9f) |
 | Step 7: `dns.tls` of section 7.5, and DNS Push on it for the logins its client certificates name | [WWCP_Node 08cbb0a](https://github.com/OpenChargingCloud/WWCP_Node/commit/08cbb0a), [WWCP_Node 24ea4b5](https://github.com/OpenChargingCloud/WWCP_Node/commit/24ea4b5) |
 | Step 7c: `certificateId` of a name server over TLS (section 7.5) | [WWCP_Node 62bc95d](https://github.com/OpenChargingCloud/WWCP_Node/commit/62bc95d) |
+| Name servers over TLS follow a renewed identity (section 7.5) | [WWCP_Node 7b2f088](https://github.com/OpenChargingCloud/WWCP_Node/commit/7b2f088), [ChargingStation dcd4f90](https://github.com/OpenChargingCloud/ChargingStation/commit/dcd4f90) |
 
 In WWCP_OCPP, as of 2026-12-11:
 
