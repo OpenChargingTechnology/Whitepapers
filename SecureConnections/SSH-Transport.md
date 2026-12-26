@@ -246,7 +246,7 @@ sequenceDiagram
    | `maxMessageSize` | no | the largest TEXT or BINARY payload the client takes, a positive integer | - |
    | `networkingNodeId` | no | the networking node the client connects as, where it is not its login (section 4.1) | the last segment of the URL path |
    | `networkingMode` | no | `Standard` or `OverlayNetwork` (or `Unknown`), by name; never a number | `X-OCPP-NetworkingMode` |
-   | `previousConnection` | no | the `connectionToken` of the client's last connection to this server (section 6.3) | `OCPP-Previous-Connection` |
+   | `previousConnection` | no | the `connectionToken` of the client's last connection to this server (section 6.3) | `EVQI-Previous-Connection` |
 
    - Any other property is ignored by a server that does not know it.
    - **Message size.** A side takes 64 MiB by default, over SSH as over a WebSocket (decision 2).
@@ -267,7 +267,7 @@ sequenceDiagram
    |---|---|
    | `subprotocol` | the client's first choice that the server speaks; left out where the client offered none |
    | `maxMessageSize` | the largest TEXT or BINARY payload the server takes |
-   | `connectionToken` | a fresh token for this connection, which the client presents as `previousConnection` next time (section 6.3); the analogue of `OCPP-Connection-Token` |
+   | `connectionToken` | a fresh token for this connection, which the client presents as `previousConnection` next time (section 6.3); the analogue of `EVQI-Connection-Token` |
 
    - A client checks that the subprotocol chosen is one it offered, and waits 10 s for the answer.
    - A HELLO without `subprotocols` is welcomed without one, by the framing and, today, by the
@@ -556,8 +556,8 @@ checked. Chapter 12 of [EVQI Transport](Multi-Channel%20Communication.md) has de
   evaluated, or with `keepalive@openssh.com` (EVQI work item R7).
 - A live connection is not taken over by a newcomer that merely holds the same credentials.
 - A newcomer that proves with a *continuity token* that it is the same client instance takes over
-  at once. EVQI carries the token in HTTP headers (`OCPP-Connection-Token`,
-  `OCPP-Previous-Connection`).
+  at once. EVQI carries the token in HTTP headers (`EVQI-Connection-Token`,
+  `EVQI-Previous-Connection`).
 - The close codes become `4000` (superseded) and `4001` (unresponsive) instead of `1000`.
 
 Over SSH the same rules apply, with frames in place of HTTP (decision 12):
@@ -565,8 +565,8 @@ Over SSH the same rules apply, with frames in place of HTTP (decision 12):
 | EVQI over WebSocket | OCPP over SSH |
 |---|---|
 | `409 Conflict` with `Retry-After` | REFUSED `connection-exists` with `retryAfter` in seconds (section 3.3) |
-| `OCPP-Connection-Token` in the `101` | WELCOME property `connectionToken` |
-| `OCPP-Previous-Connection` on the next connection | HELLO property `previousConnection` |
+| `EVQI-Connection-Token` in the `101` | WELCOME property `connectionToken` |
+| `EVQI-Previous-Connection` on the next connection | HELLO property `previousConnection` |
 | close frame `4000`, `4001` | CLOSE `4000`, `4001` |
 
 The token is the same as EVQI's: 128 random bits, bound to the identity and to this connection,

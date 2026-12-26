@@ -2325,9 +2325,9 @@ A probe cannot tell L2 (the same client, reconnecting while its old socket is st
 (another client with the same password). A token can:
 
 - With the `101`, the server sends a fresh random token (128 bit) in the response header
-  `OCPP-Connection-Token` (question 22). It is bound to the identity and to this connection.
+  `EVQI-Connection-Token` (question 22). It is bound to the identity and to this connection.
 - The client keeps it (per endpoint, on disk, so that it survives a restart) and presents it on
-  its next connection as `OCPP-Previous-Connection`.
+  its next connection as `EVQI-Previous-Connection`.
 - If the token names the identity's current connection, the newcomer replaces it at once. Each
   connection gets a new token, so a token works once.
 - The token is not a credential: the newcomer authenticates as usual. It is only sent over TLS,
@@ -2684,7 +2684,7 @@ migration case U1.
 | R1 | Replacements, refusals and probes logged in release builds, with counters per identity (section 12.7): WWCP_Core `WWCPWebSocketServer`, `WWCPSshServer`. Partly done for WebSockets: logged by Hermod and counted by `WWCPWebSocketServer` (section 13.3); open: the node's event log, alarms, SSH | S | a takeover appears in the node's log of a release build |
 | R2 | Policies `Replace`, `Probe` (the default), `KeepExisting`; the probe; `409` with `Retry-After`; close codes `4000`/`4001`; the identity is the pair of the login from the credentials and the networking node of the path (section 12.3), not the path alone: WWCP_Core `Supersedes` and `RegisterNewWebSocketConnection`, Hermod for a ping with an awaited pong. Done (section 13.3); the alarm is R1's | M | T1 and T2 of section 12.2 end in a refusal and an alarm; L1 recovers within the probe timeout |
 | R3 | The client's reaction to `4000` and `409` (section 12.6): no back-off reset, `Retry-After`, security events: Hermod `WebSocketClient` and its reconnect policy, WWCP_OCPP. Done over WebSockets and SSH, for the OCPP 2.1 station and the OCPP 1.6 charge point, with a warning on the station's web page (section 13.3) | S | two clients of one identity no longer alternate |
-| R4 | Continuity tokens (`OCPP-Connection-Token`, `OCPP-Previous-Connection`), kept on disk per endpoint; `TokenGrace`; `PreferPreviousHolder`: WWCP_Core server, Hermod client, ChargingStation | M | L2 replaces at once; T3 raises the high-severity alarm |
+| R4 | Continuity tokens (`EVQI-Connection-Token`, `EVQI-Previous-Connection`), kept on disk per endpoint; `TokenGrace`; `PreferPreviousHolder`: WWCP_Core server, Hermod client, ChargingStation | M | L2 replaces at once; T3 raises the high-severity alarm |
 | R5 | Takeover budget and cool-down | S | the fourth takeover in ten minutes is refused |
 | R6 | `Parallel` per path or channel, `MaxPerIdentity`, together with E1. With the pair of R2, a station behind an LC and its direct connection are two identities and coexist under every policy; `Parallel` remains for the same pair twice, such as the channels of one channel session. Done over WebSockets and SSH (section 13.3); per channel with E1 | S | a station behind an LC and its direct service connection coexist |
 | R7 | The same for SSH: PONGs of the message layer evaluated, probe, policies, the pair as identity: WWCP_Core `WWCPSshServer`, Hermod `SshMessageServer`. Done (section 13.3) | S | the commissioning listener refuses a second tool session of a live login |
@@ -2808,7 +2808,7 @@ version.
 20. **Ownership per EVSE** (U7): later; the model leaves room for it (section 11.4.2).
 21. **The servers' default duplicate policy** is `Probe`; `Replace` remains as a compatibility
     setting (section 12.3).
-22. **Continuity token:** `OCPP-Connection-Token` with the `101`, `OCPP-Previous-Connection` on
+22. **Continuity token:** `EVQI-Connection-Token` with the `101`, `EVQI-Previous-Connection` on
     the next connection, 128 bit, valid once; `TokenGrace` 24 h; the station keeps it per endpoint
     on disk, across restarts (section 12.5).
 23. **Close codes** `4000` *Superseded* and `4001` *Unresponsive* from the private range; their

@@ -774,9 +774,9 @@ connection, kept per endpoint on disk, `TokenGrace` 24 h, one registry per serve
 [Hermod #488](https://github.com/Vanaheimr/Hermod/pull/488) (merged as 8814286), [WWCP_Core 9fa5754](https://github.com/OpenChargingCloud/WWCP_Core/commit/9fa5754), [WWCP_Node 613a340](https://github.com/OpenChargingCloud/WWCP_Node/commit/613a340) and [ChargingStation dbcf322](https://github.com/OpenChargingCloud/ChargingStation/commit/dbcf322):
 
 - Every server of Hermod gives a connection it judges by an identity a fresh token of 128 bit in
-  `OCPP-Connection-Token` with its `101`, over TLS only: an upgrade over HTTP/1.1, a stream of
+  `EVQI-Connection-Token` with its `101`, over TLS only: an upgrade over HTTP/1.1, a stream of
   HTTP/2 (RFC 8441) or of HTTP/3 (RFC 9220). A newcomer that presents the token of the identity's
-  current connection in `OCPP-Previous-Connection` replaces that connection at once, closed with
+  current connection in `EVQI-Previous-Connection` replaces that connection at once, closed with
   `4000`, under every policy but `Replace` (where the newest wins anyway): `ReplacedByContinuity`.
   A token works once. The token of a connection that ended is remembered for `TokenGrace`; its
   holder coming back while another client holds the identity is judged as any newcomer, with a

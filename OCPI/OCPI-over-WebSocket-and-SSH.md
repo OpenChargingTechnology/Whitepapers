@@ -1,6 +1,6 @@
 # OCPI over WebSocket and SSH
 
-**Version 0.1**, 2026-12-25, draft
+**Version 0.2**, 2026-12-26, draft
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPI](https://github.com/OpenChargingCloud/WWCP_OCPI) (messages, frames), [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (WebSocket, SSH stack), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (logins, rights), [OpenChargingCloud/CSMS](https://github.com/OpenChargingCloud/CSMS), [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP), [OpenChargingCloud/RoamingHub](https://github.com/OpenChargingCloud/RoamingHub)
 
 OCPI is a set of HTTP calls. Each of two parties runs a web server the other one can reach, each
@@ -25,9 +25,10 @@ This paper defines OCPI in that form:
 The objects of OCPI (Location, Session, CDR, Tariff, Token and so on) stay exactly as OCPI defines
 them. This paper defines how they travel, not what they are.
 
-*Status*: version 0.1, a draft. The connection, the frames and seven messages are built in the
-reference implementations (chapter 12). All other messages, the units of the CBOR form and several
-rules are proposals; chapter 13 says which are decided and which are not. This paper replaces the
+*Status*: version 0.2, a draft. The connection, the frames and seven messages are built in the
+reference implementations (chapter 12). The main decisions are made (chapter 13), but all other
+messages, the units of the CBOR form and the signed CDRs are not built yet, and details may change when
+they are. This paper replaces the
 German working draft *WebSocket und SSH zwischen CSMS und EMSP* of 2026-11-21, whose decisions are in
 chapter 13.
 
@@ -104,11 +105,12 @@ certification will count OCPI over a WebSocket or over SSH only; HTTPS alone doe
 
 - **No new data model.** No object, property or enumeration of OCPI is changed. Where the message
   form needs a property HTTP has elsewhere (a URL segment, a header), it is a property of the
-  payload, next to the object and never inside it.
+  payload, next to the object and never inside it. The extensions of chapter 7 add a few optional
+  properties, which a party that does not know them ignores.
 - **No copy of OCPI.** The text of OCPI is licensed CC BY-ND 4.0. This paper names its objects,
   properties and codes and refers to it for their meaning; an implementer needs both.
-- **No signatures.** As over HTTP, a party trusts its neighbour. Signed OCPI messages would need a
-  paper of their own (chapter 13, D16).
+- **No signed messages, except for CDRs.** As over HTTP, a party trusts its neighbour. Only a CDR can be
+  signed (section 7.5), because it is about money and a hub could change it on its way.
 - **No OCPI 3.0.** It is a different protocol with its own transport.
 
 ---
@@ -122,7 +124,7 @@ OCPI message    [2,"1041","PatchSession",{...}]                     (chapters 5 
      │
 encoding        JSON in text frames · CBOR in binary frames          (chapter 8)
      │
-     ├── WebSocket    subprotocol "ocpi2.3.0" or "ocpi2.3.0cbor"     (section 3.3)
+     ├── WebSocket    subprotocol "ocpi2.3.0json" or "ocpi2.3.0cbor" (section 3.3)
      │   TLS 1.3 · TCP
      │
      └── SSH          subsystem "ocpi@open.charging.cloud",          (section 3.4)
@@ -181,13 +183,16 @@ subprotocol:
 
 | Subprotocol | OCPI | Messages |
 |---|---|---|
-| `ocpi2.3.0` | 2.3.0 | JSON, in text frames |
+| `ocpi2.3.0json` | 2.3.0 | JSON, in text frames |
 | `ocpi2.3.0cbor` | 2.3.0 | CBOR, in binary frames |
-| `ocpi2.2.1` | 2.2.1 | JSON, in text frames |
+| `ocpi2.2.1json` | 2.2.1 | JSON, in text frames |
 | `ocpi2.2.1cbor` | 2.2.1 | CBOR, in binary frames |
-| `ocpi2.1.1` | 2.1.1 | JSON, in text frames |
+| `ocpi2.1.1json` | 2.1.1 | JSON, in text frames |
 | `ocpi2.1.1cbor` | 2.1.1 | CBOR, in binary frames |
 
+- **Both encodings are named.** A name without an encoding, such as `ocpi2.3.0`, is not used. The
+  same names are chosen for OCPP, where `ocpp2.1` of the standard stays beside `ocpp2.1json`
+  ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 8, D1).
 - The client offers what it speaks, the preferred one first; the server picks one of them.
 - **A connection speaks one version.** Two parties that use two versions side by side, for instance
   during a migration, open two connections.
@@ -211,7 +216,7 @@ Connection: Upgrade
 Upgrade: websocket
 Sec-WebSocket-Version: 13
 Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
-Sec-WebSocket-Protocol: ocpi2.3.0cbor, ocpi2.3.0
+Sec-WebSocket-Protocol: ocpi2.3.0cbor, ocpi2.3.0json
 Authorization: Basic ...
 
 HTTP/1.1 101 Switching Protocols
@@ -261,7 +266,7 @@ sequenceDiagram
     C->>E: SSH authentication: login "DEGEF", public key
     C->>E: CHANNEL_OPEN "session", "subsystem" ocpi@open.charging.cloud
     E-->>C: CHANNEL_SUCCESS
-    C->>E: HELLO {"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0"],"maxMessageSize":67108864}
+    C->>E: HELLO {"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0json"],"maxMessageSize":67108864}
     E-->>C: WELCOME {"subprotocol":"ocpi2.3.0cbor","maxMessageSize":67108864}
     C->>E: BINARY [2,"1","PutLocation",{...}]
     E-->>C: BINARY [3,"1",{}]
@@ -337,8 +342,8 @@ rules are those of [OCPP over SSH](../SecureConnections/SSH-Transport.md), secti
 - If it is not, the old one is closed with `4001` and the new one is let in.
 - A client that proves by a token of its previous connection that it is the same instance takes over
   at once, and the old one is closed with `4000`. Over a WebSocket the token is in
-  `OCPP-Connection-Token` and `OCPP-Previous-Connection`, over SSH in `connectionToken` and
-  `previousConnection`. The names of the two headers are OCPP's and are to be made neutral (D15).
+  `EVQI-Connection-Token` and `EVQI-Previous-Connection`, over SSH in `connectionToken` and
+  `previousConnection`. The headers are the same for OCPP and OCPI (D15).
 
 A platform that runs several instances for availability gives each a login of its own, or lets them
 share one connection.
@@ -469,7 +474,7 @@ request of the client, and the pin or CA of the server. All but a password may b
 - **Ids** are unique among the open requests of one side of one connection. Both sides count for
   themselves; a request `"1"` of one side has nothing to do with a request `"1"` of the other.
 - **Several at once.** Unlike OCPP 1.6 and 2.0.1, a side may send further requests before the first
-  one is answered, up to 100 open ones unless agreed otherwise. Answers come in any order. The
+  one is answered, up to 100 open ones unless agreed otherwise (D14). Answers come in any order. The
   receiver MUST keep reading while it works on an answer; otherwise two sides that ask each other
   wait forever.
 - **Order.** A side that changes one object twice MUST wait for the answer to the first change before
@@ -608,7 +613,7 @@ which one, with `"interface": "SENDER"` or `"RECEIVER"`.
 |---|---|---|
 | `NotImplemented` | no such action here, in this version | `404`, `405`, status `3003` |
 | `FormationViolation` | the frame or the payload is not as it must be | `400`, status `2000`, `2001`, `2002` |
-| `SecurityError` | the login may not do this, or may not speak for this party | `401`, `403` |
+| `SecurityError` | the login may not do this, or may not speak for this party, or a signature is wrong (section 7.5) | `401`, `403` |
 | `NotFound` | the object asked for or named is not known | `404`, status `2003`, `2004`, `4001` |
 | `InternalError` | the answerer failed | `500`, status `3000`, `4000` |
 | `Timeout` | from a hub: the party behind it did not answer in time | status `4002` |
@@ -707,6 +712,7 @@ The same holds for the charging profiles (section 6.9).
 | Web payment notifications | extension, Secure Dynamic QR-Codes | 7.2 |
 | Bookings | extension of OCPI | 7.3 |
 | Charging tickets | extension, Charging Tickets | 7.4 |
+| Signed CDRs | extension of this paper | 7.5 |
 
 ### 6.2 Versions and Credentials
 
@@ -806,6 +812,7 @@ which do not exist here. What remains are the `roles` (role, party and business 
   again and need not fear that it is billed twice.
 - `signed_data` with the signed meter values of the station is passed on unchanged, character by
   character (section 8.6).
+- A CPO can sign the whole CDR (section 7.5).
 
 ### 6.6 Tariffs
 
@@ -840,7 +847,7 @@ which do not exist here. What remains are the `roles` (role, party and business 
 
 | Action | Over HTTP | Asked by | Payload | Answer | Right |
 |---|---|---|---|---|---|
-| `StartSession` | `R POST START_SESSION` | EMSP or PTP, CPO | `id`, StartSession | CommandResponse | `commands:run` |
+| `StartSession` | `R POST START_SESSION` | EMSP or PTP, CPO | `id`, StartSession, `transaction_limit?` (section 7.2) | CommandResponse | `commands:run` |
 | `StopSession` | `R POST STOP_SESSION` | EMSP or PTP, CPO | `id`, StopSession | CommandResponse | `commands:run` |
 | `ReserveNow` | `R POST RESERVE_NOW` | EMSP, CPO | `id`, ReserveNow | CommandResponse | `commands:run` |
 | `CancelReservation` | `R POST CANCEL_RESERVATION` | EMSP, CPO | `id`, CancelReservation | CommandResponse | `commands:run` |
@@ -1022,8 +1029,36 @@ role of an EMSP, tells the CPO:
   (`pspRef`) is the `uid` of a token of the type `AD_HOC_USER` and the `authorization_reference`; the CPO
   starts the station with an idToken of the type `DirectPayment`. At the end `PostCDR` gives the backend
   the real amount to capture.
-- `maxTime`, `maxPrice` and `maxKWh` of a payment have no property in OCPI's StartSession. Until they
-  have one, the backend stops the session itself with `StopSession` (D13).
+
+**Limits of the driver.** On the web page a driver can limit energy, time and cost. OCPI's StartSession has
+no property for this. Here it gets an optional `transaction_limit`, after the `transactionLimit` of
+OCPP 2.1:
+
+```json
+[2, "23", "StartSession", {
+    "id":                      "web-4713",
+    "location_id":             "LOC1",
+    "evse_uid":                "3256",
+    "authorization_reference": "psp-90417",
+    "transaction_limit": { "max_energy": 20, "max_time": 3600, "max_cost": 15.00 },
+    "token": { "country_code": "DE", "party_id": "GDF", "uid": "psp-90417", "type": "AD_HOC_USER",
+               "contract_id": "DE-GDF-CADHOC001-X", "issuer": "GraphDefined QR", "valid": true,
+               "whitelist": "NEVER", "last_updated": "2026-12-25T14:29:51Z" } }]
+```
+
+| Property | Meaning | Unit |
+|---|---|---|
+| `max_energy` | energy delivered to the vehicle | kWh; OCPP has Wh |
+| `max_time` | time since the start of the session | s |
+| `max_cost` | total cost **including** taxes, in the currency of the tariff | amount of money |
+| `max_soc` | state of charge of the vehicle | % |
+
+- All four are optional. The first limit that is reached ends the session. The CPO passes them on to the
+  station, or stops the session itself where the station cannot do it. If it can do neither, it answers
+  `REJECTED`.
+- **The backend keeps counting.** A CPO that does not know `transaction_limit` ignores it (section 5.4) and
+  does not say so. The backend therefore follows the session and sends `StopSession` at the limit.
+- The property is not part of OCPI and should be proposed there. It means the same over HTTP.
 
 ### 7.3 Bookings
 
@@ -1075,6 +1110,57 @@ following is a **suggestion to that paper**, not part of this one:
 | `PostTicketDoubleUse` | CPO, EMSP | the two uses | `POST /api/v1/tickets/doubleUses` |
 | `PutTicketRoots` | CPO, EMSP | `cpo, roots` | entering them by hand |
 
+### 7.5 Signed CDRs
+
+A hub can read and change what it passes on (section 10.1). For most messages this is only a matter of
+trust; a CDR is a bill. A CPO MAY therefore sign its CDRs, so that the EMSP sees whether they are still
+as the CPO wrote them. **Signing is voluntary.** A contract, or a certification, can require it.
+
+This is not the signature of the charging station. `signed_data` proves what the meter measured; the
+signature here proves what the CPO charged for it. A CDR can have both.
+
+**Where it is.** The CDR gets an optional list `signatures`. The format is that of the signed data objects
+of [Signed OCPP Messages](../SignedMessages/README.md), sections 4.2 and 4.4, and here COSE only:
+
+| | |
+|---|---|
+| Form | `COSE_Sign1` ([RFC 9052](https://www.rfc-editor.org/rfc/rfc9052), tag 18), without its payload |
+| In CBOR | an element of `signatures` is the `COSE_Sign1` itself |
+| In JSON | an element is `{ "cose": "…" }` with its bytes in Base64url without padding |
+| Protected header | `alg` (1), `kid` (4), and with their names as text `typ` = `"ocpi-cdr"` and `iat`, the time of signing in whole seconds |
+| `alg` | `ES256`, `ES384` or `ES512` |
+| `kid` | the COSE Key Thumbprint of the public key ([RFC 9679](https://www.rfc-editor.org/rfc/rfc9679), SHA-256) |
+
+**What is signed** is the CDR without `signatures`, in the CBOR form of chapter 8. This is also so if the
+CDR is sent as JSON. The signature holds behind a hub that translates between the encodings, and it
+protects the units as well. For everybody to get the same bytes, these rules are added:
+
+1. **A number is written in its shortest form**: `12.340` is signed as `4([-2, 1234])`, `5.0` as `5`. Many
+   JSON libraries drop zeros at the end, and this must not break a signature. Only here do the digits of
+   section 8.3 not count.
+2. **A point in time** is signed in whole milliseconds at most.
+3. **A quantity** has the unit and prefix of section 8.4.
+4. **`null`, an empty list and an empty object** are left out.
+5. **A property that neither OCPI nor this paper knows** is signed by its JSON type alone: a text as text,
+   a number as a number without a unit. The same holds for the `volume` of an unknown type.
+
+**Who does what:**
+
+- **A hub passes the CDR on as it is**, with `signatures` and with properties it does not know (section 5.6).
+- **An EMSP that verifies** refuses a CDR with a wrong signature with `SecurityError`. The CPO MUST NOT
+  just send it again; somebody has to look.
+- **A missing signature is not an error in itself.** But a hub that changes a CDR can also remove its
+  signature. If a CPO has announced that it signs, the EMSP notes this for the CPO and refuses its unsigned
+  CDRs in the same way. Without this, the signature protects against mistakes only, not against a hub.
+- **The key comes from the CPO, not from the hub**: its thumbprint is exchanged together with the
+  contract. A signature with an unknown key counts as none.
+- **Old keys are kept**, marked as no longer valid for new CDRs, as long as CDRs signed with them are.
+- An EMSP that does not know `signatures` ignores the property.
+
+This works in OCPI 2.3.0 and 2.2.1, and also over HTTP. A CDR of 2.1.1 does not name its owner and is not
+signed. A translation between two versions of OCPI changes the CDR and ends the signature. Appendix A.6
+has an example.
+
 ---
 
 ## 8. The CBOR form
@@ -1115,6 +1201,7 @@ rules are those of [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), chap
 `12.340` in JSON is written with three decimal places: the meter resolves 1 Wh. A JSON parser that
 turns it into a binary number loses that. In CBOR it is `4([-3, 12340])`, and it stays that way.
 Whoever converts from JSON to CBOR MUST read the digits of the number and not its value as a `double`.
+The only exception is what a signature of a CDR covers (section 7.5).
 
 ### 8.4 Quantities with their units
 
@@ -1162,6 +1249,9 @@ now in the data. A maximum power of 150000 W is `44252([150000, 3])`, a session'
 | ChargingProfilePeriod | `start_period` | s | `8` |
 | | `limit` | W or A | `3` or `4` |
 | `NotifyWebPaymentStarted` | `timeout` | s | `8` |
+| `transaction_limit` of `StartSession` (section 7.2) | `max_energy` | kWh | `2, 3` |
+| | `max_time` | s | `8` |
+| | `max_soc` | % | `6` |
 | **Bookings** | | | |
 | BookingOption | `max_vehicle_weight` | kg | `16, 3` |
 | | `max_vehicle_height`, `…_length`, `…_width`, `min_parking_space_length`, `…_width` | cm | `15, -2` |
@@ -1187,7 +1277,8 @@ now in the data. A maximum power of 150000 W is `44252([150000, 3])`, a session'
 ### 8.5 Money
 
 - An amount is an integer or a decimal fraction: `5.80` is `4([-2, 580])`. This concerns `before_taxes`,
-  `after_taxes`, `amount` of a TaxAmount, `price` and `preauthorize_amount`. The currency is in the
+  `after_taxes`, `amount` of a TaxAmount, `price`, `preauthorize_amount` and
+  `max_cost`. The currency is in the
   property `currency` of the object, as in JSON.
 - A currency is not a unit of measurement and is not in the registry of tag 44252. This also holds
   for the `price` of a PriceComponent, which is an amount per kWh or per hour, depending on `type`.
@@ -1305,7 +1396,8 @@ does not apply, and **every object is a property next to its owner**:
   invoices in the objects are for people and are not fetched by a server unasked.
 - **One server less.** A party that only dials has no open port.
 - **What stays**: the neighbour is trusted. TLS and SSH protect a hop, not a message. A hub reads
-  everything and can change everything; what a hub says about a sender is the hub's word.
+  everything and can change everything, except for a signed CDR (section 7.5); what a hub says about a
+  sender is the hub's word.
 
 ### 10.2 Algorithms
 
@@ -1333,7 +1425,8 @@ section 11.2:
 - **Before it is read**: the length of a frame is checked against the limit before memory is taken.
 - **Per login**: one connection per version, at most 100 open requests, and a limit on the messages per
   second that the operator can set. Whoever goes over it is not read for a while; TCP slows the sender
-  down. If that does not help, the connection is closed with `1008`.
+  down. If that does not help, the connection is closed with `1008`. There is no error code of its own for
+  this (D17).
 - **One party cannot stop the others.** Requests of different logins are worked on independently.
 - **Big lists** are answered in pages (section 5.5), so that a full synchronization does not delay an
   `AuthorizeToken`.
@@ -1379,7 +1472,7 @@ As of WWCP_OCPI of 2026-12-20.
 
 | | |
 |---|---|
-| Subprotocols and subsystem | `ocpi2.1.1`, `ocpi2.2.1`, `ocpi2.3.0`, each also with `cbor`; `ocpi@open.charging.cloud` (`OCPIWireNames`) |
+| Subprotocols and subsystem | JSON as `ocpi2.1.1`, `ocpi2.2.1`, `ocpi2.3.0`, CBOR with `cbor` after it; `ocpi@open.charging.cloud` (`OCPIWireNames`) |
 | Frames, ids, timeouts, errors | `OCPIFrames`, `OCPIMessaging`; requests are answered independently of reading, 30 s timeout |
 | Transports | WebSocket and SSH, as client and as server, on one networking node (`OCPINetworkingNode`) |
 | Connections | CSMS to EMSP, EMSP to CSMS, and parties to the RoamingHub, over `ws://`, `wss://`, `wss://` with client certificate and `ssh://` |
@@ -1393,6 +1486,9 @@ As of WWCP_OCPI of 2026-12-20.
 
 | Paper | Implementation |
 |---|---|
+| `ocpi2.3.0json` and so on for JSON (section 3.2) | `ocpi2.3.0` and so on, without `json` |
+| `transaction_limit` in `StartSession` (section 7.2), `signatures` of a CDR (section 7.5) | not there |
+| at most 100 open requests (section 5.2) | no limit |
 | all other actions of chapters 6 and 7 | over HTTP only, as far as they exist there |
 | quantities with units in CBOR (section 8.4), timestamps as tag 1 | CBOR is the JSON, value by value |
 | `response_url` left out of commands (section 5.8) | `UnlockConnector` still requires it, next to `id` |
@@ -1415,28 +1511,28 @@ implementation, and with the EVQI conformance tests.
 
 | | Question | Answer | Status |
 |---|---|---|---|
-| D1 | Names on the wire | `ocpiX.Y.Z` with a `…cbor` form, `ocpi@open.charging.cloud` | decided 2026-11-21, built |
-| D2 | JSON and CBOR as two subprotocols per version | yes, as in OCPP | open since 2026-11-21, built that way |
+| D1 | Names on the wire | `ocpiX.Y.Z` followed by the encoding (D2), `ocpi@open.charging.cloud` | decided 2026-11-21, built |
+| D2 | JSON and CBOR as two subprotocols per version | yes, both named: `ocpi2.3.0json` and `ocpi2.3.0cbor` | decided 2026-12-26; built with `ocpi2.3.0` for JSON |
 | D3 | The login check is shared with OCPP | yes, in WWCP_Node | decided 2026-11-21, built |
 | D4 | One model for connections of OCPP and OCPI | the smallest form, with the connection types `EMSP` and `CPO` | decided 2026-11-21, built |
 | D5 | Can a login change its protocol | no: a station does not speak OCPI, a party does not speak OCPP | built |
 | D6 | HTTPS as a third equal way | no, not for the EVQI certification | decided 2026-12-25 |
 | D7 | One paper for both transports | yes, only section 3.3 and 3.4 differ | decided 2026-12-25 |
-| D8 | Names of the actions | the method and the object, section 5.3 | built for seven, otherwise proposed |
-| D9 | The object is the payload where it names its owner and id | yes | built for `PutLocation` and `PutClientInfo`, otherwise proposed |
-| D10 | `id` instead of `response_url` | yes, `response_url` is never called | `id` built, the rest proposed |
-| D11 | Units of the CBOR form | those of OCPI, not converted to SI | proposed |
+| D8 | Names of the actions | the method and the object, section 5.3 | decided 2026-12-26, built for seven |
+| D9 | The object is the payload where it names its owner and id | yes | decided 2026-12-26, built for `PutLocation` and `PutClientInfo` |
+| D10 | `id` instead of `response_url` | yes, `response_url` is left out and never called | decided 2026-12-26, `id` built |
+| D11 | Units of the CBOR form | those of OCPI, not converted to SI | decided 2026-12-26, not built |
 | D12 | How a web payment names the EVSE | by `location_id` and `evse_uid`, as OCPI and the code do; `evse_id` is only additional | decided 2026-12-26, the QR code paper says the same |
-| D13 | `maxTime`, `maxPrice`, `maxKWh` in StartSession | not yet; the backend stops the session | open |
-| D14 | More than one open request | yes, up to 100 | built without the limit |
-| D15 | Neutral names for `OCPP-Connection-Token` and `OCPP-Previous-Connection` | to be decided with EVQI Transport | open |
-| D16 | Signed messages, for instance CDRs that a hub cannot change | a paper of its own, COSE over the CBOR form | open |
-| D17 | A code of its own for too many requests | not yet; the connection is slowed down | open |
-| D18 | IANA registration of the subprotocols and of the subsystem | when a second, independent implementation exists | proposed |
+| D13 | Limits of the driver in StartSession | an optional `transaction_limit` after OCPP 2.1; the backend keeps counting (section 7.2) | decided 2026-12-26, not built |
+| D14 | More than one open request | yes, up to 100 | decided 2026-12-26, built without the limit |
+| D15 | Names of the two headers for a second connection | `EVQI-Connection-Token` and `EVQI-Previous-Connection`, for OCPP and OCPI | decided 2026-12-26, not built |
+| D16 | Signed messages | CDRs only, voluntary, COSE over the CBOR form (section 7.5) | decided 2026-12-26, not built |
+| D17 | A code of its own for too many requests | no; the connection is slowed down, and closed if need be | decided 2026-12-26 |
+| D18 | IANA registration of the subprotocols and of the subsystem | when a second, independent implementation exists | decided 2026-12-26 |
 
 **Points in OCPI** that came up while writing this and that should be reported there: the role PTP is
-missing in the enumeration `Role`; the ids in `cdrs` of an InvoiceReconciliationRecord are shorter than
-the id of a CDR; the examples of the Payments module still use `excl_vat` and `incl_vat` of 2.2.1; and
+missing in the enumeration `Role`; StartSession has no limits for energy, time and
+cost; the ids in `cdrs` of an InvoiceReconciliationRecord are shorter than the id of a CDR; the examples of the Payments module still use `excl_vat` and `incl_vat` of 2.2.1; and
 one example of an EVSE uses `floor` instead of `floor_level`.
 
 ---
@@ -1456,6 +1552,7 @@ one example of an EVSE uses `floor` instead of `floor_level`.
 - [OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md) and
   [Metrological CBOR](../MetrologicalCBOR/README.md): the encoding, the tag 44252 and its units.
 - [Secure Dynamic QR-Codes](../SecureDynamicQRCodes/README.md): the web payments of section 7.2.
+- [Signed OCPP Messages](../SignedMessages/README.md): the format of the signatures in section 7.5.
 - [Charging Tickets](../ChargingTickets/README.md): the properties of section 7.4, and the open
   questions which messages could answer.
 
@@ -1474,6 +1571,8 @@ one example of an EVSE uses `floor` instead of `floor_level`.
 - [RFC 6455: The WebSocket Protocol](https://datatracker.ietf.org/doc/html/rfc6455)
 - [RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3](https://datatracker.ietf.org/doc/html/rfc8446)
 - [RFC 8949: Concise Binary Object Representation (CBOR)](https://datatracker.ietf.org/doc/html/rfc8949)
+- [RFC 9052: CBOR Object Signing and Encryption (COSE): Structures and Process](https://datatracker.ietf.org/doc/html/rfc9052)
+- [RFC 9679: CBOR Object Signing and Encryption (COSE) Key Thumbprint](https://datatracker.ietf.org/doc/html/rfc9679)
 - OCPP 2.1, Part 4 (OCPP-J)
 
 ---
@@ -1486,13 +1585,13 @@ written for it, not yet by the reference implementation.
 ### A.1 HELLO over SSH
 
 ```json
-{"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0"],"maxMessageSize":67108864}
+{"subprotocols":["ocpi2.3.0cbor","ocpi2.3.0json"],"maxMessageSize":67108864}
 ```
 
 ```hex
-00 00 00 49 01 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 73 22 3A 5B 22 6F 63 70 69 32 2E 33 2E 30
-63 62 6F 72 22 2C 22 6F 63 70 69 32 2E 33 2E 30 22 5D 2C 22 6D 61 78 4D 65 73 73 61 67 65 53 69
-7A 65 22 3A 36 37 31 30 38 38 36 34 7D
+00 00 00 4D 01 7B 22 73 75 62 70 72 6F 74 6F 63 6F 6C 73 22 3A 5B 22 6F 63 70 69 32 2E 33 2E 30
+63 62 6F 72 22 2C 22 6F 63 70 69 32 2E 33 2E 30 6A 73 6F 6E 22 5D 2C 22 6D 61 78 4D 65 73 73 61
+67 65 53 69 7A 65 22 3A 36 37 31 30 38 38 36 34 7D
 ```
 
 ### A.2 WELCOME over SSH
@@ -1543,6 +1642,65 @@ D9 AC DC 82 13 06 6C 62 65 66 6F 72 65 5F 74 61 78 65 73 C4 82 21 19 02 44 6C 6C
 | PriceComponent `step_size` | `300` | `44252([300, 8])` | `D9 AC DC 82 19 01 2C 08` |
 | PriceComponent `price` | `0.49` | `4([-2, 49])` | `C4 82 21 18 31` |
 | Session `last_updated` | `"2026-12-25T14:30:00.250Z"` | `1(4([-3, 1798209000250]))` | `C1 C4 82 22 1B 00 00 01 A2 AD 9B D3 3A` |
+
+### A.6 A signed CDR
+
+The CDR, without `signatures`:
+
+```json
+{ "country_code": "DE", "party_id": "GEF", "id": "CDR-2026-4711",
+  "start_date_time": "2026-12-25T13:30:00Z", "end_date_time": "2026-12-25T14:30:00Z",
+  "session_id": "S-4711",
+  "cdr_token": { "country_code": "DE", "party_id": "GDF", "uid": "4a1f", "type": "APP_USER",
+                 "contract_id": "DE-GDF-C12345678-X" },
+  "auth_method": "AUTH_REQUEST",
+  "cdr_location": { "id": "LOC1", "address": "Biberweg 18", "city": "Jena", "country": "DEU",
+                    "coordinates": { "latitude": "50.927054", "longitude": "11.589237" },
+                    "evse_uid": "3256", "evse_id": "DE*GEF*E12345678*1", "connector_id": "1",
+                    "connector_standard": "IEC_62196_T2", "connector_format": "SOCKET",
+                    "connector_power_type": "AC_3_PHASE" },
+  "currency": "EUR",
+  "charging_periods": [ { "start_date_time": "2026-12-25T13:30:00Z",
+                          "dimensions": [ { "type": "ENERGY", "volume": 12.340 } ] } ],
+  "total_cost": { "before_taxes": 5.80,
+                  "taxes": [ { "name": "VAT", "percentage": 19, "amount": 1.10 } ] },
+  "total_energy": 12.340, "total_time": 1,
+  "last_updated": "2026-12-25T14:31:00Z" }
+```
+
+What is signed of it are 720 bytes, with the SHA-256
+
+```hex
+62 11 9A C0 C6 7F 5B 95 93 C9 AC 8A 5B 75 81 FC B7 CD 5A 86 F5 6F F7 F6 AF D0 ED 28 50 15 D1 46
+```
+
+The key is the P-256 key of [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2.5), appendix
+A.2.5. It is public and for tests only. The signature is made with `ES256` and is deterministic after that RFC.
+The protected header is `{1: -7, 4: kid, "iat": 1798209060, "typ": "ocpi-cdr"}`; its bytes are
+
+```hex
+A4 01 26 04 58 20 75 0C A4 07 95 AB 23 E5 1A 75 DC 76 FA 12 C0 52 F6 F6 C5 7B A8 A7 32 33 7B 91
+F0 96 59 2B 6E F6 63 69 61 74 1A 6B 2E 7E 24 63 74 79 70 68 6F 63 70 69 2D 63 64 72
+```
+
+The `COSE_Sign1`, as it is an element of `signatures` in CBOR:
+
+```hex
+D2 84 58 3C A4 01 26 04 58 20 75 0C A4 07 95 AB 23 E5 1A 75 DC 76 FA 12 C0 52 F6 F6 C5 7B A8 A7
+32 33 7B 91 F0 96 59 2B 6E F6 63 69 61 74 1A 6B 2E 7E 24 63 74 79 70 68 6F 63 70 69 2D 63 64 72
+A0 F6 58 40 B5 6E 83 F3 53 A9 F7 14 A8 E9 80 39 29 77 60 03 B3 2D 74 0B DE 77 C4 16 2D 8E 17 78
+27 CF E1 95 E7 25 76 98 63 9E DB 1B 4D 18 F7 AB BC F5 28 C4 4C 60 55 01 15 41 D1 1A A9 EA 8A 3A
+3B 8E 00 FF
+```
+
+and in JSON:
+
+```json
+{ "signatures": [ { "cose": "0oRYPKQBJgRYIHUMpAeVqyPlGnXcdvoSwFL29sV7qKcyM3uR8JZZK272Y2lhdBprLn4kY3R5cGhvY3BpLWNkcqD2WEC1boPzU6n3FKjpgDkpd2ADsy10C953xBYtjhd4J8_hlecldphjntsbTRj3q7z1KMRMYFUBFUHRGqnqijo7jgD_" } ] }
+```
+
+The same signature verifies if the JSON says `12.34` instead of `12.340` or `14:31:00.000Z` instead of
+`14:31:00Z`, and after a translation to CBOR and back. It fails if the energy or the price is changed.
 
 ## License
 

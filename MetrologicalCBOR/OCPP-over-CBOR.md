@@ -1,6 +1,6 @@
 # OCPP over CBOR and Metrological CBOR (mCBOR)
 
-**Version 0.2**, 2026-12-15
+**Version 0.3**, 2026-12-26
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · companion specifications: [Metrological CBOR (Tag 44252)](README.md), [Metrological Text Format](metrological-text.md), [Signed OCPP Messages and Signer Roles](../SignedMessages/README.md), [OCPP over SSH](../SecureConnections/SSH-Transport.md) · reference implementations: [Vanaheimr/MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) (CBOR, Tag 44252), [Vanaheimr/COSE.NET](https://github.com/Vanaheimr/COSE.NET) (COSE), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP 1.6 and 2.1 over CBOR), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (connection encoding and negotiation), [OpenChargingCloud/EVChargingTestEnvironment](https://github.com/OpenChargingCloud/EVChargingTestEnvironment) (end-to-end tests over WebSocket and SSH)
 
 OCPP-J encodes every message as JSON over UTF-8 text frames. JSON was a pragmatic choice when OCPP moved away from SOAP/XML, and it remains the universal interoperability baseline. Yet electric vehicle charging infrastructure is a cyber-physical, legally regulated metering and power-control domain — and JSON is poorly suited to three things that matter most in it: **physical measurements**, **binary cryptographic artifacts**, and **deterministic end-to-end signatures**.
@@ -12,9 +12,9 @@ This white paper makes the case for **Concise Binary Object Representation (CBOR
 - **The wire binding** — the OCPP message array in binary frames, schema-aligned payload maps, Tag 44252 folding of `SampledValue` and physical quantities, Tag 1 + Tag 4 float-free timestamps, and native byte strings (chapter 3).
 - **COSE signatures and mixed-encoding multi-hop paths** — how a `COSE_Sign1` over deterministic mCBOR survives translation across JSON and CBOR hops (`CS --CBOR--> LC --JSON--> CSMS`) without breaking verification (chapter 4).
 - **Configuration and the OCPP Device Model** — the **`MessageEncodingController`** component announcing what a node supports and configuring each connection slot independently, `SetNetworkProfile` integration, OCPP 1.6 configuration keys, and a proposal for future OCPP editions (chapter 5).
-- **Implementation status and open design decisions** — including the subprotocol naming question (`ocpp2.1cbor` vs. `ocpp2.1+cbor`), `customData` composition with SSH, and binary meter-data encodings (chapters 6–7).
+- **Implementation status and open design decisions** — including the subprotocol names (`ocpp2.1json` and `ocpp2.1cbor`), `customData` composition with SSH, and binary meter-data encodings (chapters 6–7).
 
-*Status*: version 0.2, built except for the proposals named below. The wire format, subprotocol negotiation (`ocpp2.1cbor`, `ocpp1.6cbor`), Tag 44252 encoding, COSE signing, and mixed-hop forwarding are implemented and exercised by end-to-end tests in the reference implementations named above. The `MessageEncodingController` device model component and the `ocpp2.1+cbor` naming discussion are proposals for review, not built.
+*Status*: version 0.3, built except for the proposals named below. The wire format, subprotocol negotiation (`ocpp2.1cbor`, `ocpp1.6cbor`), Tag 44252 encoding, COSE signing, and mixed-hop forwarding are implemented and exercised by end-to-end tests in the reference implementations named above. The names `ocpp2.1json` and `ocpp1.6json` are decided but not built yet.
 
 ---
 
@@ -139,20 +139,22 @@ In the reference implementation (`WWCP_OCPP`), a connection's configured encodin
 
 | Configured `Encoding` | `Sec-WebSocket-Protocol` offered by client | Server supports CBOR | Server is JSON-only |
 |---|---|---|---|
-| `JSON` | `ocpp2.1, ocpp2.0.1` | Selects `ocpp2.1` (JSON) | Selects `ocpp2.1` (JSON) |
-| `Auto` | `ocpp2.1cbor, ocpp2.1, ocpp2.0.1` | Selects `ocpp2.1cbor` (CBOR) | Ignores `ocpp2.1cbor`, selects `ocpp2.1` (JSON) |
+| `JSON` | `ocpp2.1json, ocpp2.1, ocpp2.0.1` | Selects `ocpp2.1json` (JSON) | Selects `ocpp2.1json` or `ocpp2.1` (JSON) |
+| `Auto` | `ocpp2.1cbor, ocpp2.1json, ocpp2.1, ocpp2.0.1` | Selects `ocpp2.1cbor` (CBOR) | Ignores `ocpp2.1cbor`, selects `ocpp2.1json` or `ocpp2.1` (JSON) |
 | `CBOR` | `ocpp2.1cbor` | Selects `ocpp2.1cbor` (CBOR) | **Handshake fails / client closes (fail-closed)** |
+
+`ocpp2.1json` is the explicit name for what the OCPP standard calls `ocpp2.1`. The standard name is always offered as well, as other vendors know only that one (decision D1, chapter 8). The reference implementation does not offer `ocpp2.1json` yet.
 
 ```mermaid
 sequenceDiagram
     participant CS as Charging Station (Encoding = Auto)
     participant S as CSMS / Local Controller
-    CS->>S: HTTP Upgrade<br/>Sec-WebSocket-Protocol: ocpp2.1cbor, ocpp2.1
+    CS->>S: HTTP Upgrade<br/>Sec-WebSocket-Protocol: ocpp2.1cbor, ocpp2.1json, ocpp2.1
     alt Server supports OCPP-over-CBOR
         S-->>CS: 101 Switching Protocols<br/>Sec-WebSocket-Protocol: ocpp2.1cbor
         CS->>S: WS BINARY frame: [2, "19223201", "BootNotification", {...}] (CBOR)
         S-->>CS: WS BINARY frame: [3, "19223201", {...}] (CBOR)
-    else Server is JSON-only
+    else Server is JSON-only and knows only the standard name
         S-->>CS: 101 Switching Protocols<br/>Sec-WebSocket-Protocol: ocpp2.1
         CS->>S: WS TEXT frame: [2,"19223201","BootNotification",{...}] (JSON)
         S-->>CS: WS TEXT frame: [3,"19223201",{...}] (JSON)
@@ -173,7 +175,7 @@ sequenceDiagram
     participant S as Local Controller / CSMS (SSH)
     CS->>S: SSH session + subsystem "ocpp@open.charging.cloud"
     S-->>CS: CHANNEL_SUCCESS
-    CS->>S: HELLO {"subprotocols":["ocpp2.1cbor","ocpp2.1"],"maxMessageSize":67108864}
+    CS->>S: HELLO {"subprotocols":["ocpp2.1cbor","ocpp2.1json","ocpp2.1"],"maxMessageSize":67108864}
     S-->>CS: WELCOME {"subprotocol":"ocpp2.1cbor","maxMessageSize":67108864}
     CS->>S: BINARY (0x11): [2, "19223201", "BootNotification", {...}] (CBOR)
     S-->>CS: BINARY (0x11): [3, "19223201", {...}] (CBOR)
@@ -187,13 +189,13 @@ Several alternative signaling mechanisms were evaluated and rejected:
 
 | Alternative | Decision | Why |
 |---|---|---|
-| **WebSocket / SSH subprotocol** (`ocpp2.1cbor` / `ocpp2.1+cbor`) | **Chosen** | Standard RFC 6455 negotiation; 0-RTT; transparent fallback to JSON in `Auto` mode with any unmodified OCPP-J server; strict fail-closed in `CBOR` mode; identical over WebSocket and SSH; visible to reverse proxies and gateways without inspecting payloads. |
+| **WebSocket / SSH subprotocol** (`ocpp2.1json`, `ocpp2.1cbor`) | **Chosen** | Standard RFC 6455 negotiation; 0-RTT; transparent fallback to JSON in `Auto` mode with any unmodified OCPP-J server; strict fail-closed in `CBOR` mode; identical over WebSocket and SSH; visible to reverse proxies and gateways without inspecting payloads. |
 | **Custom HTTP header** (e.g. `OCPP-Encoding: cbor` or `Accept: application/cbor`) | Rejected | Standard OCPP-J servers silently ignore unknown HTTP headers and complete the `ocpp2.1` upgrade, leaving the client unable to distinguish a CBOR-aware peer without a matching response header; requires a separate non-standard field in SSH `HELLO`; violates OCPP-J Part 4's rule that `ocpp2.1` carries JSON text frames. |
 | **WebSocket extension** (`Sec-WebSocket-Extensions`) | Rejected | Extensions are meant for transport framing transforms (such as `permessage-deflate`); many HTTP proxies, load balancers, and WebSocket libraries strip or hide unknown extensions from application code; has no equivalent in SSH. |
 | **Implicit per-frame dispatch** (text frame = JSON, binary frame = CBOR on `ocpp2.1`) | Rejected | Breaks explicit capability agreement before the first message (`BootNotification`); collides with OCPP binary-format frames carrying raw `bstr` payloads; makes fail-closed CBOR policies impossible to enforce at connect time. |
 | **In-band upgrade after `BootNotification`** | Rejected | Adds latency and state complexity; leaves `BootNotification` itself (and initial signed telemetry or security messages) on JSON; breaks stateless proxies and protocol analyzers. |
 
-**Open naming discussion (`ocpp2.1cbor` vs. `ocpp2.1+cbor`):** Whether the wire token should remain `ocpp2.1cbor` or adopt the [RFC 6839] structured syntax suffix `ocpp2.1+cbor` before IANA registration is analyzed in **Decision D1** (section 8.1).
+**Names:** both encodings are named alike, `ocpp2.1json` and `ocpp2.1cbor`; the standard name `ocpp2.1` stays valid for JSON. See **decision D1** (chapter 8).
 
 ### 2.5 Framing rules on a CBOR connection
 
@@ -395,7 +397,7 @@ Encoding-agnostic variables (present on any node implementing `MessageEncodingCo
 |---|---|---|---|---|---|---|
 | `SupportedEncodings` | required | ro | MemberList | `JSON` | e.g. `JSON`, `CBOR` | The wire encodings implemented by this node (e.g. `"JSON"` on a JSON-only node, `"JSON,CBOR"` on a CBOR-capable node). |
 | `EnabledEncodings` | optional | rw | MemberList | *(all supported)* | subset of `SupportedEncodings` | Which of the node's supported encodings are globally permitted. Removing an encoding (e.g. setting `"JSON"`) causes `Auto` slots to omit it; slots explicitly pinned to a disabled encoding do not connect (fail-closed; no silent downgrade). |
-| `SupportedSubprotocols` | required | ro | MemberList | `ocpp2.1` | e.g. `ocpp2.1cbor`, `ocpp2.1`, `ocpp2.0.1`, `ocpp1.6cbor`, `ocpp1.6` | Every WebSocket and SSH OCPP subprotocol this node can negotiate, across all supported versions and encodings. |
+| `SupportedSubprotocols` | required | ro | MemberList | `ocpp2.1` | e.g. `ocpp2.1cbor`, `ocpp2.1json`, `ocpp2.1`, `ocpp2.0.1`, `ocpp1.6cbor`, `ocpp1.6json`, `ocpp1.6` | Every WebSocket and SSH OCPP subprotocol this node can negotiate, across all supported versions and encodings. |
 | `ActiveSubprotocol` | optional | ro | string | `""` | - | The subprotocol agreed on for the currently active primary CSMS connection (e.g. `"ocpp2.1cbor"` or `"ocpp2.1"`). |
 | `ActiveEncoding` | optional | ro | string | `""` | member of `SupportedEncodings` | The wire encoding currently in use on the active primary CSMS connection (e.g. `"CBOR"` or `"JSON"`). |
 
@@ -573,20 +575,19 @@ As of December 2026, the following components are built and tested in the refere
 
 ## 8. Design Decisions and Open Questions
 
-### D1 — Subprotocol name: `ocpp2.1cbor` vs. `ocpp2.1+cbor` (Open)
+### D1 — Subprotocol names: `ocpp2.1json` and `ocpp2.1cbor` (Decided 2026-12-26)
 
-The reference implementation currently negotiates **`ocpp2.1cbor`** and **`ocpp1.6cbor`** (matching the existing `ocpi2.3.0cbor` convention in `EVChargingTestEnvironment`).
+Both encodings are named in the same way, by the version followed by the encoding: **`ocpp2.1json`** and **`ocpp2.1cbor`**, **`ocpp1.6json`** and **`ocpp1.6cbor`**. OCPI does the same with `ocpi2.3.0json` and `ocpi2.3.0cbor` ([OCPI over WebSocket and SSH](../OCPI/OCPI-over-WebSocket-and-SSH.md), section 3.2).
 
-An alternative candidate for standardization and IANA WebSocket Subprotocol Registry registration is **`ocpp2.1+cbor`** (and `ocpp1.6+cbor`):
+**`ocpp2.1` and `ocpp1.6` stay.** They are the names the OCPP standard defines for JSON, and a station or CSMS of another vendor knows no others. `ocpp2.1json` means exactly the same as `ocpp2.1`; it only says so explicitly:
 
-| Criterion | `ocpp2.1cbor` | `ocpp2.1+cbor` |
-|---|---|---|
-| **RFC 6455 / RFC 9110 syntax** | Valid token | Valid token (`+` is a legal `tchar` in HTTP tokens) |
-| **IETF / IANA convention** | Custom concatenation | Mirrors [RFC 6839] structured syntax suffixes (`+cbor`, `+json`, `+xml`) used across IETF protocols |
-| **Readability & parsing** | Suffix match (`EndsWith("cbor")`) | Explicit delimiter `+` separates protocol/version (`ocpp2.1`) from wire encoding (`cbor`) cleanly |
-| **Migration / compatibility** | Already deployed in `WWCP_OCPP`, `WWCP_Node`, and `EVChargingTestEnvironment` | Servers can accept *both* `ocpp2.1+cbor` and `ocpp2.1cbor` during transition; clients offer the standardized token first |
+- A client that offers JSON offers `ocpp2.1json` and, directly after it, `ocpp2.1`.
+- A server accepts both. A server that knows only the standard name selects `ocpp2.1`, and nothing is lost.
+- The protocol version in a signature (`OCPPVersion`, [Signed OCPP Messages](../SignedMessages/README.md), section 4.1) stays `ocpp2.1` for all three names. Otherwise a signature would not survive a hop with another encoding.
 
-**Open question:** Before submitting an IANA WebSocket Subprotocol registration (or an OCA proposal), should we standardize on `ocpp2.1+cbor` (with server-side compatibility alias `ocpp2.1cbor`) or keep `ocpp2.1cbor`?
+*Built so far:* `ocpp2.1cbor`, `ocpp1.6cbor` and the standard names. `ocpp2.1json` and `ocpp1.6json` are not built yet.
+
+**Rejected:** `ocpp2.1+cbor` and `ocpp2.1+json` after the structured syntax suffixes of [RFC 6839]. The separator reads well and is a valid token, but `ocpp2.1cbor` is already in use, and two names for the same thing would have to be supported during a transition.
 
 ### D2 — Map keys: schema text keys vs. static integer keys vs. hybrid negotiated dictionary (Decided: Text keys baseline + optional `KeyDict/1.0` hybrid dictionary)
 
