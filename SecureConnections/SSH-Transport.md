@@ -151,8 +151,10 @@ TCP
 | **A channel type of its own** instead of `session` plus `subsystem` | rejected | Cleaner in theory, as no terminal, environment or shell semantics apply. But generic SSH clients and libraries can request subsystems and rarely open custom channel types, and OpenSSH cannot hand custom channel types to an external program (appendix B). |
 | **A native message protocol** in a subsystem channel | **chosen** | Whole messages, text or binary, in both directions, with a handshake that negotiates the version. The SSH login is the identity. |
 
-The same framing carries WWCP messages between networking nodes as `wwcp@open.charging.cloud`. This
-paper is about OCPP; where WWCP differs, it says so.
+The same framing carries WWCP messages between networking nodes as `wwcp@open.charging.cloud`. Over a
+WebSocket the subprotocol `wwcp` says the same
+([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6). This paper is about OCPP; where
+WWCP differs, it says so.
 
 ---
 

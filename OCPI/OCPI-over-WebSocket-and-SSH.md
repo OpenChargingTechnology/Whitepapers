@@ -556,10 +556,10 @@ the frame stays as it is:
   Upper and lower case matter.
 - **Without a namespace** the action belongs to `ocpi`. The default version of the subprotocol counts only
   here: whoever writes a namespace leaves the default and SHOULD also write the version.
-- **`ocpi` is reserved** for the actions of OCPI and of this paper, `ocpp` for those of OCPP, and `15118` for
-  those of ISO 15118, as in `15118.SessionSetup.v20`
+- **`ocpi` is reserved** for the actions of OCPI and of this paper, `ocpp` for those of OCPP, `15118` for
+  those of ISO 15118, as in `15118.SessionSetup.v20`, and `wwcp` for those of WWCP
   ([OCPP over CBOR](../MetrologicalCBOR/OCPP-over-CBOR.md), section 2.6). A namespace gives no right: an action of
-  `ocpp` or `15118` is answered with `NotImplemented` here (D5).
+  `ocpp`, `15118` or `wwcp` is answered with `NotImplemented` here (D5).
 - **The version is that of the namespace.** A vendor counts its own. For its variant of an action of OCPI it
   SHOULD use the version of OCPI on which the variant is based, as in the table.
 - **Nothing is guessed.** If a request names no version, no default applies and the receiver has several, it does

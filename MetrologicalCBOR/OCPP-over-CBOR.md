@@ -233,11 +233,12 @@ These rules apply to JSON and CBOR alike. OCPI has the same ones ([OCPI over Web
 | `ocpp.BootNotification` | the only version the receiver has, otherwise `AmbiguousAction` | the same |
 | `vendorXYZ.BootNotification.v2.0.1` | the variant of the vendor `vendorXYZ` | the same |
 | `15118.SessionSetup.v20` | ISO 15118-20 | the same |
+| `wwcp.<action>` | WWCP | the same |
 
 - **How it is read.** `.v` and a number such as `2.0.1` at the end is the version. What is before the last dot of the rest is the namespace, which may contain dots itself, as in a domain name. The name of an action has no dots. Upper and lower case matter. As everywhere in OCPP-J, the action is written without `Request`.
-- **Without a namespace** the action belongs to `ocpp`. The default version of the subprotocol counts only here: whoever writes a namespace leaves the default and SHOULD also write the version.
+- **Without a namespace** the action belongs to the namespace of the subprotocol, here `ocpp`. The default version of the subprotocol counts only here: whoever writes a namespace leaves the default and SHOULD also write the version.
 - **The subprotocol `ocpp`** has no default version. The action has to name it, unless the receiver has the action in one version only. As an update can add a version, a sender SHOULD always write it. A client that offers `ocpp` SHOULD also offer the names of the standard, as others know only those.
-- **`ocpp`, `ocpi` and `15118` are reserved** for the actions of OCPP, OCPI and ISO 15118. A namespace gives no right: an action of `ocpi` is answered with `NotImplemented` on an OCPP connection, and so is one of `15118` where the receiver does not offer it to this peer.
+- **`ocpp`, `ocpi`, `15118` and `wwcp` are reserved** for the actions of OCPP, OCPI, ISO 15118 and WWCP. A namespace gives no right: an action of `ocpi` is answered with `NotImplemented` on an OCPP connection, and so is one of `15118` or `wwcp` where the receiver does not offer it to this peer.
 - **The version is that of the namespace.** A vendor counts its own. For its variant of an action of OCPP it SHOULD use the version of OCPP on which the variant is based.
 - **Nothing is guessed.** If a request names no version, no default applies and the receiver has several, it does nothing and answers with a CALLERROR:
 
@@ -267,6 +268,13 @@ These rules apply to JSON and CBOR alike. OCPI has the same ones ([OCPI over Web
 - Some messages exist in one part only, such as `ChargeParameterDiscovery` in ISO 15118-2 and `AC_ChargeLoop` in ISO 15118-20. Others, such as `SessionSetup`, exist in both.
 - **Only the names are defined here.** How the messages, which ISO 15118 defines in XML Schema and sends as EXI, are written as JSON and as CBOR is still open. EXI itself is not sent in these frames.
 - **The link between vehicle and station does not change.** V2GTP and `SupportedAppProtocol` stay as they are, also in [ISO 15118 over SSH](../ISO15118-over-SSH/README.md).
+
+**WWCP**, the World Wide Charging Protocol Suite, has the namespace `wwcp` and the subprotocol `wwcp`. It connects networking nodes with each other, such as a Local Controller and a CSMS.
+
+- **On a connection with the subprotocol `wwcp`** an action without a namespace belongs to WWCP. An action of another protocol has to name its own, as in `ocpp.BootNotification.v2.1`.
+- **WWCP has no versions so far.** Its actions are written without one. Should there be versions one day, the rules above apply.
+- **Over SSH** WWCP has a subsystem of its own, `wwcp@open.charging.cloud` ([OCPP over SSH](../SecureConnections/SSH-Transport.md), chapter 2). It already says what is spoken, so a client there need not offer `wwcp` in its HELLO, but may.
+- **Only the names are defined here**, not the actions of WWCP.
 
 ---
 
@@ -628,7 +636,7 @@ As of December 2026, the following components are built and tested in the refere
 | OCPP 2.1 and 1.6 CBOR frame & data-structure serialization (`OCPP_CBORFrame`, `OCPPCBORExtensions`, `SampledValue` Tag 44252 folding, Tag 1+4 timestamps) | `OpenChargingCloud/WWCP_OCPP` (`CBORFoundationTests`, `CBORAsTheSchemaSaysTests`, `EveryMessageHasCBORTests`) | Implemented & tested |
 | One encoding per connection, by the subprotocols `ocpp2.1cbor` and `ocpp1.6cbor`, with `JSON` / `CBOR` / `Auto` modes and fail-closed enforcement | `WWCP_OCPP` (`OCPPSubprotocols`), `WWCP_Node` (`WWCPNode.Connections`) | Implemented & tested, to be replaced by the next line |
 | JSON and CBOR mixed on one connection, `EVQI-Encodings` and `encodings` (sections 2.1 to 2.5) | - | Not built |
-| Namespaces and versions in the names of actions, the subprotocol `ocpp`, `AmbiguousAction`, the namespace `15118` (section 2.6) | - | Not built |
+| Namespaces and versions in the names of actions, the subprotocol `ocpp`, `AmbiguousAction`, the namespaces `15118` and `wwcp` with their subprotocols (section 2.6) | - | Not built |
 | OCPP-over-CBOR over WebSocket and over SSH | `WWCP_OCPP` (`MessagesOverCBORTests`), `EVChargingTestEnvironment` (`CS_2_CSMS_2_EMSP_WebSocket_CBOR`, `CS_2_CSMS_2_EMSP_SSH_CBOR`) | Implemented & tested |
 | `COSE_Sign1` over deterministic mCBOR, verifiable across JSON and CBOR hops | `WWCP_OCPP` (`COSESignatureTests`, `SignedWithCOSETests`) | Implemented & tested |
 | Mixed-hop edge translation (`CS --CBOR--> LC --JSON--> CSMS` and blind unknown-action forwarding) | `WWCP_OCPP` (`OCPPCBOREdge`, `ForwardingOverCBORTests`) | Implemented & tested |
@@ -645,6 +653,7 @@ As of December 2026, the following components are built and tested in the refere
 - **A subprotocol is the default namespace of the actions**, and every action can name its own namespace and version. `ocpp` is added as a subprotocol without a default version (section 2.6).
 - OCPI does the same with `ocpi2.3.0` and `ocpi`.
 - ISO 15118 gets the namespace `15118`, and the names `15118.v2` and `15118.v20` for its parts 2 and 20 (section 2.6).
+- WWCP gets the namespace and the subprotocol `wwcp` (section 2.6).
 - A side learns that the other one can read CBOR by the header `EVQI-Encodings`, or over SSH by the property `encodings` (section 2.2). Without it, only JSON is sent.
 
 **Replaced:** `ocpp2.1cbor` and `ocpp2.1json`, `ocpp1.6cbor` and `ocpp1.6json`. The names with `cbor` are still used by the reference implementation.
