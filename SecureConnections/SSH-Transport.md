@@ -274,13 +274,12 @@ sequenceDiagram
    | `connectionToken` | a fresh token for this connection, which the client presents as `previousConnection` next time (section 6.3); the analogue of `EVQI-Connection-Token` |
 
    - A client checks that the subprotocol chosen is one it offered, and waits 10 s for the answer.
-   - A HELLO without `subprotocols` is welcomed without one, by the framing and, today, by the
-     OCPP servers of the reference implementation: the client then has to speak whatever the
-     server's node speaks. An OCPP client always offers its versions, and an OCPP server should
+   - The framing itself welcomes a HELLO without `subprotocols` without one, as other subsystems
+     need none. OCPP does: an OCPP client always offers its versions, and an OCPP server should
      refuse a HELLO without them with `unsupported-subprotocol`, as OCPP-J has a server close a
      WebSocket whose handshake agreed on no subprotocol. Likewise, a client that offered versions
-     and receives a WELCOME without `subprotocol` should end the connection with CLOSE `1002`; the
-     reference client accepts it today (section 12.3).
+     and receives a WELCOME without `subprotocol` should end the connection with CLOSE `1002`. The
+     reference implementation does both (`RequireSubprotocol` in Hermod, switched on by WWCP_OCPP).
 
 3. **REFUSED** declines it, and the server closes the channel after it:
 
@@ -288,7 +287,7 @@ sequenceDiagram
    |---|---|---|
    | `hello-expected` | framing | the first frame was a well-formed frame of another kind |
    | `invalid-hello` | framing, OCPP binding | the first frame was a TEXT or BINARY frame with a payload, an oversized control frame or a frame of length 0; or the HELLO is not a JSON object, its subprotocols or size are malformed, `networkingNodeId` is not a valid id, or `networkingMode` is not one of the names |
-   | `unsupported-subprotocol` | framing | the client offered versions, none of which the server speaks; the description names those it speaks |
+   | `unsupported-subprotocol` | framing | the client offered versions, none of which the server speaks, or offered none where the server requires one, as OCPP does; the description names those it speaks |
    | `unsupported-encoding` | OCPP binding | the server requires an encoding that the client has not announced |
    | `not-permitted` | OCPP binding | the login names no networking node, or the HELLO names a node the login may not act for (section 4.1) |
    | `connection-exists` | OCPP binding | the identity has a live connection this one may not take over (section 6.3); `retryAfter` says after how many seconds to try again, the analogue of `409` with `Retry-After` |
@@ -1252,8 +1251,6 @@ What decisions 2 to 15 asked for was built and pushed on 2026-11-10, Hermod's pa
 | | Today | This paper |
 |---|---|---|
 | Subsystem refused at the SSH level | retried | final, like a REFUSED (section 6.2) |
-| HELLO without `subprotocols` | welcomed without a subprotocol | refused by an OCPP server (section 3.3) |
-| WELCOME without `subprotocol` | accepted | refused by an OCPP client (section 3.3) |
 | JSON and CBOR on one connection, `encodings` and `unsupported-encoding` (sections 3.3 and 3.4) | a connection has one encoding; CBOR has the subprotocols `ocpp2.1cbor` and `ocpp1.6cbor` |
 | Versions and namespaces in the names of actions, the subprotocol `ocpp` (section 3.4) | not there |
 | Duplicate connections | the newest wins, CLOSE `1000`; REFUSED `connection-exists` and its `retryAfter` are read and honoured by the clients, but no server sends them yet | probe, `connectionToken` and `previousConnection`, `4000`/`4001` (decision 12, section 6.3): with phase R of EVQI Transport, for WebSocket and SSH alike |
