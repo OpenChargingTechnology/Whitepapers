@@ -240,6 +240,12 @@ decision Q5 of [DNS Push](DNS-Push.md) as its default.
 - **C3 never moves.** A station without a target to go to keeps the connection it has, raises
   `DNSChangeNoTarget` once and serves its records stale where it must dial again. Hanging up on an
   empty answer would turn every zone mistake into an outage.
+- **No answer is not an empty answer.** Where no name server answers when a change is looked at, or
+  when a move is due, nobody said that the target is back or that none is left: a planned move stays
+  planned, no `DNSChangeNoTarget` is raised, and the name is asked again until it is answered. `A` and
+  `AAAA` are two questions: a move needs the answer for the family of the address the connection is
+  at, C3 needs both. A stale answer (RFC 8767) counts as none. For a validated zone, section 4.3
+  applies instead.
 - **`settle`** (default 300 s): a better target must stay in the records for that long before a
   station moves to it, so that a flapping failover does not move stations back and forth.
 - **The spread** is drawn per connection and per change from `[0, moveSpread]`; `moveSpread` of the
@@ -748,6 +754,10 @@ included, DNSSEC a step of its own), in [WWCP_Node 37f7169](https://github.com/O
   `MultiHoming.<peer>.OnDNSChange`, `.DNSMoveSpread`, `.DNSMoveSettle`, `.DNSMovesPerHour`, and,
   read only, `.DialledThrough` and `.DNSCurrent` as well. The four security events of chapter 7
   for 2.1 and 1.6.
+- A name that is not answered is asked again after 30 s, doubling up to 5 min, each up to a quarter
+  longer at random, so that a fleet does not ask a name server that comes back all at once; the first
+  time is a warning in the log, and a planned move shows the time of its next try (in
+  [WWCP_Node c4eeab5](https://github.com/OpenChargingCloud/WWCP_Node/commit/c4eeab5), over SSH tested in [ChargingStation 769a9cb](https://github.com/OpenChargingCloud/ChargingStation/commit/769a9cb)).
 - The Connections page shows per peer how it follows DNS changes, what its connection was dialled
   through, `current` or the pending change with the time of its move, and the moves within the hour;
   a form writes `dnsChanges`.
@@ -924,6 +934,7 @@ over OCPP; TLSA not now), in [WWCP_Node 2e1e750](https://github.com/OpenCharging
 | O20 | `TestDNSPush` with a name outside the station's rights. | `Rejected`, `NotPermitted`. |
 | O21 | `TestDNSPush`, the CSMS never changes the record. | `Completed` `NoPush` after `timeout`. |
 | O22 | A move on one station by its steering name (section 5.4). | As O1, and `GetDNSSubscriptions` shows the new chain. |
+| O23 | A target is removed; when the move is due, no name server answers. | The move stays planned, and is made once one answers, without another push; no `DNSChangeNoTarget`. |
 
 
 ## 10. Decisions
