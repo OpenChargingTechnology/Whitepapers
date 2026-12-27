@@ -7,7 +7,7 @@ Open Charging Technology TOTP token format, and of
 authentication binding.
 
 These files are the single source of truth: every implementation (Hermod,
-TOTP.ts, and any future port) tests against the very same JSON, so a
+TOTP.ts, TOTP.rs, and any future port) tests against the very same JSON, so a
 divergence fails in a test run instead of in the field. The annex is
 executed cross-implementation by the conformance suite at
 [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests),
@@ -16,7 +16,7 @@ which consumes this repository as its `libs/specification` submodule.
 **The JSON files are generated — do not edit them by hand.** They come from
 [`../tools/generate-test-vectors.py`](../tools/generate-test-vectors.py), an
 independent third implementation of the specification (pure Python stdlib,
-sharing no code with either implementation under test). Before writing
+sharing no code with any implementation under test). Before writing
 anything, the generator re-derives the historical anchor values that were
 hand-cross-validated between Hermod and TOTP.ts, and refuses to write when
 one of them does not match:
@@ -48,9 +48,9 @@ Each vector: `input` → expected `previous`/`current`/`next` token,
    iff its implementation provides **all** of them, and MUST fail (not skip)
    on capability names it does not know. Capabilities so far:
    * `tlsChannelBinding` — TLS v1.3 channel binding (spec section 6),
-     implemented by Hermod and TOTP.ts.
+     implemented by Hermod, TOTP.ts and TOTP.rs.
    * `httpAuthentication` — building and parsing the `Authorization: TOTP`
-     scheme, implemented by Hermod and TOTP.ts.
+     scheme, implemented by Hermod, TOTP.ts and TOTP.rs.
    * `httpVerification` — verifying it on the server, implemented by
      Hermod (its WebSocket server).
 
@@ -73,8 +73,8 @@ drafts, is withdrawn and ignored like any unknown parameter.
    missing mandatory parameters, the wire forms of earlier drafts).
 
 The **whole file** carries a top-level `requires` list (currently
-`httpAuthentication` — Hermod and TOTP.ts). A harness whose implementation lacks a
-listed capability skips the file **declaratively** — one visible skip entry,
+`httpAuthentication` — Hermod, TOTP.ts and TOTP.rs). A harness whose implementation
+lacks a listed capability skips the file **declaratively** — one visible skip entry,
 never silence — and still fails on capability names it does not know.
 
 ## totp-http-verification-vectors.json — server-side verification
@@ -123,16 +123,17 @@ section 5. Harnesses assert that the thrown message **starts with**
  * `notApplicable` lists implementations whose typed API cannot represent the
    input at all (rejection by construction, not a deviation).
 
-Implementation names used in these two fields: `hermod`, `totp.ts`.
+Implementation names used in these two fields: `hermod`, `totp.ts`, `totp.rs`.
 
 ## Consuming the vectors from the implementation repositories
 
-Both implementation repositories carry **vendored copies** of these files
+The implementation repositories carry **vendored copies** of these files
 and run their own test suites against them, so that each repository stays
 self-contained (no submodule init required to run its tests):
 
  * Hermod: `HermodTests/TOTP/TestVectors/`, run by `TOTPVectorTests.cs`
  * TOTP.ts: `test/vectors/`, run by `test/vectors.test.ts`
+ * TOTP.rs: `tests/vectors/`, run by `tests/vectors.rs`
 
 The copies cannot drift: the conformance repository refreshes them by
 running the generator with its implementation submodules as mirrors —
@@ -140,7 +141,8 @@ running the generator with its implementation submodules as mirrors —
 ```
 python libs/specification/TimeBasedOneTimePasswords/tools/generate-test-vectors.py \
     --mirror libs/Hermod/HermodTests/TOTP/TestVectors \
-    --mirror libs/TOTP.TS/test/vectors
+    --mirror libs/TOTP.TS/test/vectors \
+    --mirror libs/TOTP.RS/tests/vectors
 ```
 
 — and its `VendoredCopiesTests` compare the copies against this annex on

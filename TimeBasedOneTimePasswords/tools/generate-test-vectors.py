@@ -4,13 +4,14 @@ Generate the canonical TOTP conformance test vectors.
 
 This script is a THIRD, independent implementation of the token format
 specified in ../totp-token-format.md, written in pure Python stdlib and
-deliberately sharing no code with either implementation under test:
+deliberately sharing no code with any implementation under test:
 
     * Vanaheimr Hermod   (C#)          Hermod/TOTP/TOTP.cs
     * TOTP.ts            (TypeScript)  src/index.ts
+    * TOTP.rs            (Rust)        src/generator.rs
 
 Before writing anything, the script re-derives every anchor vector - the
-token sets that were hand-cross-validated between the two implementations
+token sets that were hand-cross-validated between Hermod and TOTP.ts
 before this annex existed - and refuses to write when even one of them
 does not match. The emitted JSON is therefore backed by three independent
 implementations agreeing on every anchored value.
@@ -18,14 +19,15 @@ implementations agreeing on every anchored value.
 The files in ../test-vectors/ are the NORMATIVE ANNEX of the specification.
 They are executed cross-implementation by the conformance suite at
 https://github.com/OpenChargingCloud/TOTPConformanceTests, which consumes
-this repository as its libs/specification submodule. Both implementation
+this repository as its libs/specification submodule. The implementation
 repositories additionally carry VENDORED COPIES, so that their own test
 suites run against the very same vectors; the conformance repository
 refreshes those copies by naming them as mirrors:
 
     python libs/specification/TimeBasedOneTimePasswords/tools/generate-test-vectors.py \\
         --mirror libs/Hermod/HermodTests/TOTP/TestVectors \\
-        --mirror libs/TOTP.TS/test/vectors
+        --mirror libs/TOTP.TS/test/vectors \\
+        --mirror libs/TOTP.RS/tests/vectors
 
 Its VendoredCopiesTests fail when a pinned (CI) or upstream (nightly) copy
 has drifted. The server verification vectors are not vendored: only the
@@ -628,10 +630,10 @@ def invalid_vectors() -> list[dict]:
                 ERR_LENGTH),
 
         invalid("length-fractional",
-                "A non-integer token length is rejected. (Unrepresentable in the C# API: the parameter is a UInt32.)",
+                "A non-integer token length is rejected. (Unrepresentable in the C# and Rust APIs: the parameter is an unsigned 32 bit integer.)",
                 {"sharedSecret": SECRET, "totpLength": 12.5},
                 ERR_LENGTH,
-                not_applicable=["hermod"]),
+                not_applicable=["hermod", "totp.rs"]),
 
         # -- Validity time --------------------------------------------------
 
@@ -641,9 +643,10 @@ def invalid_vectors() -> list[dict]:
                 ERR_VALIDITY),
 
         invalid("validity-negative",
-                "A negative validity time is rejected.",
+                "A negative validity time is rejected. (Unrepresentable in the Rust API: a Duration has no sign.)",
                 {"sharedSecret": SECRET, "validityTimeSeconds": -30},
-                ERR_VALIDITY),
+                ERR_VALIDITY,
+                not_applicable=["totp.rs"]),
 
         invalid("validity-fractional",
                 "A non-integer validity time is rejected.",
@@ -736,7 +739,7 @@ def invalid_vectors() -> list[dict]:
 # parameters are ignored - "tlscb", the binding flag of earlier drafts,
 # among them - and duplicates are rejected. The whole file requires the
 # "httpAuthentication" capability -
-# implemented by Hermod and TOTP.ts; harnesses without it skip the file DECLARATIVELY
+# implemented by Hermod, TOTP.ts and TOTP.rs; harnesses without it skip the file DECLARATIVELY
 # (a visible skip, never silence). The Basic Auth binding of the
 # specification gets no vectors here: its encoding is RFC 7617's, not ours.
 # --------------------------------------------------------------------------
