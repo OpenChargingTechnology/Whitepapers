@@ -46,8 +46,9 @@ The payload, in CBOR diagnostic notation:
 ```
 
 The members are in the order a deterministic encoder puts them — sorted by
-their encoded key, shortest first — rather than in the order a person would
-write them down. That is not decoration. A record like this one is received,
+the bytes of their encoded key, which for text keys means the shorter first —
+rather than in the order a person would write them down. That is not
+decoration. A record like this one is received,
 parsed and forwarded, and whoever forwards it re-encodes it; an encoder
 following [RFC 8949](https://www.rfc-editor.org/rfc/rfc8949) Section 4.2.1
 produces exactly these bytes. Had the meter written the members in reading

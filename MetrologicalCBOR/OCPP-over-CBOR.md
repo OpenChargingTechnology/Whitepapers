@@ -96,7 +96,7 @@ End-to-end security across Local Controllers, gateways, and roaming hubs require
 - Even with [RFC 8785 (JCS)], canonicalization depends on IEEE 754 ECMAScript number formatting, which cannot represent decimal precision or integers beyond 2⁵³.
 - JWS ([RFC 7515]) then Base64url-encodes the protected header and signature *again* inside JSON.
 
-CBOR has **Core Deterministic Encoding** built directly into its standard ([RFC 8949], Section 4.2.1): shortest integer/length forms, definite-length containers, and map keys sorted by encoded byte length then lexicographically. Paired with **COSE** ([RFC 9052], Tag 18 `COSE_Sign1` and Tag 98 `COSE_Sign`), a charging station, meter, CSMS, or auditor can sign and verify deterministic binary structures directly — no text canonicalization, no Base64 wrapping, and no float ambiguity.
+CBOR has **Core Deterministic Encoding** built directly into its standard ([RFC 8949], Section 4.2.1): shortest integer/length forms, definite-length containers, and map keys sorted by the bytes of their encoding. Paired with **COSE** ([RFC 9052], Tag 18 `COSE_Sign1` and Tag 98 `COSE_Sign`), a charging station, meter, CSMS, or auditor can sign and verify deterministic binary structures directly — no text canonicalization, no Base64 wrapping, and no float ambiguity.
 
 ### 1.5 Wire size and constrained-network efficiency
 
@@ -307,7 +307,7 @@ Inside the payload map (and every nested complex object):
 3. **Deterministic encoding.** Encoders MUST follow [RFC 8949] Section 4.2.1 Core Deterministic Encoding Requirements:
    - Shortest-form integer and length encodings.
    - Definite-length maps, arrays, text strings, and byte strings only (never indefinite-length `0x9F` / `0xBF`).
-   - Map keys sorted by their encoded CBOR byte length first, then byte-wise lexicographically.
+   - Map keys sorted in the bytewise lexicographic order of their deterministic encodings. For text keys this puts the shorter key first and orders keys of equal length byte by byte. It is not the length-first order of [RFC 8949] Section 4.2.3, which gives another result when a map mixes types of keys or holds negative integers: `24` (`0x1818`) comes before `-1` (`0x20`).
    - Preferred serialization for integers (no bignum tag 2/3 when major type 0 or 1 suffices).
 4. **No binary floats for decimal or metrological quantities.** Numbers with decimal places MUST use CBOR Tag 4 decimal fractions (`#6.4([exponent, mantissa])`) or integers — never IEEE 754 half/single/double floats.
 
