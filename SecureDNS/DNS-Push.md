@@ -569,6 +569,10 @@ certificate it shows:
   before the old certificate runs out; one that accepts a chain needs nothing. What was not done
   when a station stopped is done when it connects, within thirty days of the end of the old
   certificate. The CSMS is told by `ReconfigurationOfSecurityParameters`.
+- An identity that name servers alone are shown is renewed as well: the station asks its CSMS for a
+  `DNSClientCertificate` within thirty days of its end, and a CSMS gives a name server its first one
+  by `EnrollCertificate` ([Certificate Enrollment over OCPP](../CertificateEnrollment/README.md),
+  section 6.4). They follow to it in the same way.
 
 A change of the section takes effect at once. The server of the channel `dns@open.charging.cloud`
 is made anew. The DSO sessions of the old one are ended with a Retry Delay (RFC 8490 section
@@ -658,7 +662,7 @@ In Hermod, as of 2026-12-11:
 | A watch that takes the push client of a DSO session carried by OCPP while the last one is let go of is no longer told `NotConnected`: the push client is let go of before the session can be taken again | [Vanaheimr/Hermod#495](https://github.com/Vanaheimr/Hermod/pull/495) |
 | The client certificate shown to a name server over TLS (`WithTLSClientCertificate` of a name server's configuration), on the connection for queries and on that of DNS Push; the pooled connection is let go of when it changes | [Vanaheimr/Hermod#532](https://github.com/Vanaheimr/Hermod/pull/532) |
 
-In WWCP_Node, as of 2026-12-26:
+In WWCP_Node, as of 2026-12-27:
 
 | What | Where |
 |---|---|
@@ -672,6 +676,7 @@ In WWCP_Node, as of 2026-12-26:
 | Step 7c: `certificateId` of a name server over TLS (section 7.5) | [WWCP_Node 62bc95d](https://github.com/OpenChargingCloud/WWCP_Node/commit/62bc95d) |
 | Name servers over TLS follow a renewed identity (section 7.5) | [WWCP_Node 7b2f088](https://github.com/OpenChargingCloud/WWCP_Node/commit/7b2f088), [ChargingStation dcd4f90](https://github.com/OpenChargingCloud/ChargingStation/commit/dcd4f90) |
 | `certificateId` on the DNS page (section 7.5) | [WWCP_Node 20ab728](https://github.com/OpenChargingCloud/WWCP_Node/commit/20ab728) |
+| An identity name servers alone are shown is renewed and enrolled (section 7.5) | [WWCP_OCPP f436876f](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/f436876f), [WWCP_Node 3ded2df](https://github.com/OpenChargingCloud/WWCP_Node/commit/3ded2df), [ChargingStation 3437c17](https://github.com/OpenChargingCloud/ChargingStation/commit/3437c17) |
 
 In WWCP_OCPP, as of 2026-12-11:
 

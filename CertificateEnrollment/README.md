@@ -1,6 +1,6 @@
 # Certificate Enrollment over OCPP
 
-**Version 0.2**, 2026-12-15
+**Version 0.3**, 2026-12-27
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (messages, OCPP 1.6 and 2.x), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (keys, signing requests, identities), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController)
 
 A CSMS that wants a charging station to have a new certificate cannot say so. It can only trigger
@@ -32,7 +32,7 @@ use case that needs more than the common fields says so in an **extension**, an 
 JSON-LD `@context` - or its CBOR-LD equivalent in the CBOR binding - so that
 a new use case is a new context, not a new message.
 
-*Status*: version 0.2, built in part (below). Written on 2026-12-06 from what Achim decided for G4 of
+*Status*: version 0.3, built in part (below). Written on 2026-12-06 from what Achim decided for G4 of
 Secure Modbus: *a new, generic and extensible request that deprecates the old `TriggerMessage`
 procedure, for the station's WebSocket client certificate, for client certificates of external
 services such as Modbus/TLS, and for server certificates such as the Local Controller's WebSocket
@@ -51,6 +51,8 @@ server its stations connect to (sections 6.2 and 7.2), in WWCP_OCPP
 86b865d06d529a672f9be4f7a35d2d521df90c98 and LocalController 7182c0cba9356fdc5aa9c31f42565c27c242f8cd.
 `ModbusTLSClientCertificate` at the Local Controller, for the meters it reads, named by their ids in
 `meters` (sections 4.2 and 7.2), in LocalController f030bcbc36aea78f3159b2a1931d49a5bd88e135.
+`DNSClientCertificate` at the station, for its name servers over TLS (section 6.4), in
+[WWCP_OCPP f436876f](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/f436876f), [WWCP_Node 3ded2df](https://github.com/OpenChargingCloud/WWCP_Node/commit/3ded2df) and [ChargingStation 3437c17](https://github.com/OpenChargingCloud/ChargingStation/commit/3437c17).
 *Not built yet*: the client certificates over `ftps://` (Hermod has no FTP client),
 `ClientCertificate`, `KeyAgreementCertificate`, the other certificate types at the Local Controller
 (section 7.2) and the mapping of the old trigger (section 7.3).
@@ -243,6 +245,7 @@ never fetches it.
 | `key-agreement` | `KeyAgreementCertificate` | `profile`: the certificate policy (EVQI, section 6.8); the proof of possession of a key that cannot sign is EVQI's `KeyAgreementChallenge`. |
 | `ssh` | `SSHKey` | `purpose`: `Station` or `NTS` (OCPP over SSH, section 9.3); answered with `SignSSHKey`, not `SignCertificate` (section 5.2). The keys of file servers are `LogUploadSSHKey` and `FirmwareDownloadSSHKey`, with `file-server`. |
 | `file-server` | `LogUploadClientCertificate`, `FirmwareDownloadClientCertificate`, `LogUploadSSHKey`, `FirmwareDownloadSSHKey` | For the client certificates: `hosts`, 0..* - the servers it is shown to, by host name; left out, every server of its kind that asks for a client certificate. For the SSH keys, mandatory and critical: `peer`, the file server as `SSHPeerController.Peers` names it, and `login`, one of its `FileTransferUsers` (SFTP, section 9.2). |
+| `name-server` | `DNSClientCertificate` | `servers`, 1..*: the name servers it is shown to, by their ids - the instances of `DNSServerController` ([DNS Client Configuration](../SecureDNS/DNSClientConfiguration.md)). |
 
 ### 4.3 New contexts
 
@@ -267,6 +270,7 @@ would be wrong rather than merely less specific.
 | `LogUploadClientCertificate` | new | TLS client to log file servers over `https://` or `ftps://` | the uploads of `GetLog` and `GetDiagnostics` (section 6.3) |
 | `FirmwareDownloadClientCertificate` | new | TLS client to firmware servers over `https://` or `ftps://` | the downloads of `UpdateFirmware`, `SignedUpdateFirmware` and `PublishFirmware` (section 6.3) |
 | `LogUploadSSHKey`, `FirmwareDownloadSSHKey` | new | SSH client key at a file server over `sftp://` | the login the `file-server` extension names (sections 5.2, 6.3) |
+| `DNSClientCertificate` | new | TLS client to name servers over TLS | the name servers of the `name-server` extension, or those that are shown the certificate replaced (section 6.4) |
 
 ### 5.2 SSH keys
 
@@ -361,6 +365,29 @@ that has written nothing yet. A refusal of the new certificate is not told apart
 connection: the handshake fails, the connection ends right after it, or the server answers 401 or
 403. `ftps://` is not spoken: the station's file transfers have no FTP client.
 
+### 6.4 Name servers
+
+A node may show its name servers over TLS a client certificate, by which a Local Controller tells
+its stations apart ([DNS Push for OCPP](../SecureDNS/DNS-Push.md), section 7.5). Where that is the
+certificate it shows its CSMS as well, it is a `ChargingStationCertificate`, and the name servers
+follow its renewal. `DNSClientCertificate` is for one that name servers alone are shown:
+
+- It is shown to the name servers the `name-server` extension names; without it, to those that are
+  shown the certificate of `replaces`; without either, to those that are shown one, where that is
+  the same for all of them - otherwise the request is refused with `InvalidExtension`, as is a name
+  server the node does not have or does not ask over TLS. A `replaces` no name server is shown is
+  refused with `UnknownCertificate`.
+- Each name server is asked first, on a connection of its own that shows the new certificate, and is
+  shown it once it answers; until then it is shown what it was shown, or none.
+- A node also asks for the next one by itself, without an `EnrollCertificate`: in
+  `SignCertificateRequest` of OCPP 2.1 with this type, where the one it shows runs out within thirty
+  days, once a day at most. It looks when it connects and while its connections stand, and does the
+  same for its `ChargingStationCertificate`. A key whose certificate has not come after seven days
+  is given up, and the certificate asked for anew.
+- A CSMS that does not know the type refuses it. The node then keeps the certificate it has and says
+  so in its log; it does not ask for a `ChargingStationCertificate` instead, which a CSMS would sign
+  by the CA of its own clients and take for a renewal of the station's.
+
 ## 7. OCPP 1.6, Local Controllers, and the old trigger
 
 ### 7.1 OCPP 1.6
@@ -424,7 +451,8 @@ it comes from the CSMS anyway. It belongs to the same right as `CertificateSigne
   `organizationName` the `SecurityCtrlr.OrganizationName` (OCPP 2.1, use case A02). A request for any
   other is `Rejected` with `SubjectNotAllowed`: a CSMS cannot make a station ask for the identity of
   another station. The same holds for `LogUploadClientCertificate` and
-  `FirmwareDownloadClientCertificate`, by which a file server tells stations apart.
+  `FirmwareDownloadClientCertificate`, by which a file server tells stations apart, and for
+  `DNSClientCertificate`, by which a name server does.
 - The names of a `ServerCertificate` come from the CSMS, since only the operator knows them; the CA
   vouches for them, not the node.
 - A `ModbusTLSClientCertificate` asks for exactly one role. `Admin` is asked for only by a CSMS
@@ -462,3 +490,4 @@ Decided by Achim on 2026-12-06, questions 9 and 10 as proposed.
 | 10 | Right needed | That of `CertificateSigned` and `InstallCertificate` (section 8.1). |
 | 11 | First use cases built | `ModbusTLSClientCertificate` (G4 of Secure Modbus), `ChargingStationCertificate`, `ServerCertificate` for the Local Controller's WebSocket server and the station's OCPP server door, `SSHKey`, and the four types of log and firmware servers (decision 12); `ClientCertificate` and `KeyAgreementCertificate` later. |
 | 12 | Log and firmware servers | Added by Achim on 2026-12-06: `LogUploadClientCertificate` and `FirmwareDownloadClientCertificate` for `https://` and `ftps://`, `LogUploadSSHKey` and `FirmwareDownloadSSHKey` for `sftp://`, with the extension `file-server` (sections 5.1, 5.2, 6.3). |
+| 13 | A certificate name servers alone are shown | Decided by Achim on 2026-12-27: a type of its own, `DNSClientCertificate`; asked for by the node before it runs out, and by the CSMS with `EnrollCertificate`; looked at while connections stand as well, for the `ChargingStationCertificate` too (section 6.4). |
