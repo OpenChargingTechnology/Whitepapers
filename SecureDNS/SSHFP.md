@@ -1,6 +1,6 @@
 # SSH Host Key Fingerprints in the DNS (SSHFP)
 
-**Version 0.4**, 2026-12-15
+**Version 0.5**, 2026-12-27
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · building blocks in: [Vanaheimr/Hermod](https://github.com/Vanaheimr/Hermod) (SSHFP records, DNSSEC validation), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (SSH clients of every node), [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (OCPP Device Model)
 
 Every SSH client of a charging station - its OCPP connection over SSH, its time servers and name
@@ -25,7 +25,8 @@ WWCP_OCPP 12449fa2 with WWCP_Node 908db20; the pages in WWCP_Node e7722c1; a mis
 `Follow` tried again rather than given up (section 6) in WWCP_Node ff8c01a. Station tests in
 ChargingStation 8bc02db and 7d345a8; pinned in ChargingStationCLI fae02af, ea78e2f and 1b8087b.
 The pages SSH peers and File servers in WWCP_Node de1d68b, in the station's menu in
-ChargingStation 9b5fed0, pinned in 8f5b250. Hermod brings the SSHFP record, its lookup and the
+ChargingStation 9b5fed0, pinned in 8f5b250. Whose AD bit counts at `Resolver` (section 3) in
+WWCP_Node c419cae. Hermod brings the SSHFP record, its lookup and the
 DNSSEC validator.
 
 
@@ -109,6 +110,12 @@ Rules for all levels:
 - The AD bit of a name server counts only under `Resolver`, and only from a name server reached over
   an authenticated, encrypted transport: never from `UDP` or `TCP`, never from a name server that is
   still believed on first use and on probation, never from Multicast DNS.
+- The name server has to be believed by what is configured for it on the node: over `TLS` and `HTTPS` by a
+  pin of its certificate or root, or by a root CA of the node's own; over `SSH` by a pinned host key or an
+  SSH CA - on a shared connection, by those of the SSH peer. A mismatch that is only recorded or
+  accepted (`OnPinMismatch`) does not make its AD bit count: over `SSH`, that is whoever answered. Nor
+  does a root the machine came with, which vouches for every name server there is, nor a host key
+  adopted from SSHFP records: what the DNS vouched for does not vouch for more of the DNS.
 - An answer that does not count is treated as **no answer**: nothing is adopted, and the entry goes
   on as if `SSHFP` were `Off` - trust on first use where it is configured, otherwise refusal.
 - `Bogus` (signatures that fail) is no answer either, and is written to the security log.
@@ -429,6 +436,9 @@ Taken by Achim Friedland on 2026-12-11:
 15. `Follow`: the server shows a new key before its records name it - refused, the connection is not
     given up, the refusal is told once; once the records name the key, the next attempt adopts it.
     Under `Keep` the refusal is final.
+16. The record of criterion 3 with the AD bit from a name server over TLS or SSH whose mismatch is only
+    recorded or accepted, that only a root of the machine vouches for, or whose host key was adopted
+    from SSHFP: not adopted at `Resolver`.
 
 
 ## 13. References
