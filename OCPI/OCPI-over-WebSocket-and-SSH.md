@@ -1538,7 +1538,7 @@ changes of the object by the rule *older news* of section 5.2.
 
 ## 12. Implementation status
 
-As of WWCP_OCPI of 2026-12-26.
+As of WWCP_OCPI, CSMS and EMSP of 2026-12-27.
 
 ### 12.1 What is built
 
@@ -1552,6 +1552,10 @@ As of WWCP_OCPI of 2026-12-26.
 | Rights | per action and direction (`OCPIActionPermissions`, `RequestGate`, `SendGate`) |
 | Messages | all of locations, sessions, CDRs, tariffs, tokens and commands (sections 6.3 to 6.8), and `GetClientInfos` and `PutClientInfo`: 35 in all, each as JSON and as CBOR |
 | CPO and EMSP | `CPO_HTTPAPI.AnswerOverTheLine`, `EMSP_HTTPAPI.AnswerOverTheLine`: the same stores as over HTTP |
+| What a CSMS sends by itself | `PutLocation`, `PatchEVSE`, `PutTariff`, `DeleteTariff`, `PutSession` to the EMSP of the token alone, `PostCDR`, `AuthorizeToken`, `CommandResult` |
+| What an EMSP sends by itself | `PutToken`, `StartSession` and `StopSession` with a charging ticket, `UnlockConnector` |
+| After a reconnect (section 3.7) | `OCPICatchUp`: each side sends what the other one has not taken yet, tariffs and tokens that were removed included; what was not delivered is tried again |
+| HTTPS or this paper | set by the operator, for all partners or for one: `"transport"` and `"partnerTransports"` with `auto` (a connection where there is one, HTTPS otherwise; the default), `https`, or `websocketOrSSH` |
 | Repeats, older news | as in section 5.2; the ids of commands are remembered for 25 hours, in memory |
 
 The code also has subprotocols for OCPI 2.2.1 and 2.1.1, and `GetClientInfos`, `PutClientInfo` and `AuthorizeToken` for 2.2.1.
@@ -1573,6 +1577,8 @@ They are not part of this paper (chapter 9).
 | ids of 1 to 36 characters | sent so where the implementation chooses them; any text that is not empty is taken |
 | a CDR is unique by its CPO and its id (section 6.5) | an EMSP stores CDRs by their id alone; a second CPO with the same id is answered `InternalError` |
 | the ids of commands are remembered for 24 hours (section 5.2) | not beyond a restart |
+| after a reconnect, objects that are gone are told (section 3.7) | not beyond a restart: a tariff or token removed without a connection is not told if the sender restarts before the next one |
+| sessions and commands at a CSMS (sections 6.4 and 6.8) | the CSMS sends the sessions in its store, but makes none from its OCPP transactions; of the commands it carries out only `UnlockConnector` and answers the others `NOT_SUPPORTED` |
 | a CPO checks whose reservation is cancelled | the handler of the CPO is told who asks, and has to check it |
 | `4000`, `4001` and the connection token (section 3.8) | the newer connection replaces the older one, as in OCPP over SSH |
 | limits per login (section 10.4) | only the limit of the message size |
@@ -1584,8 +1590,10 @@ timeout and a login that is no party. `AllActionsOverTheLineTests` covers every 
 6.8 but `AuthorizeToken`, between a CPO and two EMSPs, with their stores, on four ways: over a WebSocket and over SSH, each as
 JSON and as CBOR. That includes repeats, older news, objects of another party, lists page by page, and
 the result of a command after a reconnect. `CSMS_2_EMSP` and `EMSP_2_CSMS` in EVChargingTestEnvironment
-connect both ways over all transports. Tests for the rest of this paper are to come with its
-implementation, and with the EVQI conformance tests.
+connect both ways over all transports. `ACS_2_CSMS_2_EMSP` has a real CSMS and EMSP send each other cards,
+tariffs, sessions, CDRs, and starts and stops with a charging ticket on the same four ways, with no HTTP
+between them, what changed without a connection once it is back, and that the setting of the transport is kept to. Tests for the rest of this paper
+are to come with its implementation, and with the EVQI conformance tests.
 
 ---
 
