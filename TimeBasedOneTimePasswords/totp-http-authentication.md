@@ -1,6 +1,6 @@
 # Open Charging Technology TOTP — HTTP Authentication
 
-**Version 1.0 — Draft**, 2026-11-20
+**Version 1.0 — Draft**, 2026-12-28
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
 
 This document specifies how the tokens of the
@@ -156,6 +156,14 @@ credentials  = "TOTP" 1*SP #auth-param
    both sides (section 3). A client cannot claim a weaker mode than its
    login is configured for, and a verifier holds every token of a login to
    that login's mode.
+ * Whitespace **around** the login is not part of it: senders and
+   recipients remove it. Whitespace is what section 3 of the token format
+   specification lists, not what a programming language takes for it.
+   U+0085 (next line) and U+FEFF (byte order mark) are not on that list,
+   since languages disagree about them: they are not removed, and a login
+   that contains one **anywhere**, its ends included, is not a login.
+   Senders MUST refuse to send it, recipients reject it as malformed, and
+   so with a login that is empty or nothing but whitespace.
  * Recipients MUST ignore unknown parameters — the standard auth-param
    extension point. Duplicate parameters, missing mandatory parameters and
    invalid Base64 are rejected as malformed (section 8).
@@ -183,8 +191,9 @@ Authorization: TOTP login="Y2hhcmdpbmdzdGF0aW9uLTAwMDE=", totp="Z0F6eFBmWXRtUmdk
 
 Unlike Basic Authentication — which Base64-encodes `login:password` as one
 string and therefore cannot represent a `":"` inside the login ([RFC 7617]
-section 2) — login and token are encoded **separately** here, so both may
-contain any Unicode character, including `":"`.
+section 2) — login and token are encoded **separately** here, so a `":"` is
+harmless in either, and so is any other Unicode character but the two that
+section 5.1 keeps out of a login.
 
 ### 5.2. Client behaviour
 
@@ -204,7 +213,9 @@ On receiving the header, the verifier:
 1. Parses the auth-params: unknown parameters are ignored; duplicate
    parameters, a missing `login` or `totp` and invalid Base64 are rejected
    as malformed (section 8). `login` and `totp` are Base64-decoded and
-   UTF-8-decoded.
+   UTF-8-decoded, and the login is held to section 5.1: whitespace around
+   it is removed, and it is rejected as malformed when nothing remains or
+   when it contains U+0085 or U+FEFF. The token is taken as it is.
 2. Looks up the TOTP configuration for the login. An unknown login is
    rejected exactly like a wrong token (section 8).
 3. Computes `previous`, `current` and `next` for its own clock and the
@@ -453,10 +464,10 @@ gated as a whole file by the capability **`httpAuthentication`**:
  * `parseVectors` — parse-only leniency cases: scheme and parameter name
    casing, parameter order, the unknown-parameter must-ignore rule — the
    withdrawn `tlscb` of earlier drafts included, whatever its value —
-   token-form values.
+   token-form values, whitespace around the login.
  * `invalidHeaders` — header values parsers MUST reject, including
-   duplicates, missing mandatory parameters, and the wire forms of
-   earlier drafts of this document.
+   duplicates, missing mandatory parameters, logins with U+0085 or U+FEFF,
+   and the wire forms of earlier drafts of this document.
 
 Harnesses of implementations without the capability skip the file
 **declaratively** (a visible skip, never silence). The token values inside

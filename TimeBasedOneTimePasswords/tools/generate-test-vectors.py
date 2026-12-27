@@ -866,6 +866,12 @@ def http_parse_vectors() -> list[dict]:
                f'TOTP login = "{b64(HTTP_LOGIN)}" ,totp= "{b64(HTTP_RAW_TOTP)}"',
                HTTP_LOGIN, HTTP_RAW_TOTP),
 
+        parses("login-surrounding-whitespace",
+               "Whitespace around the login is not part of it: every character that section 3 "
+               "of the token format specification lists.",
+               f'TOTP login="{b64(WHITESPACE + HTTP_LOGIN + WHITESPACE)}", {raw_q}',
+               HTTP_LOGIN, HTTP_RAW_TOTP),
+
     ]
 
 
@@ -890,6 +896,39 @@ def http_invalid_headers() -> list[dict]:
         bad("empty-login",
             "An empty login is rejected.",
             f'TOTP login="", {raw_q}'),
+
+        bad("login-whitespace-only",
+            "A login of nothing but whitespace is an empty one.",
+            f'TOTP login="{b64(WHITESPACE)}", {raw_q}'),
+
+        bad("login-leading-byte-order-mark",
+            "U+FEFF (byte order mark) is whitespace to some languages and a character to "
+            "others: it is not trimmed, and a login that contains it is rejected.",
+            f'TOTP login="{b64(BYTE_ORDER_MARK + HTTP_LOGIN)}", {raw_q}'),
+
+        bad("login-trailing-byte-order-mark",
+            "The same at the end of the login.",
+            f'TOTP login="{b64(HTTP_LOGIN + BYTE_ORDER_MARK)}", {raw_q}'),
+
+        bad("login-inner-byte-order-mark",
+            "The same within the login.",
+            f'TOTP login="{b64(HTTP_LOGIN[:8] + BYTE_ORDER_MARK + HTTP_LOGIN[8:])}", {raw_q}'),
+
+        bad("login-byte-order-mark-only",
+            "A byte order mark alone is no login either.",
+            f'TOTP login="{b64(BYTE_ORDER_MARK)}", {raw_q}'),
+
+        bad("login-leading-next-line",
+            "U+0085 (next line) is the other character languages disagree about.",
+            f'TOTP login="{b64(NEXT_LINE + HTTP_LOGIN)}", {raw_q}'),
+
+        bad("login-trailing-next-line",
+            "The same at the end of the login.",
+            f'TOTP login="{b64(HTTP_LOGIN + NEXT_LINE)}", {raw_q}'),
+
+        bad("login-inner-next-line",
+            "The same within the login.",
+            f'TOTP login="{b64(HTTP_LOGIN[:8] + NEXT_LINE + HTTP_LOGIN[8:])}", {raw_q}'),
 
         bad("duplicate-login",
             "Duplicate parameters are ambiguous and rejected.",
@@ -1083,9 +1122,16 @@ def parse_totp_authorization(header: str) -> dict:
             raise Malformed(f"{name} is empty")
         return text
 
+    login = base64_utf8("login").strip(WHITESPACE)
+    totp  = base64_utf8("totp")
+
+    if not login:
+        raise Malformed("login is nothing but whitespace")
+    if NEXT_LINE in login or BYTE_ORDER_MARK in login:
+        raise Malformed("login contains U+0085 or U+FEFF")
+
     # Every other parameter - tlscb of earlier drafts included - is ignored.
-    return {"login": base64_utf8("login"),
-            "totp":  base64_utf8("totp")}
+    return {"login": login, "totp": totp}
 
 
 def verify(authorization: str | None) -> dict:
