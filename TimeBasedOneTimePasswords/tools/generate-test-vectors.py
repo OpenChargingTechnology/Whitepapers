@@ -66,6 +66,18 @@ BASE64URL_ALPHABET = DEFAULT_ALPHABET + "-_"
 
 SECRET            = "secure!Charging!"
 
+# Whitespace, by code point (spec section 3): what str.strip(), String.Trim()
+# and String.prototype.trim() remove differs between the three languages, so
+# none of them is asked.
+WHITESPACE        = ("\t\n\v\f\r \u00a0\u1680"
+                     "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+                     "\u2028\u2029\u202f\u205f\u3000")
+
+# Whitespace to one language and an ordinary character to another: never
+# trimmed, rejected wherever they stand (spec section 3).
+NEXT_LINE         = "\u0085"
+BYTE_ORDER_MARK   = "\ufeff"
+
 
 # --------------------------------------------------------------------------
 # The reference implementation of the token format (spec section 4).
@@ -104,10 +116,10 @@ def generate_totps(shared_secret: str,
 
     validity  = validity  if validity  is not None else DEFAULT_VALIDITY
     length    = length    if length    is not None else DEFAULT_LENGTH
-    alphabet  = (alphabet if alphabet  is not None else DEFAULT_ALPHABET).strip()
+    alphabet  = (alphabet if alphabet  is not None else DEFAULT_ALPHABET).strip(WHITESPACE)
     algorithm = algorithm if algorithm is not None else DEFAULT_ALGORITHM
 
-    secret    = shared_secret.strip().encode("utf-8")
+    secret    = shared_secret.strip(WHITESPACE).encode("utf-8")
 
     unix_s    = unix_ms // 1000
     slot      = unix_s  // validity
@@ -213,6 +225,9 @@ def vector(id_:        str,
     if alphabet     is not None: input_["alphabet"]               = alphabet
     if algorithm    is not None: input_["hashAlgorithm"]          = algorithm
     if material_hex is not None: input_["tlsExporterMaterialHex"] = material_hex
+
+    if (error := text_error(secret, alphabet)) is not None:
+        raise AssertionError(f"The input of {id_} is to be rejected: {error}")
 
     result = {
         "id":           id_,
@@ -380,6 +395,19 @@ def generation_vectors() -> list[dict]:
                "The alphabet is trimmed before use: surrounding whitespace yields the tokens of the trimmed alphabet.",
                unix_ms=TS2, alphabet=" 0123456789 "),
 
+        vector("secret-surrounding-unicode-whitespace",
+               "Every whitespace character of spec section 3 is trimmed from both ends of the shared secret.",
+               secret=WHITESPACE + SECRET + WHITESPACE, unix_ms=TS2),
+
+        vector("alphabet-surrounding-unicode-whitespace",
+               "Every whitespace character of spec section 3 is trimmed from both ends of the alphabet.",
+               unix_ms=TS2, alphabet=WHITESPACE + "0123456789" + WHITESPACE),
+
+        vector("secret-surrounding-non-whitespace",
+               "Characters outside the list of spec section 3 are no whitespace and stay part of the shared secret: "
+               "U+001C to U+001F, U+180E and U+200B, which some languages trim.",
+               secret="\x1c\x1d\x1e\x1f\u180e\u200b" + SECRET + "\u200b\u180e\x1f\x1e\x1d\x1c", unix_ms=TS2),
+
         # -- OCPP 2.1 profile ----------------------------------------------
         #
         # OCPP 2.1 Ed.2, use case C25 "Ad hoc payment via a QR code" defines
@@ -452,6 +480,11 @@ def invalid(id_:         str,
         "input":         {"unixTimestampMillis": TS2, **input_},
         "expectedError": error
     }
+    if error in TEXT_ERRORS:
+        derived = text_error(input_["sharedSecret"], input_.get("alphabet"))
+        if derived != error:
+            raise AssertionError(f"{id_} expects {error!r}, but the rules of spec section 5 say {derived!r}")
+
     if known_deviations:
         result["knownDeviations"] = known_deviations
     if not_applicable:
@@ -470,7 +503,41 @@ ERR_HASH              = "The hash algorithm must be one of: sha256, sha384, sha5
 ERR_ALPHABET_EMPTY    = "The given alphabet must not be null or empty!"
 ERR_ALPHABET_SIZE     = "The given alphabet must contain at least 4 characters!"
 ERR_ALPHABET_DUP      = "The given alphabet must not contain duplicate characters!"
+ERR_ALPHABET_BMP      = "The given alphabet must not contain any characters outside the Basic Multilingual Plane!"
 ERR_ALPHABET_WS       = "The given alphabet must not contain any whitespace characters!"
+
+TEXT_ERRORS           = {ERR_SECRET_EMPTY,   ERR_SECRET_WHITESPACE, ERR_SECRET_SHORT,
+                         ERR_ALPHABET_EMPTY, ERR_ALPHABET_SIZE,     ERR_ALPHABET_BMP,
+                         ERR_ALPHABET_DUP,   ERR_ALPHABET_WS}
+
+
+def text_error(shared_secret: str, alphabet: str | None) -> str | None:
+    """What spec section 5 says about a shared secret and an alphabet, in its order."""
+
+    def units(text: str) -> int:                     # lengths count UTF-16 code units
+        return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+    def has_whitespace(text: str) -> bool:
+        return any(c in WHITESPACE + NEXT_LINE + BYTE_ORDER_MARK for c in text)
+
+    secret = shared_secret.strip(WHITESPACE)
+
+    if not secret:                                     return ERR_SECRET_EMPTY
+    if has_whitespace(secret):                         return ERR_SECRET_WHITESPACE
+    if units(secret) < 16:                             return ERR_SECRET_SHORT
+
+    if alphabet is None:                               return None
+
+    alphabet = alphabet.strip(WHITESPACE)
+
+    if not alphabet:                                   return ERR_ALPHABET_EMPTY
+    if units(alphabet) < 4:                            return ERR_ALPHABET_SIZE
+    if any(ord(c) > 0xFFFF or 0xD800 <= ord(c) <= 0xDFFF
+           for c in alphabet):                         return ERR_ALPHABET_BMP
+    if len(set(alphabet)) != len(alphabet):            return ERR_ALPHABET_DUP
+    if has_whitespace(alphabet):                       return ERR_ALPHABET_WS
+
+    return None
 
 
 def invalid_vectors() -> list[dict]:
@@ -497,6 +564,55 @@ def invalid_vectors() -> list[dict]:
         invalid("secret-inner-whitespace",
                 "A shared secret with interior whitespace is rejected (checked before the length).",
                 {"sharedSecret": "secure Charging!"},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-inner-no-break-space",
+                "Whitespace is more than ASCII: a no-break space (U+00A0) inside the shared secret is rejected.",
+                {"sharedSecret": "secure!\u00a0Charging!"},
+                ERR_SECRET_WHITESPACE),
+
+        # U+FEFF and U+0085: whitespace to one language, an ordinary character
+        # to another. Trimmed here and keyed there, one secret would yield two
+        # tokens, so they are rejected wherever they stand.
+
+        invalid("secret-leading-byte-order-mark",
+                "A byte order mark (U+FEFF) before the shared secret, as a file saved as \"UTF-8 with BOM\" has it, is rejected and not trimmed.",
+                {"sharedSecret": BYTE_ORDER_MARK + SECRET},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-trailing-byte-order-mark",
+                "A U+FEFF after the shared secret is rejected and not trimmed.",
+                {"sharedSecret": SECRET + BYTE_ORDER_MARK},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-inner-byte-order-mark",
+                "A U+FEFF inside the shared secret is rejected.",
+                {"sharedSecret": "secure!" + BYTE_ORDER_MARK + "Charging!"},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-byte-order-mark-only",
+                "A U+FEFF is not trimmed, so a shared secret of nothing else is not empty: it is rejected for the character.",
+                {"sharedSecret": BYTE_ORDER_MARK},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-leading-next-line",
+                "A next line character (U+0085) before the shared secret is rejected and not trimmed.",
+                {"sharedSecret": NEXT_LINE + SECRET},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-trailing-next-line",
+                "A U+0085 after the shared secret is rejected and not trimmed.",
+                {"sharedSecret": SECRET + NEXT_LINE},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-inner-next-line",
+                "A U+0085 inside the shared secret is rejected.",
+                {"sharedSecret": "secure!" + NEXT_LINE + "Charging!"},
+                ERR_SECRET_WHITESPACE),
+
+        invalid("secret-byte-order-mark-behind-whitespace",
+                "Trimming stops at a U+FEFF: whitespace around it does not hide it.",
+                {"sharedSecret": " " + BYTE_ORDER_MARK + " " + SECRET},
                 ERR_SECRET_WHITESPACE),
 
         # -- Token length ---------------------------------------------------
@@ -579,6 +695,31 @@ def invalid_vectors() -> list[dict]:
                 "An alphabet with interior whitespace is rejected (duplicates are checked first).",
                 {"sharedSecret": SECRET, "alphabet": "ab cdef"},
                 ERR_ALPHABET_WS),
+
+        invalid("alphabet-leading-byte-order-mark",
+                "A byte order mark (U+FEFF) before the alphabet is rejected and not trimmed.",
+                {"sharedSecret": SECRET, "alphabet": BYTE_ORDER_MARK + "0123456789"},
+                ERR_ALPHABET_WS),
+
+        invalid("alphabet-trailing-next-line",
+                "A next line character (U+0085) after the alphabet is rejected and not trimmed.",
+                {"sharedSecret": SECRET, "alphabet": "0123456789" + NEXT_LINE},
+                ERR_ALPHABET_WS),
+
+        invalid("alphabet-outside-bmp",
+                "An alphabet with a character outside the Basic Multilingual Plane is rejected: a token would be made of halves of it.",
+                {"sharedSecret": SECRET, "alphabet": "0123456789\U0001f697"},
+                ERR_ALPHABET_BMP),
+
+        invalid("alphabet-outside-bmp-only",
+                "Two characters outside the Basic Multilingual Plane are four UTF-16 code units, all different - and rejected all the same.",
+                {"sharedSecret": SECRET, "alphabet": "\U0001f600\U0001f900"},
+                ERR_ALPHABET_BMP),
+
+        invalid("alphabet-outside-bmp-shared-surrogate",
+                "Two characters outside the Basic Multilingual Plane that share their high surrogate are no duplicates: the plane is checked first.",
+                {"sharedSecret": SECRET, "alphabet": "\U0001f600\U0001f601"},
+                ERR_ALPHABET_BMP),
 
     ]
 
@@ -1021,7 +1162,7 @@ def login_token(login:     str,
     slot     = (VERIFY_CLOCK // 1000) // validity + slots
 
     return calc_slot_token(slot & MASK64,
-                           (secret or config["sharedSecret"]).strip().encode("utf-8"),
+                           (secret or config["sharedSecret"]).strip(WHITESPACE).encode("utf-8"),
                            length    or config.get("totpLength",    DEFAULT_LENGTH),
                            config.get("alphabet", DEFAULT_ALPHABET),
                            algorithm or config.get("hashAlgorithm", DEFAULT_ALGORITHM))

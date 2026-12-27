@@ -1,6 +1,6 @@
 # Open Charging Technology TOTP Token Format
 
-**Version 1.0**, 2026-08-22
+**Version 1.0**, 2026-08-22, input validation clarified 2026-12-28 (sections 3 and 5)
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
 
 This document specifies the Time-based One-Time Password (TOTP) token format
@@ -107,11 +107,38 @@ The default alphabet is the 62-character Base62 set, in exactly this order:
 Normalization, applied before validation and use:
 
  * `sharedSecret` and `alphabet` are **trimmed** (leading and trailing
-   whitespace removed).
+   whitespace removed). Whitespace is the list below and nothing else.
  * A timestamp given in milliseconds is **floored** to whole seconds.
  * **No Unicode normalization** is applied to the shared secret: both ends
    must agree on the exact code points (a composed `é` and a decomposed
    `e`+`◌́` are different secrets). Provisioning SHOULD use NFC.
+
+**Whitespace** in this document is exactly the following characters:
+
+| Code points       | Characters |
+|-------------------|------------|
+| U+0009 … U+000D   | tab, line feed, vertical tab, form feed, carriage return |
+| U+0020            | space |
+| U+00A0            | no-break space |
+| U+1680            | ogham space mark |
+| U+2000 … U+200A   | en quad … hair space |
+| U+2028, U+2029    | line separator, paragraph separator |
+| U+202F            | narrow no-break space |
+| U+205F            | medium mathematical space |
+| U+3000            | ideographic space |
+
+Two more characters are whitespace to some programming languages and an
+ordinary character to others: **U+0085** (next line) and **U+FEFF** (byte
+order mark, zero width no-break space). Trimmed on one side and keyed on the
+other, the same shared secret would yield different tokens. They are
+therefore **not trimmed**, and a shared secret or an alphabet that contains
+one **anywhere**, its ends included, is rejected as containing whitespace
+(section 5). Implementations MUST NOT rely on the trimming and the whitespace
+test of their language or its library without checking them against this
+list: C#'s `String.Trim()` removes U+0085, JavaScript's
+`String.prototype.trim()` removes U+FEFF, and Python's `str.strip()` removes
+U+0085 and U+001C … U+001F. The same goes for whatever reads a configuration
+before it is validated.
 
 The canonical names of the hash algorithms are the lowercase strings
 `sha256`, `sha384` and `sha512` (used in JSON configurations and in the test
@@ -227,7 +254,7 @@ parameter name):
 | Condition (after normalization)            | Shared error message |
 |--------------------------------------------|----------------------|
 | shared secret empty                        | `The given shared secret must not be null or empty!` |
-| shared secret contains whitespace          | `The given shared secret must not contain any whitespace characters!` |
+| shared secret contains whitespace, U+0085 or U+FEFF | `The given shared secret must not contain any whitespace characters!` |
 | shared secret shorter than 16 characters   | `The length of the given shared secret must be at least 16 characters!` |
 | token length outside 4 … 255, or not an integer | `The expected length of the TOTP must be between 4 and 255 characters!` |
 | validity time not a positive integer       | `The validity time must be a positive integer number of seconds!` |
@@ -235,18 +262,25 @@ parameter name):
 | unknown hash algorithm                     | `The hash algorithm must be one of: sha256, sha384, sha512!` |
 | alphabet empty                             | `The given alphabet must not be null or empty!` |
 | alphabet shorter than 4 characters         | `The given alphabet must contain at least 4 characters!` |
+| alphabet contains characters outside the BMP (any surrogate code unit) | `The given alphabet must not contain any characters outside the Basic Multilingual Plane!` |
 | alphabet contains duplicate characters     | `The given alphabet must not contain duplicate characters!` |
-| alphabet contains whitespace               | `The given alphabet must not contain any whitespace characters!` |
+| alphabet contains whitespace, U+0085 or U+FEFF | `The given alphabet must not contain any whitespace characters!` |
 
 The checks are ordered: whitespace inside the shared secret is reported
-before its length; duplicate alphabet characters are reported before interior
-whitespace. An implementation whose typed API makes an input unrepresentable
+before its length; alphabet characters outside the BMP are reported before
+duplicates, and duplicates before whitespace. An implementation whose typed API makes an input unrepresentable
 (e.g. a fractional token length where the parameter is an unsigned integer)
 rejects it by construction.
 
 Statically typed APIs MAY perform the *unknown hash algorithm* rejection at
 their parsing boundary (string → enumeration) instead of inside the
 generator.
+
+The rules on U+0085, U+FEFF and characters outside the BMP were made explicit
+on 2026-12-28; before, implementations followed their languages and
+disagreed. No token changed. But a shared secret with one of the two
+characters in it, which used to work as long as both ends ran the same
+implementation, is rejected now: it has to be provisioned again without it.
 
 
 ## 6. TLS v1.3 channel binding (OPTIONAL extension)
