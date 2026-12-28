@@ -753,6 +753,10 @@ def b64(text: str) -> str:
     return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
 
+def b64_bytes(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
 def http_header(login: str, totp: str) -> str:
     # The canonical form: login and totp as quoted strings (Base64 padding
     # "=" is not a token character).
@@ -861,6 +865,16 @@ def http_parse_vectors() -> list[dict]:
                f'TOTP {login_q}, totp={b64(HTTP_RAW_TOTP)}',
                HTTP_LOGIN, HTTP_RAW_TOTP),
 
+        parses("token-form-value-one-padding-character-absent",
+               "The same for a value that would end in one padding character.",
+               f'TOTP login={b64(HTTP_LOGIN).rstrip("=")}, {raw_q}',
+               HTTP_LOGIN, HTTP_RAW_TOTP),
+
+        parses("token-form-value-two-padding-characters-absent",
+               "The same for a value that would end in two.",
+               f'TOTP login={b64(HTTP_LOGIN[:-1]).rstrip("=")}, {raw_q}',
+               HTTP_LOGIN[:-1], HTTP_RAW_TOTP),
+
         parses("whitespace-around-separators",
                'Optional whitespace around "=" and "," is accepted.',
                f'TOTP login = "{b64(HTTP_LOGIN)}" ,totp= "{b64(HTTP_RAW_TOTP)}"',
@@ -950,6 +964,38 @@ def http_invalid_headers() -> list[dict]:
         bad("totp-not-base64",
             "The totp value must be valid Base64.",
             f'TOTP {login_q}, totp="not-base64!"'),
+
+        bad("login-base64-padding-incomplete",
+            "Base64 padding is complete or absent: one of two padding characters is neither.",
+            f'TOTP login="{b64(HTTP_LOGIN[:-1])[:-1]}", {raw_q}'),
+
+        bad("login-base64-leading-whitespace",
+            "Whitespace inside the quotes is no Base64, and not removed.",
+            f'TOTP login=" {b64(HTTP_LOGIN)}", {raw_q}'),
+
+        bad("totp-base64-trailing-whitespace",
+            "The same behind the token.",
+            f'TOTP {login_q}, totp="{b64(HTTP_RAW_TOTP)} "'),
+
+        bad("login-invalid-utf8",
+            "A byte that never occurs in UTF-8 (0xFF): rejected, not replaced by U+FFFD.",
+            f'TOTP login="{b64_bytes(HTTP_LOGIN.encode() + bytes([0xFF]))}", {raw_q}'),
+
+        bad("login-truncated-utf8",
+            "The first byte of a two-byte character at the end (0xC3): rejected, not dropped.",
+            f'TOTP login="{b64_bytes(HTTP_LOGIN.encode() + bytes([0xC3]))}", {raw_q}'),
+
+        bad("login-surrogate-utf8",
+            "A surrogate code point encoded in three bytes (0xED 0xA0 0x80) is not UTF-8.",
+            f'TOTP login="{b64_bytes(HTTP_LOGIN.encode() + bytes([0xED, 0xA0, 0x80]))}", {raw_q}'),
+
+        bad("totp-invalid-utf8",
+            "The token must be UTF-8 as well.",
+            f'TOTP {login_q}, totp="{b64_bytes(HTTP_RAW_TOTP.encode() + bytes([0xFF]))}"'),
+
+        bad("totp-truncated-utf8",
+            "A token with half a character behind it is not that token.",
+            f'TOTP {login_q}, totp="{b64_bytes(HTTP_RAW_TOTP.encode() + bytes([0xC3]))}"'),
 
         bad("unterminated-quote",
             "A quoted-string must be closed.",
@@ -1112,8 +1158,10 @@ def parse_totp_authorization(header: str) -> dict:
         if name not in params:
             raise Malformed(f"{name} is missing")
         value = params[name]
+        # The padding is complete, or absent as in the token form (section 5.1).
+        if value.endswith("=") and len(value) % 4 != 0:
+            raise Malformed(f"the Base64 padding of {name} is incomplete")
         try:
-            # The token form may come without padding (section 5.1).
             text = base64.b64decode(value + "=" * (-len(value) % 4),
                                     validate=True).decode("utf-8")
         except ValueError as e:
@@ -1350,6 +1398,17 @@ def verification_vectors() -> list[dict]:
         case("malformed-empty-totp",
              "An empty token.",
              f'TOTP login="{b64(HTTP_LOGIN)}", totp=""', "malformed"),
+
+        case("malformed-totp-truncated-utf8",
+             "The current token with the first byte of a two-byte character behind it: "
+             "a decoder that drops what it cannot decode would accept it.",
+             f'TOTP login="{b64(HTTP_LOGIN)}", '
+             f'totp="{b64_bytes(current.encode() + bytes([0xC3]))}"', "malformed"),
+
+        case("malformed-login-truncated-utf8",
+             "The same behind the login: not the login of the token.",
+             f'TOTP login="{b64_bytes(HTTP_LOGIN.encode() + bytes([0xC3]))}", '
+             f'totp="{b64(current)}"', "malformed"),
 
         case("malformed-duplicate-totp-valid-first",
              "A valid token followed by a second totp parameter: ambiguous, so "

@@ -72,8 +72,8 @@ drafts, is withdrawn and ignored like any unknown parameter.
    withdrawn `tlscb` included, whatever its value), token-form values,
    whitespace around the login.
  * `invalidHeaders` — header values parsers MUST reject (duplicates,
-   missing mandatory parameters, logins that contain U+0085 or U+FEFF, the
-   wire forms of earlier drafts).
+   missing mandatory parameters, logins that contain U+0085 or U+FEFF, values
+   that are not Base64 of UTF-8, the wire forms of earlier drafts).
 
 The **whole file** carries a top-level `requires` list (currently
 `httpAuthentication` — Hermod, TOTP.ts and TOTP.rs). A harness whose implementation

@@ -167,6 +167,12 @@ credentials  = "TOTP" 1*SP #auth-param
  * Recipients MUST ignore unknown parameters — the standard auth-param
    extension point. Duplicate parameters, missing mandatory parameters and
    invalid Base64 are rejected as malformed (section 8).
+ * Recipients decode `login` and `totp` strictly and repair nothing: the
+   Base64 padding is complete or absent altogether, no whitespace or other
+   character outside the Base64 alphabet stands in the value, and the
+   decoded bytes are valid UTF-8 ([RFC 3629]). Anything else is malformed.
+   A decoder that replaces or drops invalid bytes, as the default ones of
+   some languages do, would take a token with a byte appended for the token.
  * Earlier drafts of this document defined a parameter `tlscb` (`true` /
    `false`) that signaled the binding in-band. It is withdrawn: senders
    MUST NOT send it, and recipients ignore it like any unknown parameter,
@@ -211,8 +217,8 @@ clients MUST NOT send a cached token beyond that.
 On receiving the header, the verifier:
 
 1. Parses the auth-params: unknown parameters are ignored; duplicate
-   parameters, a missing `login` or `totp` and invalid Base64 are rejected
-   as malformed (section 8). `login` and `totp` are Base64-decoded and
+   parameters, a missing `login` or `totp` and values that are not Base64
+   of UTF-8 are rejected as malformed (section 8). `login` and `totp` are Base64-decoded and
    UTF-8-decoded, and the login is held to section 5.1: whitespace around
    it is removed, and it is rejected as malformed when nothing remains or
    when it contains U+0085 or U+FEFF. The token is taken as it is.
@@ -348,8 +354,8 @@ plays its other role, in dynamic QR codes (token format spec section 1.2).
 
 ## 8. Error handling
 
- * Syntactically malformed credentials (bad Base64, a missing mandatory
-   parameter, duplicate parameters, an unknown type digit, an empty
+ * Syntactically malformed credentials (bad Base64 or UTF-8, a missing
+   mandatory parameter, duplicate parameters, an unknown type digit, an empty
    token): `400 Bad Request` — or `401` as below; a
    server MAY treat malformed as failed.
  * Failed verification and unknown logins: `401 Unauthorized`. The
@@ -467,7 +473,7 @@ gated as a whole file by the capability **`httpAuthentication`**:
    token-form values, whitespace around the login.
  * `invalidHeaders` — header values parsers MUST reject, including
    duplicates, missing mandatory parameters, logins with U+0085 or U+FEFF,
-   and the wire forms of earlier drafts of this document.
+   values that are not Base64 of UTF-8, and the wire forms of earlier drafts of this document.
 
 Harnesses of implementations without the capability skip the file
 **declaratively** (a visible skip, never silence). The token values inside
@@ -503,6 +509,7 @@ exercised through the scheme vectors.
 
  * [Token format specification](totp-token-format.md) — the tokens carried here
  * [RFC 2119] / [RFC 8174] — Key words for use in RFCs
+ * [RFC 3629] — UTF-8, a transformation format of ISO 10646
  * [RFC 4648] — The Base16, Base32, and Base64 Data Encodings
  * [RFC 5905] — Network Time Protocol Version 4
  * [RFC 6455] — The WebSocket Protocol
@@ -515,6 +522,7 @@ exercised through the scheme vectors.
  * [RFC 9220] — Bootstrapping WebSockets with HTTP/3
 
 [RFC 2119]: https://www.rfc-editor.org/rfc/rfc2119
+[RFC 3629]: https://www.rfc-editor.org/rfc/rfc3629
 [RFC 4648]: https://www.rfc-editor.org/rfc/rfc4648
 [RFC 5905]: https://www.rfc-editor.org/rfc/rfc5905
 [RFC 6455]: https://www.rfc-editor.org/rfc/rfc6455
