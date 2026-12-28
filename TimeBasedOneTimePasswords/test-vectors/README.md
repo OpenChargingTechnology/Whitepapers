@@ -6,11 +6,11 @@ Open Charging Technology TOTP token format, and of
 [totp-http-authentication.md](../totp-http-authentication.md), its HTTP
 authentication binding.
 
-These files are the single source of truth: every implementation (Hermod,
-TOTP.ts, TOTP.rs, and any future port) tests against the very same JSON, so a
+These files are the single source of truth: every implementation (TOTP.NET / Hermod,
+TOTP.ts, TOTP.rs, TOTP.py, and any future port) tests against the very same JSON, so a
 divergence fails in a test run instead of in the field. The annex is
 executed cross-implementation by the conformance suite at
-[OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests),
+[Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests),
 which consumes this repository as its `libs/specification` submodule.
 
 **The JSON files are generated — do not edit them by hand.** They come from
@@ -48,12 +48,15 @@ Each vector: `input` → expected `previous`/`current`/`next` token,
    iff its implementation provides **all** of them, and MUST fail (not skip)
    on capability names it does not know. Capabilities so far:
    * `tlsChannelBinding` — TLS v1.3 channel binding (spec section 6),
-     implemented by Hermod, TOTP.ts and TOTP.rs.
+     implemented by TOTP.NET / Hermod, TOTP.ts, TOTP.rs and TOTP.py.
    * `httpAuthentication` — building and parsing the `Authorization: TOTP`
-     scheme, implemented by Hermod, TOTP.ts and TOTP.rs.
+     scheme, implemented by TOTP.NET / Hermod, TOTP.ts, TOTP.rs and TOTP.py.
+   * `httpTotpHeader` — building and parsing the standalone `TOTP` request
+     header (HTTP binding section 6), implemented by TOTP.NET / Hermod,
+     TOTP.ts, TOTP.rs and TOTP.py.
    * `httpVerification` — verifying it on the server, implemented by
-     Hermod (its WebSocket server), TOTP.ts and TOTP.rs (parsing the header
-     and verifying the token; the harness looks up the login).
+     Hermod (its WebSocket server), TOTP.ts, TOTP.rs and TOTP.py (parsing the
+     header and verifying the token; the harness looks up the login).
 
 ## totp-http-auth-vectors.json — the "Authorization: TOTP" scheme
 
@@ -74,9 +77,24 @@ drafts, is withdrawn and ignored like any unknown parameter.
  * `invalidHeaders` — header values parsers MUST reject (duplicates,
    missing mandatory parameters, logins that contain U+0085 or U+FEFF, values
    that are not Base64 of UTF-8, the wire forms of earlier drafts).
+ * `invalidInputs` — sender-side invalid credential inputs (`login`, `totp`)
+   that builders MUST refuse to format.
+
+## totp-http-header-vectors.json — the standalone `TOTP` request header
+
+Vectors for the standalone `TOTP` request header
+([totp-http-authentication.md](../totp-http-authentication.md), section 6):
+`TOTP: <0|1> <token>` (`0` = raw, `1` = TLS v1.3 channel-bound; `1*VCHAR`).
+
+ * `vectors` — canonical header formatting and round-trip parsing.
+ * `parseVectors` — surrounding HTTP OWS (`SP` / `HTAB`) leniency.
+ * `invalidHeaders` — malformed header values parsers MUST reject.
+ * `invalidInputs` — invalid `(type, value)` pairs senders MUST refuse.
+
+The whole file requires `httpTotpHeader`.
 
 The **whole file** carries a top-level `requires` list (currently
-`httpAuthentication` — Hermod, TOTP.ts and TOTP.rs). A harness whose implementation
+`httpAuthentication` — Hermod, TOTP.ts, TOTP.rs and TOTP.py). A harness whose implementation
 lacks a listed capability skips the file **declaratively** — one visible skip entry,
 never silence — and still fails on capability names it does not know.
 
@@ -97,12 +115,13 @@ header value (`null`: no header) and the `expected` answer:
  * `malformed` — `400 Bad Request`, or `401`: a server MAY treat malformed
    as failed.
 
-The verifier holds **no TLS exporter material** — a harness talking plain
-TCP to a live server has none — so it lets in no token of a login whose
-configuration asks for channel binding (`tlsChannelBinding: true`), never
-verifying one as raw. No presented
-token is bound to any session, so a verifier with exporter material reaches
-the same outcomes. The clock lies at least 10 seconds before the end of its
+Vectors without `tlsExporterMaterialHex` model a verifier with **no TLS
+exporter material** (e.g. plain TCP / HTTP/1.1 / HTTP/2 without TLS
+exporter): it lets in no token of a login whose configuration asks for
+channel binding (`tlsChannelBinding: true`), never verifying one as raw.
+Vectors carrying `tlsExporterMaterialHex` supply the connection's TLS v1.3
+exporter material and verify bound logins positively (and reject wrong-session
+or raw tokens, while raw-configured logins stay raw per section 5.3). The clock lies at least 10 seconds before the end of its
 slot for every login: a harness may set a live server's clock to it and
 lag that much. The generator decides each outcome with a verifier of its
 own and refuses to write when it disagrees with the outcome a vector was
@@ -121,12 +140,12 @@ section 5. Harnesses assert that the thrown message **starts with**
  * `knownDeviations` lists implementations that do not perform the check yet.
    Their harnesses skip the vector and pin the actual behaviour in a
    characterization test instead — see
-   [`docs/spec-deviations.md`](https://github.com/OpenChargingCloud/TOTPConformanceTests/blob/master/docs/spec-deviations.md)
+   [`docs/spec-deviations.md`](https://github.com/Vanaheimr/TOTPConformanceTests/blob/master/docs/spec-deviations.md)
    of the conformance repository.
  * `notApplicable` lists implementations whose typed API cannot represent the
    input at all (rejection by construction, not a deviation).
 
-Implementation names used in these two fields: `hermod`, `totp.ts`, `totp.rs`.
+Implementation names used in these two fields: `hermod`, `totp.ts`, `totp.rs`, `totp.py`.
 
 ## Consuming the vectors from the implementation repositories
 
@@ -134,18 +153,22 @@ The implementation repositories carry **vendored copies** of these files
 and run their own test suites against them, so that each repository stays
 self-contained (no submodule init required to run its tests):
 
+ * TOTP.NET: `TOTPTests/TestVectors/`, run by `TOTPVectorTests.cs`
  * Hermod: `HermodTests/TOTP/TestVectors/`, run by `TOTPVectorTests.cs`
  * TOTP.ts: `test/vectors/`, run by `test/vectors.test.ts`
  * TOTP.rs: `tests/vectors/`, run by `tests/vectors.rs`
+ * TOTP.py: `tests/vectors/`, run by `tests/test_vectors.py`
 
 The copies cannot drift: the conformance repository refreshes them by
 running the generator with its implementation submodules as mirrors —
 
 ```
 python libs/specification/TimeBasedOneTimePasswords/tools/generate-test-vectors.py \
+    --mirror libs/TOTP.NET/TOTPTests/TestVectors \
     --mirror libs/Hermod/HermodTests/TOTP/TestVectors \
     --mirror libs/TOTP.TS/test/vectors \
-    --mirror libs/TOTP.RS/tests/vectors
+    --mirror libs/TOTP.RS/tests/vectors \
+    --mirror libs/TOTP.PY/tests/vectors
 ```
 
 — and its `VendoredCopiesTests` compare the copies against this annex on

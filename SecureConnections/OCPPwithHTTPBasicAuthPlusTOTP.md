@@ -43,7 +43,7 @@ OCPP's *"TOTP algorithm, version 1"* is the sha256/Base62 profile of the
 and the Basic binding sketched above is section 4 of its
 [HTTP authentication specification](../TimeBasedOneTimePasswords/totp-http-authentication.md)
 — machine-checkable via the test-vector annex and the
-[TOTP conformance suite](https://github.com/OpenChargingCloud/TOTPConformanceTests).
+[TOTP conformance suite](https://github.com/Vanaheimr/TOTPConformanceTests).
 
 
 ## Compatibility and Migration

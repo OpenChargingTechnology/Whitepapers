@@ -1,14 +1,15 @@
 # Open Charging Technology TOTP Token Format
 
 **Version 1.0**, 2026-08-22, input validation clarified 2026-12-28 (sections 3 and 5)
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests)
 
 This document specifies the Time-based One-Time Password (TOTP) token format
 shared by the C# `TOTPGenerator` in
 [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod), the TypeScript
-library [TOTP.ts](https://github.com/OpenChargingCloud/TOTP.TS) and its Rust
-port [TOTP.rs](https://github.com/OpenChargingCloud/TOTP.RS). The format
-predates this document: it is **frozen** by deployed verifiers,
+library [TOTP.ts](https://github.com/Vanaheimr/TOTP.TS), the Rust
+library [TOTP.rs](https://github.com/Vanaheimr/TOTP.RS) and the
+Python library [TOTP.py](https://github.com/Vanaheimr/TOTP.PY). The
+format predates this document: it is **frozen** by deployed verifiers,
 and this specification therefore describes it exactly as implemented —
 including two deliberate quirks (section 4.3) that MUST NOT be "fixed".
 
@@ -70,7 +71,7 @@ token; this specification generalizes the algorithm itself (hash agility,
 alphabet agility, length 4…255, TLS channel binding). Divergences between
 the OCPP text and this specification — including OCPP's lower shared-secret
 minimum of 8 characters, which the implementations reject — are tracked in
-[`docs/ocpp-totp-comparison.md`](https://github.com/OpenChargingCloud/TOTPConformanceTests/blob/master/docs/ocpp-totp-comparison.md)
+[`docs/ocpp-totp-comparison.md`](https://github.com/Vanaheimr/TOTPConformanceTests/blob/master/docs/ocpp-totp-comparison.md)
 of the conformance repository, together with modernization proposals for the
 OCPP side.
 
@@ -96,7 +97,7 @@ Basic Multilingual Plane MUST NOT be used in alphabets (section 3).
 | `totpLength`       | integer         | `12`                    | 4 … 255 |
 | `alphabet`         | Unicode string  | Base62 (see below)      | after trimming: at least 4 characters, no duplicates, no whitespace, BMP only |
 | `timestamp`        | Unix time       | current time            | ≥ 0 (1970-01-01T00:00:00Z or later) |
-| `hashAlgorithm`    | enumeration     | `sha256`                | one of `sha256`, `sha384`, `sha512` |
+| `hashAlgorithm`    | enumeration     | `sha256`                | one of `sha256`, `sha384`, `sha512`, `sha3-256`, `sha3-384`, `sha3-512` |
 | `tlsExporterMaterial` | byte string  | absent                  | OPTIONAL extension, section 6 |
 
 The default alphabet is the 62-character Base62 set, in exactly this order:
@@ -142,9 +143,10 @@ U+0085 and U+001C … U+001F. The same goes for whatever reads a configuration
 before it is validated.
 
 The canonical names of the hash algorithms are the lowercase strings
-`sha256`, `sha384` and `sha512` (used in JSON configurations and in the test
-vectors). Parsers MAY additionally accept case variants and separator
-variants such as `SHA-256` or `HMAC_SHA512`.
+`sha256`, `sha384`, `sha512`, `sha3-256`, `sha3-384` and `sha3-512` (used in
+JSON configurations and in the test vectors). Parsers MAY additionally accept
+case variants and separator variants such as `SHA-256`, `HMAC_SHA512` or
+`SHA3_256`.
 
 The alphabet SHOULD consist of printable ASCII characters. An alphabet whose
 size divides 256 (e.g. 16, 32 or 64 characters) is RECOMMENDED where the
@@ -207,7 +209,8 @@ For a slot number `S`, the token is derived as follows:
    token[i]  =  alphabet[ D[ (offset + i) mod len(D) ]  mod  |alphabet| ]
    ```
 
-`len(D)` is 32, 48 or 64 bytes for `sha256`, `sha384` and `sha512`.
+`len(D)` is 32, 48 or 64 bytes for `sha256`/`sha3-256`, `sha384`/`sha3-384`
+and `sha512`/`sha3-512`.
 
 ### 4.3. Frozen properties of the mapping
 
@@ -246,7 +249,7 @@ vector.
 
 ## 5. Input validation
 
-Implementations MUST reject the following inputs. Both existing
+Implementations MUST reject the following inputs. All existing
 implementations share the error message texts verbatim; new implementations
 SHOULD reuse them, and conformance harnesses assert that a thrown message
 **starts with** the shared text (implementations MAY append details such as a
@@ -260,7 +263,7 @@ parameter name):
 | token length outside 4 … 255, or not an integer | `The expected length of the TOTP must be between 4 and 255 characters!` |
 | validity time not a positive integer       | `The validity time must be a positive integer number of seconds!` |
 | timestamp before the Unix epoch            | `The timestamp must be a non-negative Unix timestamp in milliseconds!` |
-| unknown hash algorithm                     | `The hash algorithm must be one of: sha256, sha384, sha512!` |
+| unknown hash algorithm                     | `The hash algorithm must be one of: sha256, sha384, sha512, sha3-256, sha3-384, sha3-512!` |
 | alphabet empty                             | `The given alphabet must not be null or empty!` |
 | alphabet shorter than 4 characters         | `The given alphabet must contain at least 4 characters!` |
 | alphabet contains characters outside the BMP (any surrogate code unit) | `The given alphabet must not contain any characters outside the Basic Multilingual Plane!` |
@@ -305,8 +308,8 @@ An **empty** exporter material MUST be treated as *absent* (no binding) — not
 as an HMAC with an empty key.
 
 In the test vectors this capability is named `tlsChannelBinding`.
-Hermod, TOTP.ts and TOTP.rs implement it; the vectors that require it are skipped by
-harnesses of implementations without it.
+Hermod, TOTP.ts, TOTP.rs and TOTP.py implement it; the vectors that require
+it are skipped by harnesses of implementations without it.
 
 
 ## 7. Verification
@@ -334,6 +337,10 @@ direction.
    bits of entropy (e.g. 22+ random Base62 characters); human-chosen
    passphrases SHOULD NOT be used. The secret is a symmetric key: every
    holder can both generate and verify tokens.
+ * **Secret rotation.** During secret rotation, verifiers SHOULD accept
+   tokens derived under both the previous and the new shared secret for at
+   least one validity interval (plus clock-skew margin), so in-flight
+   requests and displayed QR codes stay valid across the changeover.
  * **Token entropy** is bounded by both `totpLength · log2(|alphabet|)` and
    the hash length (section 4.3). The 12-character Base62 default (~71 bits)
    is far beyond online brute force under any rate limiting.
@@ -376,17 +383,17 @@ normative annex of this specification:
 
 The files are generated by
 [`tools/generate-test-vectors.py`](tools/generate-test-vectors.py), an
-independent third implementation of this specification, which verifies the
+independent reference implementation of this specification, which verifies the
 historical hand-cross-validated anchor values before writing anything. The
 annex is executed cross-implementation by the conformance suite at
-[OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests).
+[Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests).
 
 An implementation **conforms** to this specification when it passes every
 applicable vector of both files: all generation vectors whose `requires` it
 satisfies, and all invalid-input vectors not listing it under
 `notApplicable`. Deviations grandfathered in existing implementations are
 tracked per vector under `knownDeviations` and documented in
-[`docs/spec-deviations.md`](https://github.com/OpenChargingCloud/TOTPConformanceTests/blob/master/docs/spec-deviations.md)
+[`docs/spec-deviations.md`](https://github.com/Vanaheimr/TOTPConformanceTests/blob/master/docs/spec-deviations.md)
 of the conformance repository.
 
 
@@ -419,8 +426,9 @@ of the conformance repository.
 | Implementation | Language | Channel binding | Source |
 |----------------|----------|-----------------|--------|
 | Vanaheimr Hermod `TOTPGenerator` | C# / .NET | yes | [`Hermod/TOTP/TOTP.cs`](https://github.com/Vanaheimr/Hermod/blob/master/Hermod/TOTP/TOTP.cs) |
-| TOTP.ts (`@open-charging-cloud/totp`) | TypeScript / Node | yes | [`src/index.ts`](https://github.com/OpenChargingCloud/TOTP.TS/blob/master/src/index.ts) |
-| TOTP.rs (`open-charging-cloud-totp`) | Rust | yes | [`src/generator.rs`](https://github.com/OpenChargingCloud/TOTP.RS/blob/master/src/generator.rs) |
+| TOTP.ts (`@open-charging-cloud/totp`) | TypeScript / Node | yes | [`src/index.ts`](https://github.com/Vanaheimr/TOTP.TS/blob/master/src/index.ts) |
+| TOTP.rs (`open-charging-cloud-totp`) | Rust | yes | [`src/generator.rs`](https://github.com/Vanaheimr/TOTP.RS/blob/master/src/generator.rs) |
+| TOTP.py (`open-charging-cloud-totp`) | Python | yes | [`src/open_charging_cloud_totp/generator.py`](https://github.com/Vanaheimr/TOTP.PY/blob/master/src/open_charging_cloud_totp/generator.py) |
 | Vector generator (reference) | Python | yes | [`tools/generate-test-vectors.py`](tools/generate-test-vectors.py) |
 
 

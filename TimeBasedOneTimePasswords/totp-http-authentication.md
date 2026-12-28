@@ -1,7 +1,7 @@
 # Open Charging Technology TOTP — HTTP Authentication
 
-**Version 1.0 — Draft**, 2026-12-28
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
+**Version 1.0**, 2026-12-28
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests)
 
 This document specifies how the tokens of the
 [Open Charging Technology TOTP Token Format](totp-token-format.md) are
@@ -19,16 +19,12 @@ OCPI-style `Authorization: Token …`). Three bindings are defined:
 
 The native bindings are implemented by [Vanaheimr
 Hermod](https://github.com/Vanaheimr/Hermod), the `Authorization: TOTP`
-scheme also by [TOTP.ts](https://github.com/OpenChargingCloud/TOTP.TS) and
-[TOTP.rs](https://github.com/OpenChargingCloud/TOTP.RS);
-Appendix A records the implementation status. Unlike the token format
-itself — frozen by deployed verifiers and finalized — this binding document
-is a **draft**: of the server-side verification it specifies, the
-`Authorization: TOTP` scheme and the `TOTP` request header have landed (in
-Hermod's WebSocket server, the scheme held to the verification vectors of
-section 11) — with raw tokens over every version of HTTP, with bound tokens
-where the WebSocket is opened over HTTP/3 — and its wire details may still
-change.
+scheme also by [TOTP.ts](https://github.com/Vanaheimr/TOTP.TS),
+[TOTP.rs](https://github.com/Vanaheimr/TOTP.RS) and
+[TOTP.py](https://github.com/Vanaheimr/TOTP.PY);
+Appendix A records the implementation status. Both wire formats and the
+verification procedure are finalized at version 1.0 and held to the
+normative test vectors of section 11 across all four implementations.
 
 
 ## 1. Introduction
@@ -76,9 +72,11 @@ client knows its own login and configuration. Both sides agree in it on
 whether the login's tokens are **raw** or **bound** to the TLS session
 (section 6.2): the native `Authorization: TOTP` scheme carries no signal for
 it, so a client cannot talk a binding down, and a verifier never has to
-guess. How the mapping is provisioned
-and rotated is out of scope (token format spec section 8 states the
-requirements on the secret itself).
+guess. How the mapping is provisioned is out of scope (token format spec
+section 8 states the requirements on the secret itself). During secret
+rotation, a verifier SHOULD accept tokens derived under both the previous
+and the new shared secret for at least one validity interval (plus clock-skew
+margin), so in-flight requests do not fail across the changeover.
 
 
 ## 4. TOTP over HTTP Basic Authentication
@@ -147,10 +145,20 @@ credentials  = "TOTP" 1*SP #auth-param
 
  * The scheme name and all parameter names are matched case-insensitively;
    parameters are unordered.
+ * Leading and trailing optional whitespace on the header value, and
+   whitespace around `=` and `,`, is HTTP `OWS` (`SP` / `HTAB`, [RFC 9110]
+   section 5.6.3) only — never control characters such as `CR`/`LF` and
+   never non-ASCII Unicode whitespace.
+ * Auth-params follow [RFC 9110] sections 5.6.2, 5.6.4 and 11.2 strictly:
+   parameter names and unquoted values MUST be valid `token`s (`1*tchar`);
+   quoted-string values support `quoted-pair` unescaping (`\` followed by
+   the escaped character). Empty list elements (such as `, ,`) and trailing
+   commas (`TOTP login="...", totp="...",`) are rejected as malformed.
  * `login` and `totp` are MANDATORY. Senders MUST use the quoted-string
    form for them — Base64 padding (`=`) is not a `token` character;
    recipients MUST also accept the token form where it is syntactically
-   valid (unpadded Base64).
+   valid (unpadded Base64). Senders MUST refuse to send an empty `totp`,
+   and recipients reject an empty `totp` as malformed (section 8).
  * Whether the token is raw or bound to this TLS session (section 6.2) is
    **not** part of the credentials: the login's configuration says it, on
    both sides (section 3). A client cannot claim a weaker mode than its
@@ -241,6 +249,8 @@ only**: a verifier MUST NOT accept a raw token for it — not in this scheme,
 not as the password of the Basic binding (section 4), not as type `0` of
 the `TOTP` request header (section 6). Where the receiving connection
 exports no keying material, such a login is therefore not let in at all.
+When a request carries both an `Authorization` header field and a `TOTP`
+request header field, `Authorization` takes precedence (section 6.3).
 
 Requests without an `Authorization` header, and requests that fail
 verification, are answered with `401 Unauthorized`; the response SHOULD
@@ -273,6 +283,13 @@ TOTP-header  = "TOTP:" OWS totp-type SP totp-value OWS
 totp-type    = "0" / "1"
 totp-value   = 1*VCHAR   ; a token of the token format spec
 ```
+
+`OWS` is HTTP `SP` (`0x20`) or `HTAB` (`0x09`) only, never Unicode
+whitespace. Exactly one `SP` (`0x20`) separates `totp-type` and
+`totp-value`. `totp-value` MUST consist solely of visible ASCII characters
+(`VCHAR`, `0x21`–`0x7E`, no internal whitespace or control characters);
+tokens using non-ASCII alphabets MUST use the `Authorization: TOTP` scheme
+of section 5 instead (which Base64-encodes UTF-8).
 
 | Type | Meaning |
 |------|---------|
@@ -322,18 +339,28 @@ context instead of the header, and — for type `1` — the exporter material of
 the receiving TLS session applied to the token derivation on the verifier's
 side as well.
 
+**Precedence.** If a request carries both an `Authorization` header field
+(regardless of scheme or whether its credentials parse cleanly) and a
+`TOTP` request header field, `Authorization` takes precedence: the verifier
+MUST evaluate `Authorization` alone and MUST NOT fall back to the `TOTP`
+request header when `Authorization` is rejected, malformed, or uses another
+scheme.
+
 ### 6.4. Caching
 
 Generic HTTP caches do not know that the `TOTP` header carries a
 credential: the request looks unauthenticated to them, so a shared cache
 could store a response to an authenticated request and serve it to an
-unauthenticated client. Servers authenticating via the `TOTP` request
-header MUST therefore mark such responses `Cache-Control: private` (or
-`no-store`). `Vary: TOTP` is NOT a substitute — with tokens changing every
-validity interval it merely fragments the cache without expressing that the
-header is a credential. (The Authorization-based bindings of sections 4 and
-5 do not need this rule: [RFC 9111] section 3.5 already restricts caching
-of responses to requests with an `Authorization` header field.)
+unauthenticated client. Servers authenticating standard HTTP responses via
+the `TOTP` request header MUST therefore mark such responses
+`Cache-Control: private` (or `no-store`). (WebSocket handshake responses —
+`101 Switching Protocols` and `200` to an extended `CONNECT` — are already
+non-cacheable under [RFC 9111].) `Vary: TOTP` is NOT a substitute — with
+tokens changing every validity interval it merely fragments the cache
+without expressing that the header is a credential. (The Authorization-based
+bindings of sections 4 and 5 do not need this rule: [RFC 9111] section 3.5
+already restricts caching of responses to requests with an `Authorization`
+header field.)
 
 
 ## 7. WebSocket handshakes
@@ -502,10 +529,12 @@ the end of its slot for every login, so a harness may drive a live
 server's clock to it.
 
 The Basic binding (section 4) gets no vectors of its own: its encoding is
-[RFC 7617]'s, not ours, and the tokens are the token format's — and no
-implementation verifies it yet. The `TOTP` request header's value is a bare
-token (its wire format is trivial); its channel binding semantics are
-exercised through the scheme vectors.
+[RFC 7617]'s, not ours, and the tokens are the token format's (Hermod's
+WebSocket server verifies it; see Appendix A). The `TOTP` request header
+(`TOTP: <0|1> <token>`, section 6) currently has no vectors of its own
+(should a future revision of the annex add them, its capability name is
+`httpTotpHeader`); its channel binding semantics are exercised through the
+scheme vectors.
 
 
 ## 12. References
@@ -541,17 +570,17 @@ exercised through the scheme vectors.
 
 ## Appendix A — Implementation status (informative)
 
-| Piece | Hermod | TOTP.ts | TOTP.rs |
-|-------|--------|---------|---------|
-| Token derivation | yes | yes | yes |
-| TOTP over Basic Authentication (section 4) — existing RFC 7617 machinery; only the server-side password check changes | wire: yes. Verification: yes, in the WebSocket server (`BasicCredentialsAreKnown`): the password of a Basic login is its static password, or the previous, the current or the next one-time password of its TOTP configuration - a raw one, so a login whose configuration asks for the binding (`TLSChannelBinding`) is not let in this way. A login may have both during a transition. Not verified by the plain HTTP server | wire: needs no helper (`generateTOTPs()` as the password), verification: the password is a raw token for `verifyTOTP()` | as TOTP.ts |
-| `Authorization: TOTP` — build & parse as auth-params: `login`, `totp`; unknown parameters, the withdrawn `tlscb` among them, ignored (Hermod: `HTTPTOTPAuthentication`; TOTP.ts: `formatTOTPAuthorization` / `parseTOTPAuthorization`; vector-driven tests on both sides) | yes; sent by the WebSocket client under its `TOTPLogin`, with a token of the moment for every attempt, a reconnect included — raw over every version of HTTP, bound, where its `TOTPConfig` asks for it (`TLSChannelBinding`), by a client told to open its WebSocket over HTTP/3 and nothing else | yes | yes (`format_totp_authorization` / `parse_totp_authorization`) |
-| `TOTP` request header — build & parse (`TOTPHTTPHeader`), auto-attached by the HTTP client from its `TOTPConfig` | wire: yes — raw, and bound (type `1`) by a WebSocket client without a login that opens its WebSocket over HTTP/3. Verification (section 6.3): yes, in the WebSocket server, where the server says who a connection is known as (`TOTPLoginOfAConnection`, unset by default — unset, the header lets nobody in) and the request carries no `Authorization`: raw over every version of HTTP, bound over HTTP/3, as for the scheme. The `Cache-Control` of section 6.4 is not set: the answers to a WebSocket handshake are not cacheable. Not verified by the plain HTTP server | no | no |
-| TLS exporter material (channel binding derivation) | derivation: yes; on a connection: over HTTP/3 only. `SslStream`, the TLS of the clients and servers over HTTP/1.1 and HTTP/2, exposes no exporter; Hermod's own QUIC, their TLS over HTTP/3, does, and both sides of a WebSocket opened over HTTP/3 take it from there. A client whose `TOTPConfig` asks for binding and that is not told HTTP/3 and nothing else — one left the choice of the version included, since it may come to an `SslStream` — sends nothing and says why, rather than a token weaker than configured | yes (`tlsExporterMaterialOf`, TLS v1.3 only) | yes, for rustls connections (`tls_exporter_material_of`, TLS v1.3 only) |
-| Server-side verification of `Authorization: TOTP` (section 5.3) against the login → config mapping — the verification vectors (`httpVerification`) | yes, in the WebSocket server (`AWebSocketEndpoint.AuthenticateAsync` against `ClientTOTPConfig`, `TOTPIsTheOneOf`), for a WebSocket opened by an Upgrade over HTTP/1.1 and by an extended CONNECT over HTTP/2 ([RFC 8441]) or HTTP/3 ([RFC 9220]) alike. The login's `TOTPConfig` says raw or bound (`TLSChannelBinding`): raw tokens over all three; bound tokens over HTTP/3, verified with the exporter material of the QUIC connection the request arrived on. Over HTTP/1.1 and HTTP/2 a login configured for binding is not let in, as section 6.2 requires of a verifier without exporter material. A login whose configuration asks for binding takes no raw token, in no binding; in the `TOTP` request header, one that does not takes a bound token (type `1`) all the same where it can verify it | token: yes (`verifyTOTP`, which with `tlsChannelBinding` accepts nothing without exporter material); the login lookup and the answer are the server's (a worked example in its README) | as TOTP.ts (`verify_totp`, with `tls_channel_binding`) |
-| The challenge `WWW-Authenticate: TOTP` (section 5.3, SHOULD) | yes, in the WebSocket server: its `401` names `TOTP` where it has one-time passwords and `Basic` where it has passwords or takes a raw one-time password as one (section 4) — both in one field value where it has both ([RFC 9110] section 11.6.1), `realm` included. A client of the reference implementation does not act on the challenge: it sends its credentials preemptively | — | — |
-| Single-use enforcement (section 5.3, OPTIONAL) | no, on purpose: a request lost on its way would leave its sender waiting for the next slot (section 10) | — | — |
-| Rate limiting of failed attempts (section 5.3) | no: left to the operator of the server, with whatever else limits its requests | — | — |
+| Piece | Hermod | TOTP.ts | TOTP.rs | TOTP.py |
+|-------|--------|---------|---------|---------|
+| Token derivation | yes | yes | yes | yes |
+| TOTP over Basic Authentication (section 4) — existing RFC 7617 machinery; only the server-side password check changes | wire: yes. Verification: yes, in the WebSocket server (`BasicCredentialsAreKnown`): the password of a Basic login is its static password, or the previous, the current or the next one-time password of its TOTP configuration - a raw one, so a login whose configuration asks for the binding (`TLSChannelBinding`) is not let in this way. A login may have both during a transition. Not verified by the plain HTTP server | wire: needs no helper (`generateTOTPs()` as the password), verification: the password is a raw token for `verifyTOTP()` | as TOTP.ts | as TOTP.ts (`generate_totps()` / `verify_totp()`) |
+| `Authorization: TOTP` — build & parse as auth-params: `login`, `totp`; unknown parameters, the withdrawn `tlscb` among them, ignored (Hermod: `HTTPTOTPAuthentication`; TOTP.ts: `formatTOTPAuthorization` / `parseTOTPAuthorization`; vector-driven tests in all implementations) | yes; sent by the WebSocket client under its `TOTPLogin`, with a token of the moment for every attempt, a reconnect included — raw over every version of HTTP, bound, where its `TOTPConfig` asks for it (`TLSChannelBinding`), by a client told to open its WebSocket over HTTP/3 and nothing else | yes | yes (`format_totp_authorization` / `parse_totp_authorization`) | yes (`format_totp_authorization` / `parse_totp_authorization`) |
+| `TOTP` request header — build & parse (`TOTPHTTPHeader`), auto-attached by the HTTP client from its `TOTPConfig` | wire: yes — raw, and bound (type `1`) by a WebSocket client without a login that opens its WebSocket over HTTP/3. Verification (section 6.3): yes, in the WebSocket server, where the server says who a connection is known as (`TOTPLoginOfAConnection`, unset by default — unset, the header lets nobody in) and the request carries no `Authorization`: raw over every version of HTTP, bound over HTTP/3, as for the scheme. The `Cache-Control` of section 6.4 is not set: the answers to a WebSocket handshake are not cacheable. Not verified by the plain HTTP server | no | no | no |
+| TLS exporter material (channel binding derivation) | derivation: yes; on a connection: over HTTP/3 only. `SslStream`, the TLS of the clients and servers over HTTP/1.1 and HTTP/2, exposes no exporter; Hermod's own QUIC, their TLS over HTTP/3, does, and both sides of a WebSocket opened over HTTP/3 take it from there. A client whose `TOTPConfig` asks for binding and that is not told HTTP/3 and nothing else — one left the choice of the version included, since it may come to an `SslStream` — sends nothing and says why, rather than a token weaker than configured | yes (`tlsExporterMaterialOf`, TLS v1.3 only) | yes, for rustls connections (`tls_exporter_material_of`, TLS v1.3 only) | yes, structural `TlsExporter` protocol matching pyOpenSSL (`tls_exporter_material_of`, TLS v1.3 only) |
+| Server-side verification of `Authorization: TOTP` (section 5.3) against the login → config mapping — the verification vectors (`httpVerification`) | yes, in the WebSocket server (`AWebSocketEndpoint.AuthenticateAsync` against `ClientTOTPConfig`, `TOTPIsTheOneOf`), for a WebSocket opened by an Upgrade over HTTP/1.1 and by an extended CONNECT over HTTP/2 ([RFC 8441]) or HTTP/3 ([RFC 9220]) alike. The login's `TOTPConfig` says raw or bound (`TLSChannelBinding`): raw tokens over all three; bound tokens over HTTP/3, verified with the exporter material of the QUIC connection the request arrived on. Over HTTP/1.1 and HTTP/2 a login configured for binding is not let in, as section 6.2 requires of a verifier without exporter material. A login whose configuration asks for binding takes no raw token, in no binding; in the `TOTP` request header, one that does not takes a bound token (type `1`) all the same where it can verify it | token: yes (`verifyTOTP`, which with `tlsChannelBinding` accepts nothing without exporter material); the login lookup and the answer are the server's (a worked example in its README) | as TOTP.ts (`verify_totp`, with `tls_channel_binding`) | as TOTP.ts (`verify_totp`, with `tls_channel_binding`) |
+| The challenge `WWW-Authenticate: TOTP` (section 5.3, SHOULD) | yes, in the WebSocket server: its `401` names `TOTP` where it has one-time passwords and `Basic` where it has passwords or takes a raw one-time password as one (section 4) — both in one field value where it has both ([RFC 9110] section 11.6.1), `realm` included. A client of the reference implementation does not act on the challenge: it sends its credentials preemptively | — | — | — |
+| Single-use enforcement (section 5.3, OPTIONAL) | no, on purpose: a request lost on its way would leave its sender waiting for the next slot (section 10) | — | — | — |
+| Rate limiting of failed attempts (section 5.3) | no: left to the operator of the server, with whatever else limits its requests | — | — | — |
 
 What the reference implementation lacks is a state of that implementation,
 and no condition this document waits for:
@@ -561,8 +590,8 @@ and no condition this document waits for:
  * **Bound tokens over HTTP/1.1 and HTTP/2** are neither sent nor verified,
    since the `SslStream` of .NET hands out no exporter material. This is a
    limit of that library and not of the binding: section 6.2 holds for
-   every TLS v1.3 connection, and TOTP.ts derives the material for any of
-   them.
+   every TLS v1.3 connection, and TOTP.ts, TOTP.rs and TOTP.py derive the
+   material for any of them.
 
 The Hermod column is as of Hermod `2c8a5d72` (2026-11-19), which took the
 binding out of the `Authorization: TOTP` header and into the login's
