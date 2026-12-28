@@ -9,6 +9,7 @@ deliberately sharing no code with any implementation under test:
     * Vanaheimr Hermod   (C#)          Hermod/TOTP/TOTP.cs
     * TOTP.ts            (TypeScript)  src/index.ts
     * TOTP.rs            (Rust)        src/generator.rs
+    * TOTP.py            (Python)      src/open_charging_cloud_totp/generator.py
 
 Before writing anything, the script re-derives every anchor vector - the
 token sets that were hand-cross-validated between Hermod and TOTP.ts
@@ -27,7 +28,8 @@ refreshes those copies by naming them as mirrors:
     python libs/specification/TimeBasedOneTimePasswords/tools/generate-test-vectors.py \\
         --mirror libs/Hermod/HermodTests/TOTP/TestVectors \\
         --mirror libs/TOTP.TS/test/vectors \\
-        --mirror libs/TOTP.RS/tests/vectors
+        --mirror libs/TOTP.RS/tests/vectors \\
+        --mirror libs/TOTP.PY/tests/vectors
 
 Its VendoredCopiesTests fail when a pinned (CI) or upstream (nightly) copy
 has drifted. The server verification vectors are not vendored: only the
