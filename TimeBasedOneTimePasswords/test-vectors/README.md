@@ -52,7 +52,8 @@ Each vector: `input` → expected `previous`/`current`/`next` token,
    * `httpAuthentication` — building and parsing the `Authorization: TOTP`
      scheme, implemented by Hermod, TOTP.ts and TOTP.rs.
    * `httpVerification` — verifying it on the server, implemented by
-     Hermod (its WebSocket server).
+     Hermod (its WebSocket server), TOTP.ts and TOTP.rs (parsing the header
+     and verifying the token; the harness looks up the login).
 
 ## totp-http-auth-vectors.json — the "Authorization: TOTP" scheme
 
@@ -149,6 +150,6 @@ python libs/specification/TimeBasedOneTimePasswords/tools/generate-test-vectors.
 
 — and its `VendoredCopiesTests` compare the copies against this annex on
 every CI run (pinned submodules) and every nightly run (upstream HEADs).
-`totp-http-verification-vectors.json` is not vendored: verifying is a
-server's job, and the conformance suite runs it against Hermod's server.
+`totp-http-verification-vectors.json` is not vendored: it takes a
+server, or the login lookup of one, and the conformance suite brings both.
 Vector ids are stable; new vectors only ever get new ids.
