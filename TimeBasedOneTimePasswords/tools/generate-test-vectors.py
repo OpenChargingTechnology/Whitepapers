@@ -45,6 +45,7 @@ import base64
 import hmac
 import json
 import os
+import string
 import sys
 from pathlib import Path
 
@@ -757,6 +758,16 @@ def b64_bytes(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
+def b64_unused_bits(text: str, bits: int) -> str:
+    """The Base64 of a text with some of the bits set that encode nothing."""
+    alphabet = string.ascii_uppercase + string.ascii_lowercase + string.digits + "+/"
+    encoded  = b64(text)
+    data     = encoded.rstrip("=")
+    padding  = encoded[len(data):]
+    assert 0 < bits < 4 ** len(padding), "that many unused bits there are not"
+    return data[:-1] + alphabet[alphabet.index(data[-1]) | bits] + padding
+
+
 def http_header(login: str, totp: str) -> str:
     # The canonical form: login and totp as quoted strings (Base64 padding
     # "=" is not a token character).
@@ -969,6 +980,23 @@ def http_invalid_headers() -> list[dict]:
             "Base64 padding is complete or absent: one of two padding characters is neither.",
             f'TOTP login="{b64(HTTP_LOGIN[:-1])[:-1]}", {raw_q}'),
 
+        bad("login-base64-unused-bits-one-padding-character",
+            "The last character before one padding character has two bits that "
+            "encode nothing: set, they are rejected, not ignored.",
+            f'TOTP login="{b64_unused_bits(HTTP_LOGIN, 0b01)}", {raw_q}'),
+
+        bad("login-base64-unused-bits-two-padding-characters",
+            "Before two padding characters there are four, here with the highest set.",
+            f'TOTP login="{b64_unused_bits(HTTP_LOGIN[:-1], 0b1000)}", {raw_q}'),
+
+        bad("login-base64-unused-bits-unpadded",
+            "The same bits without the padding, in the token form.",
+            f'TOTP login={b64_unused_bits(HTTP_LOGIN, 0b10).rstrip("=")}, {raw_q}'),
+
+        bad("totp-base64-unused-bits",
+            "The same in the token, here one of 11 characters.",
+            f'TOTP {login_q}, totp="{b64_unused_bits(HTTP_RAW_TOTP[:-1], 0b01)}"'),
+
         bad("login-base64-leading-whitespace",
             "Whitespace inside the quotes is no Base64, and not removed.",
             f'TOTP login=" {b64(HTTP_LOGIN)}", {raw_q}'),
@@ -1162,10 +1190,14 @@ def parse_totp_authorization(header: str) -> dict:
         if value.endswith("=") and len(value) % 4 != 0:
             raise Malformed(f"the Base64 padding of {name} is incomplete")
         try:
-            text = base64.b64decode(value + "=" * (-len(value) % 4),
-                                    validate=True).decode("utf-8")
+            data = base64.b64decode(value + "=" * (-len(value) % 4),
+                                    validate=True)
+            text = data.decode("utf-8")
         except ValueError as e:
             raise Malformed(f"{name} is not Base64 of UTF-8") from e
+        # Python ignores the bits of the last character that encode nothing.
+        if b64_bytes(data).rstrip("=") != value.rstrip("="):
+            raise Malformed(f"unused bits of the Base64 of {name} are not zero")
         if not text:
             raise Malformed(f"{name} is empty")
         return text
@@ -1408,6 +1440,12 @@ def verification_vectors() -> list[dict]:
         case("malformed-login-truncated-utf8",
              "The same behind the login: not the login of the token.",
              f'TOTP login="{b64_bytes(HTTP_LOGIN.encode() + bytes([0xC3]))}", '
+             f'totp="{b64(current)}"', "malformed"),
+
+        case("malformed-login-base64-unused-bits",
+             "The current token, and a login whose Base64 has a bit set that encodes "
+             "nothing: a decoder that ignores it would accept both.",
+             f'TOTP login="{b64_unused_bits(HTTP_LOGIN, 0b01)}", '
              f'totp="{b64(current)}"', "malformed"),
 
         case("malformed-duplicate-totp-valid-first",

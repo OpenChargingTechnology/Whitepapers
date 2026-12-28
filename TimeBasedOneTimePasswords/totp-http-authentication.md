@@ -169,8 +169,11 @@ credentials  = "TOTP" 1*SP #auth-param
    invalid Base64 are rejected as malformed (section 8).
  * Recipients decode `login` and `totp` strictly and repair nothing: the
    Base64 padding is complete or absent altogether, no whitespace or other
-   character outside the Base64 alphabet stands in the value, and the
-   decoded bytes are valid UTF-8 ([RFC 3629]). Anything else is malformed.
+   character outside the Base64 alphabet stands in the value, the bits of
+   the last character that encode nothing are zero ([RFC 4648] section 3.5
+   leaves that check to the decoder; here it is mandatory, so that a value
+   has one encoding, padding aside), and the decoded bytes are valid UTF-8
+   ([RFC 3629]). Anything else is malformed.
    A decoder that replaces or drops invalid bytes, as the default ones of
    some languages do, would take a token with a byte appended for the token.
  * Earlier drafts of this document defined a parameter `tlscb` (`true` /

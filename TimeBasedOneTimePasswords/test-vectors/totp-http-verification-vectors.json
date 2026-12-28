@@ -237,6 +237,14 @@
       }
     },
     {
+      "id": "malformed-login-base64-unused-bits",
+      "description": "The current token, and a login whose Base64 has a bit set that encodes nothing: a decoder that ignores it would accept both.",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDF=\", totp=\"Q042M3k1MDJtYVZo\"",
+      "expected": {
+        "outcome": "malformed"
+      }
+    },
+    {
       "id": "malformed-duplicate-totp-valid-first",
       "description": "A valid token followed by a second totp parameter: ambiguous, so malformed - never the first one wins.",
       "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDE=\", totp=\"Q042M3k1MDJtYVZo\", totp=\"Y042M3k1MDJtYVZo\"",
