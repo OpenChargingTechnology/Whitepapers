@@ -1,6 +1,6 @@
 # Open Charging Technology TOTP — HTTP Authentication
 
-**Version 1.0 — Draft**, 2026-12-28
+**Version 1.0**, 2026-12-28
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
 
 This document specifies how the tokens of the
@@ -19,16 +19,12 @@ OCPI-style `Authorization: Token …`). Three bindings are defined:
 
 The native bindings are implemented by [Vanaheimr
 Hermod](https://github.com/Vanaheimr/Hermod), the `Authorization: TOTP`
-scheme also by [TOTP.ts](https://github.com/OpenChargingCloud/TOTP.TS) and
-[TOTP.rs](https://github.com/OpenChargingCloud/TOTP.RS);
-Appendix A records the implementation status. Unlike the token format
-itself — frozen by deployed verifiers and finalized — this binding document
-is a **draft**: of the server-side verification it specifies, the
-`Authorization: TOTP` scheme and the `TOTP` request header have landed (in
-Hermod's WebSocket server, the scheme held to the verification vectors of
-section 11) — with raw tokens over every version of HTTP, with bound tokens
-where the WebSocket is opened over HTTP/3 — and its wire details may still
-change.
+scheme also by [TOTP.ts](https://github.com/OpenChargingCloud/TOTP.TS),
+[TOTP.rs](https://github.com/OpenChargingCloud/TOTP.RS) and
+[TOTP.py](https://github.com/OpenChargingCloud/TOTP.PY);
+Appendix A records the implementation status. Both wire formats and the
+verification procedure are finalized at version 1.0 and held to the
+normative test vectors of section 11 across all four implementations.
 
 
 ## 1. Introduction
@@ -76,9 +72,11 @@ client knows its own login and configuration. Both sides agree in it on
 whether the login's tokens are **raw** or **bound** to the TLS session
 (section 6.2): the native `Authorization: TOTP` scheme carries no signal for
 it, so a client cannot talk a binding down, and a verifier never has to
-guess. How the mapping is provisioned
-and rotated is out of scope (token format spec section 8 states the
-requirements on the secret itself).
+guess. How the mapping is provisioned is out of scope (token format spec
+section 8 states the requirements on the secret itself). During secret
+rotation, a verifier SHOULD accept tokens derived under both the previous
+and the new shared secret for at least one validity interval (plus clock-skew
+margin), so in-flight requests do not fail across the changeover.
 
 
 ## 4. TOTP over HTTP Basic Authentication
@@ -147,10 +145,20 @@ credentials  = "TOTP" 1*SP #auth-param
 
  * The scheme name and all parameter names are matched case-insensitively;
    parameters are unordered.
+ * Leading and trailing optional whitespace on the header value, and
+   whitespace around `=` and `,`, is HTTP `OWS` (`SP` / `HTAB`, [RFC 9110]
+   section 5.6.3) only — never control characters such as `CR`/`LF` and
+   never non-ASCII Unicode whitespace.
+ * Auth-params follow [RFC 9110] sections 5.6.2, 5.6.4 and 11.2 strictly:
+   parameter names and unquoted values MUST be valid `token`s (`1*tchar`);
+   quoted-string values support `quoted-pair` unescaping (`\` followed by
+   the escaped character). Empty list elements (such as `, ,`) and trailing
+   commas (`TOTP login="...", totp="...",`) are rejected as malformed.
  * `login` and `totp` are MANDATORY. Senders MUST use the quoted-string
    form for them — Base64 padding (`=`) is not a `token` character;
    recipients MUST also accept the token form where it is syntactically
-   valid (unpadded Base64).
+   valid (unpadded Base64). Senders MUST refuse to send an empty `totp`,
+   and recipients reject an empty `totp` as malformed (section 8).
  * Whether the token is raw or bound to this TLS session (section 6.2) is
    **not** part of the credentials: the login's configuration says it, on
    both sides (section 3). A client cannot claim a weaker mode than its
@@ -241,6 +249,8 @@ only**: a verifier MUST NOT accept a raw token for it — not in this scheme,
 not as the password of the Basic binding (section 4), not as type `0` of
 the `TOTP` request header (section 6). Where the receiving connection
 exports no keying material, such a login is therefore not let in at all.
+When a request carries both an `Authorization` header field and a `TOTP`
+request header field, `Authorization` takes precedence (section 6.3).
 
 Requests without an `Authorization` header, and requests that fail
 verification, are answered with `401 Unauthorized`; the response SHOULD
@@ -273,6 +283,13 @@ TOTP-header  = "TOTP:" OWS totp-type SP totp-value OWS
 totp-type    = "0" / "1"
 totp-value   = 1*VCHAR   ; a token of the token format spec
 ```
+
+`OWS` is HTTP `SP` (`0x20`) or `HTAB` (`0x09`) only, never Unicode
+whitespace. Exactly one `SP` (`0x20`) separates `totp-type` and
+`totp-value`. `totp-value` MUST consist solely of visible ASCII characters
+(`VCHAR`, `0x21`–`0x7E`, no internal whitespace or control characters);
+tokens using non-ASCII alphabets MUST use the `Authorization: TOTP` scheme
+of section 5 instead (which Base64-encodes UTF-8).
 
 | Type | Meaning |
 |------|---------|
@@ -322,18 +339,28 @@ context instead of the header, and — for type `1` — the exporter material of
 the receiving TLS session applied to the token derivation on the verifier's
 side as well.
 
+**Precedence.** If a request carries both an `Authorization` header field
+(regardless of scheme or whether its credentials parse cleanly) and a
+`TOTP` request header field, `Authorization` takes precedence: the verifier
+MUST evaluate `Authorization` alone and MUST NOT fall back to the `TOTP`
+request header when `Authorization` is rejected, malformed, or uses another
+scheme.
+
 ### 6.4. Caching
 
 Generic HTTP caches do not know that the `TOTP` header carries a
 credential: the request looks unauthenticated to them, so a shared cache
 could store a response to an authenticated request and serve it to an
-unauthenticated client. Servers authenticating via the `TOTP` request
-header MUST therefore mark such responses `Cache-Control: private` (or
-`no-store`). `Vary: TOTP` is NOT a substitute — with tokens changing every
-validity interval it merely fragments the cache without expressing that the
-header is a credential. (The Authorization-based bindings of sections 4 and
-5 do not need this rule: [RFC 9111] section 3.5 already restricts caching
-of responses to requests with an `Authorization` header field.)
+unauthenticated client. Servers authenticating standard HTTP responses via
+the `TOTP` request header MUST therefore mark such responses
+`Cache-Control: private` (or `no-store`). (WebSocket handshake responses —
+`101 Switching Protocols` and `200` to an extended `CONNECT` — are already
+non-cacheable under [RFC 9111].) `Vary: TOTP` is NOT a substitute — with
+tokens changing every validity interval it merely fragments the cache
+without expressing that the header is a credential. (The Authorization-based
+bindings of sections 4 and 5 do not need this rule: [RFC 9111] section 3.5
+already restricts caching of responses to requests with an `Authorization`
+header field.)
 
 
 ## 7. WebSocket handshakes
@@ -504,8 +531,10 @@ server's clock to it.
 The Basic binding (section 4) gets no vectors of its own: its encoding is
 [RFC 7617]'s, not ours, and the tokens are the token format's (Hermod's
 WebSocket server verifies it; see Appendix A). The `TOTP` request header
-(`TOTP: <0|1> <token>`, section 6) currently has no vectors of its own; its
-channel binding semantics are exercised through the scheme vectors.
+(`TOTP: <0|1> <token>`, section 6) currently has no vectors of its own
+(should a future revision of the annex add them, its capability name is
+`httpTotpHeader`); its channel binding semantics are exercised through the
+scheme vectors.
 
 
 ## 12. References

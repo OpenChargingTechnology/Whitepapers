@@ -55,7 +55,7 @@ SPEC_DIR     = Path(__file__).resolve().parent.parent
 VECTORS_DIR  = SPEC_DIR / "test-vectors"
 
 SPEC_NAME       = "Open Charging Technology TOTP Token Format 1.0"
-SPEC_NAME_HTTP  = "Open Charging Technology TOTP HTTP Authentication 1.0 (draft)"
+SPEC_NAME_HTTP  = "Open Charging Technology TOTP HTTP Authentication 1.0"
 GENERATOR       = "TimeBasedOneTimePasswords/tools/generate-test-vectors.py"
 
 MASK64       = 0xFFFF_FFFF_FFFF_FFFF
@@ -899,6 +899,21 @@ def http_parse_vectors() -> list[dict]:
                f'TOTP login="{b64(WHITESPACE + HTTP_LOGIN + WHITESPACE)}", {raw_q}',
                HTTP_LOGIN, HTTP_RAW_TOTP),
 
+        parses("surrounding-ows",
+               "Leading and trailing HTTP OWS (SP and HTAB) on the header value is accepted.",
+               f' \tTOTP {login_q}, {raw_q}\t ',
+               HTTP_LOGIN, HTTP_RAW_TOTP),
+
+        parses("quoted-pair-in-quoted-string",
+               "Quoted-pair escapes inside quoted-string auth-params are unescaped (RFC 9110 section 5.6.4).",
+               f'TOTP login="{b64(HTTP_LOGIN)[:6]}\\{b64(HTTP_LOGIN)[6:]}", {raw_q}, note="a \\"quoted\\", value"',
+               HTTP_LOGIN, HTTP_RAW_TOTP),
+
+        parses("login-inner-space",
+               "Unlike a shared secret, spaces inside a login are preserved (only surrounding whitespace is trimmed).",
+               f'TOTP login="{b64("charging station 0001")}", {raw_q}',
+               "charging station 0001", HTTP_RAW_TOTP),
+
     ]
 
 
@@ -1059,6 +1074,34 @@ def http_invalid_headers() -> list[dict]:
             "The scheme name alone is not a credential.",
             "TOTP"),
 
+        bad("trailing-comma",
+            "A trailing comma after the last auth-param is malformed (section 5.1).",
+            f'TOTP {login_q}, {raw_q},'),
+
+        bad("empty-list-element",
+            "An empty auth-param list element between commas is malformed (section 5.1).",
+            f'TOTP {login_q}, , {raw_q}'),
+
+        bad("non-tchar-parameter-name",
+            "Parameter names must be RFC 9110 tokens (1*tchar), even for unknown parameters.",
+            f'TOTP {login_q}, {raw_q}, foo@bar=baz'),
+
+        bad("non-tchar-unquoted-value",
+            "Unquoted parameter values must be RFC 9110 tokens (1*tchar), even for unknown parameters.",
+            f'TOTP {login_q}, {raw_q}, foo=a@b'),
+
+        bad("unquoted-padded-base64",
+            "Base64 padding ('=') is not a token character: padded values must be quoted.",
+            f'TOTP login={b64(HTTP_LOGIN)}, {raw_q}'),
+
+        bad("leading-non-ows-whitespace",
+            "Outer whitespace on the header value is HTTP OWS (SP/HTAB) only, not Unicode whitespace.",
+            f'\u3000TOTP {login_q}, {raw_q}'),
+
+        bad("leading-newline",
+            "Control characters such as LF are not HTTP OWS and must not be trimmed from the header value.",
+            f'\nTOTP {login_q}, {raw_q}'),
+
     ]
 
 
@@ -1125,6 +1168,7 @@ class Malformed(ValueError):
 def parse_totp_authorization(header: str) -> dict:
     """The credentials of section 5.1 - login and totp - or Malformed."""
 
+    header = header.strip(" \t")
     pos = 0
     end = len(header)
 
