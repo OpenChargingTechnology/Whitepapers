@@ -1,7 +1,7 @@
 # Open Charging Technology TOTP — HTTP Authentication
 
 **Version 1.0**, 2026-12-28
-[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
+[CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · conformance suite: [Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests)
 
 This document specifies how the tokens of the
 [Open Charging Technology TOTP Token Format](totp-token-format.md) are
@@ -19,9 +19,9 @@ OCPI-style `Authorization: Token …`). Three bindings are defined:
 
 The native bindings are implemented by [Vanaheimr
 Hermod](https://github.com/Vanaheimr/Hermod), the `Authorization: TOTP`
-scheme also by [TOTP.ts](https://github.com/OpenChargingCloud/TOTP.TS),
-[TOTP.rs](https://github.com/OpenChargingCloud/TOTP.RS) and
-[TOTP.py](https://github.com/OpenChargingCloud/TOTP.PY);
+scheme also by [TOTP.ts](https://github.com/Vanaheimr/TOTP.TS),
+[TOTP.rs](https://github.com/Vanaheimr/TOTP.RS) and
+[TOTP.py](https://github.com/Vanaheimr/TOTP.PY);
 Appendix A records the implementation status. Both wire formats and the
 verification procedure are finalized at version 1.0 and held to the
 normative test vectors of section 11 across all four implementations.

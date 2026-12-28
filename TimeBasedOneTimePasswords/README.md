@@ -6,7 +6,7 @@ Password format — and of its HTTP authentication binding. Both specifications
 (v1.0) are **final**: the token format is frozen by deployed verifiers, and
 the HTTP binding specifies the wire formats and verification semantics held
 to the normative vector annex. The documents moved here from
-[OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests),
+[Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests),
 which remains the cross-implementation conformance suite executing the
 vector annex.
 
@@ -27,18 +27,18 @@ Four implementations derive byte-identical tokens:
  * **[Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod)** —
    `TOTPGenerator`, C#/.NET (including the TLS channel binding and the HTTP
    bindings)
- * **[TOTP.ts](https://github.com/OpenChargingCloud/TOTP.TS)** —
+ * **[TOTP.ts](https://github.com/Vanaheimr/TOTP.TS)** —
    `@open-charging-cloud/totp`, TypeScript/Node (including the TLS channel
    binding and the `Authorization: TOTP` scheme)
- * **[TOTP.rs](https://github.com/OpenChargingCloud/TOTP.RS)** —
+ * **[TOTP.rs](https://github.com/Vanaheimr/TOTP.RS)** —
    `open-charging-cloud-totp`, Rust, a port of TOTP.ts (including the TLS
    channel binding and the `Authorization: TOTP` scheme)
- * **[TOTP.py](https://github.com/OpenChargingCloud/TOTP.PY)** —
+ * **[TOTP.py](https://github.com/Vanaheimr/TOTP.PY)** —
    `open-charging-cloud-totp`, Python, a pure-stdlib port of TOTP.ts/TOTP.rs
    (including the TLS channel binding and the `Authorization: TOTP` scheme)
 
 The conformance suite
-[OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests)
+[Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests)
 consumes this repository as its `libs/specification` submodule and runs all
 implementations against the annex — on every push against pinned submodule
 states, and nightly against the upstream HEADs. The implementation

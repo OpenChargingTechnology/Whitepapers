@@ -19,7 +19,7 @@ implementations agreeing on every anchored value.
 
 The files in ../test-vectors/ are the NORMATIVE ANNEX of the specification.
 They are executed cross-implementation by the conformance suite at
-https://github.com/OpenChargingCloud/TOTPConformanceTests, which consumes
+https://github.com/Vanaheimr/TOTPConformanceTests, which consumes
 this repository as its libs/specification submodule. The implementation
 repositories additionally carry VENDORED COPIES, so that their own test
 suites run against the very same vectors; the conformance repository

@@ -10,7 +10,7 @@ These files are the single source of truth: every implementation (Hermod,
 TOTP.ts, TOTP.rs, TOTP.py, and any future port) tests against the very same JSON, so a
 divergence fails in a test run instead of in the field. The annex is
 executed cross-implementation by the conformance suite at
-[OpenChargingCloud/TOTPConformanceTests](https://github.com/OpenChargingCloud/TOTPConformanceTests),
+[Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests),
 which consumes this repository as its `libs/specification` submodule.
 
 **The JSON files are generated — do not edit them by hand.** They come from
@@ -121,7 +121,7 @@ section 5. Harnesses assert that the thrown message **starts with**
  * `knownDeviations` lists implementations that do not perform the check yet.
    Their harnesses skip the vector and pin the actual behaviour in a
    characterization test instead — see
-   [`docs/spec-deviations.md`](https://github.com/OpenChargingCloud/TOTPConformanceTests/blob/master/docs/spec-deviations.md)
+   [`docs/spec-deviations.md`](https://github.com/Vanaheimr/TOTPConformanceTests/blob/master/docs/spec-deviations.md)
    of the conformance repository.
  * `notApplicable` lists implementations whose typed API cannot represent the
    input at all (rejection by construction, not a deviation).
