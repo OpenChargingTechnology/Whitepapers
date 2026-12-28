@@ -1284,7 +1284,16 @@ def totp_header_invalid_headers() -> list[dict]:
         bad("non-ascii-value", "Non-ASCII character in token (section 6.1 requires VCHAR).", "0 CN63\u00e4502"),
         bad("control-char-in-value", "DEL (0x7F) is outside VCHAR.", "0 CN63\x7f502"),
         bad("leading-lf", "LF is not HTTP OWS.", f"\n0 {HTTP_RAW_TOTP}"),
+        bad("trailing-lf", "Trailing LF is not HTTP OWS.", f"0 {HTTP_RAW_TOTP}\n"),
         bad("leading-unicode-space", "Unicode ideographic space is not HTTP OWS.", f"\u30000 {HTTP_RAW_TOTP}"),
+        bad("leading-bom", "U+FEFF (byte order mark) is not HTTP OWS.", f"{BYTE_ORDER_MARK}0 {HTTP_RAW_TOTP}"),
+        bad("leading-next-line", "U+0085 (next line) is not HTTP OWS.", f"{NEXT_LINE}0 {HTTP_RAW_TOTP}"),
+        bad("trailing-nbsp", "Trailing no-break space (U+00A0) is not HTTP OWS.", f"0 {HTTP_RAW_TOTP}\u00a0"),
+        bad("inner-tab", "Internal HTAB inside token is outside VCHAR.", "0 CN63\t502"),
+        bad("nul-in-value", "NUL (0x00) inside token is outside VCHAR.", "0 CN63\x00502"),
+        bad("multi-digit-type", "Two-digit type '00' is not a valid totp-type.", f"00 {HTTP_RAW_TOTP}"),
+        bad("negative-type", "Negative type is not a valid totp-type.", f"-1 {HTTP_RAW_TOTP}"),
+        bad("duplicate-comma-joined", "RFC 9110 comma-joined duplicate TOTP headers contain SP and MUST be rejected.", f"0 {HTTP_RAW_TOTP}, 0 {HTTP_RAW_TOTP}"),
     ]
 
 
@@ -1297,6 +1306,10 @@ def totp_header_invalid_inputs() -> list[dict]:
         bad_in("space-in-value", "A token containing whitespace MUST be refused by senders.", 0, "CN63 y502"),
         bad_in("non-ascii-value", "A non-ASCII token MUST be refused for the TOTP request header (use Authorization: TOTP).", 1, "CN63\u00e4"),
         bad_in("control-char-value", "A token containing a control character MUST be refused.", 0, "CN63\x00"),
+        bad_in("del-char-value", "DEL (0x7F) is outside VCHAR and MUST be refused by senders.", 0, "CN63\x7f502"),
+        bad_in("tab-in-value", "HTAB inside token is outside VCHAR and MUST be refused by senders.", 0, "CN63\t502"),
+        bad_in("leading-space-value", "A token with leading SP MUST be refused by senders, never trimmed.", 0, f" {HTTP_RAW_TOTP}"),
+        bad_in("trailing-space-value", "A token with trailing SP MUST be refused by senders, never trimmed.", 0, f"{HTTP_RAW_TOTP} "),
     ]
 
 
@@ -1532,6 +1545,12 @@ def check_http_parser() -> None:
         except Malformed:
             continue
         raise AssertionError(f"TOTP header parser accepts invalid header {v['id']}")
+
+    for v in totp_header_invalid_inputs():
+        inp = v["input"]
+        val = inp["value"]
+        if inp["type"] in (0, 1) and bool(val) and all(0x21 <= ord(ch) <= 0x7E for ch in val):
+            raise AssertionError(f"TOTP header invalidInput {v['id']} looks valid")
 
     for login, config in VERIFY_LOGINS.items():
         validity  = config.get("validityTimeSeconds", DEFAULT_VALIDITY)

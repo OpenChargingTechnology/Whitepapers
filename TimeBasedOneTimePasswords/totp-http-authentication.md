@@ -522,19 +522,30 @@ current and next — never two slots), per-login configurations, unknown
 logins, exact token comparison (no prefix, no case folding, no trimming),
 a login configured for channel binding on a verifier without exporter
 material (no token of it is let in, a withdrawn `tlscb=false` changing
-nothing), and duplicate parameters, of which neither value may win. The
-verifier holds no TLS exporter material; no presented token is bound, so a
-verifier that does reaches the very same outcomes. Its clock lies at least 10 seconds before
+nothing), TLS v1.3 exporter-material verification vectors
+(`tlsExporterMaterialHex`, verifying bound logins positively and rejecting
+wrong-session or raw tokens), and duplicate parameters, of which neither
+value may win. Its clock lies at least 10 seconds before
 the end of its slot for every login, so a harness may drive a live
 server's clock to it.
 
+The standalone **`TOTP` request header** (`TOTP: <0|1> <token>`, section 6)
+has its own canonical vectors in
+[`test-vectors/totp-http-header-vectors.json`](test-vectors/totp-http-header-vectors.json),
+gated as a whole file by the capability **`httpTotpHeader`**:
+
+ * `vectors` — canonical header formatting (`<0|1> <token>`) and round-trip parsing.
+ * `parseVectors` — surrounding HTTP OWS (`SP` / `HTAB`) leniency.
+ * `invalidHeaders` — header values parsers MUST reject (wrong type digits,
+   missing/tab/double separator, non-VCHAR/non-ASCII/control characters,
+   non-OWS whitespace such as LF, NBSP, U+0085, or U+FEFF, and RFC 9110
+   comma-joined duplicate header values).
+ * `invalidInputs` — invalid `(type, value)` pairs senders MUST refuse to
+   format (empty, whitespace, non-ASCII, control characters).
+
 The Basic binding (section 4) gets no vectors of its own: its encoding is
 [RFC 7617]'s, not ours, and the tokens are the token format's (Hermod's
-WebSocket server verifies it; see Appendix A). The `TOTP` request header
-(`TOTP: <0|1> <token>`, section 6) currently has no vectors of its own
-(should a future revision of the annex add them, its capability name is
-`httpTotpHeader`); its channel binding semantics are exercised through the
-scheme vectors.
+WebSocket and plain HTTP servers verify it; see Appendix A).
 
 
 ## 12. References

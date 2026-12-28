@@ -55,8 +55,9 @@ Each vector: `input` → expected `previous`/`current`/`next` token,
      header (HTTP binding section 6), implemented by TOTP.NET / Hermod,
      TOTP.ts, TOTP.rs and TOTP.py.
    * `httpVerification` — verifying it on the server, implemented by
-     Hermod (its WebSocket server), TOTP.ts, TOTP.rs and TOTP.py (parsing the
-     header and verifying the token; the harness looks up the login).
+     Hermod (its WebSocket and plain HTTP servers), TOTP.ts, TOTP.rs and
+     TOTP.py (parsing the header and verifying the token; the harness looks
+     up the login).
 
 ## totp-http-auth-vectors.json — the "Authorization: TOTP" scheme
 
@@ -80,6 +81,11 @@ drafts, is withdrawn and ignored like any unknown parameter.
  * `invalidInputs` — sender-side invalid credential inputs (`login`, `totp`)
    that builders MUST refuse to format.
 
+The **whole file** carries a top-level `requires` list (`httpAuthentication` —
+TOTP.NET / Hermod, TOTP.ts, TOTP.rs and TOTP.py). A harness whose implementation
+lacks a listed capability skips the file **declaratively** — one visible skip
+entry, never silence — and still fails on capability names it does not know.
+
 ## totp-http-header-vectors.json — the standalone `TOTP` request header
 
 Vectors for the standalone `TOTP` request header
@@ -92,11 +98,6 @@ Vectors for the standalone `TOTP` request header
  * `invalidInputs` — invalid `(type, value)` pairs senders MUST refuse.
 
 The whole file requires `httpTotpHeader`.
-
-The **whole file** carries a top-level `requires` list (currently
-`httpAuthentication` — Hermod, TOTP.ts, TOTP.rs and TOTP.py). A harness whose implementation
-lacks a listed capability skips the file **declaratively** — one visible skip entry,
-never silence — and still fails on capability names it does not know.
 
 ## totp-http-verification-vectors.json — server-side verification
 
