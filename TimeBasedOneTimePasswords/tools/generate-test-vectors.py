@@ -89,6 +89,16 @@ BYTE_ORDER_MARK   = "\ufeff"
 # The reference implementation of the token format (spec section 4).
 # --------------------------------------------------------------------------
 
+PYTHON_HASH_NAMES = {
+    "sha256":   "sha256",
+    "sha384":   "sha384",
+    "sha512":   "sha512",
+    "sha3-256": "sha3_256",
+    "sha3-384": "sha3_384",
+    "sha3-512": "sha3_512",
+}
+
+
 def calc_slot_token(slot:      int,
                     secret:    bytes,
                     length:    int,
@@ -97,13 +107,14 @@ def calc_slot_token(slot:      int,
                     material:  bytes | None = None) -> str:
     """One token for one slot number (spec section 4.3 / 6)."""
 
+    digestmod  = PYTHON_HASH_NAMES[algorithm]
     slot_bytes = (slot & MASK64).to_bytes(8, "big")
-    digest     = hmac.new(secret, slot_bytes, algorithm).digest()
+    digest     = hmac.new(secret, slot_bytes, digestmod).digest()
 
     # TLS v1.3 channel binding extension: a second HMAC, keyed with the TLS
     # exporter material, over the first digest - same hash algorithm.
     if material:
-        digest = hmac.new(material, digest, algorithm).digest()
+        digest = hmac.new(material, digest, digestmod).digest()
 
     offset = digest[-1] & 0x0F
 
@@ -289,6 +300,18 @@ def generation_vectors() -> list[dict]:
                "HMAC-SHA512 (64 hash bytes) with default parameters.",
                unix_ms=TS2, algorithm="sha512"),
 
+        vector("sha3-256-defaults",
+               "HMAC-SHA3-256 (32 hash bytes) with default parameters.",
+               unix_ms=TS2, algorithm="sha3-256"),
+
+        vector("sha3-384-defaults",
+               "HMAC-SHA3-384 (48 hash bytes) with default parameters.",
+               unix_ms=TS2, algorithm="sha3-384"),
+
+        vector("sha3-512-defaults",
+               "HMAC-SHA3-512 (64 hash bytes) with default parameters.",
+               unix_ms=TS2, algorithm="sha3-512"),
+
         vector("epoch-previous-slot-wraps",
                "Timestamp 0: within the first slot after the Unix epoch the previous slot number wraps to 2^64 - 1 (unchecked 64 bit arithmetic).",
                unix_ms=0, validity=30, length=12),
@@ -322,6 +345,18 @@ def generation_vectors() -> list[dict]:
         vector("length-64-sha512",
                "Token length equal to the 64 byte SHA-512 hash length: no repetition.",
                unix_ms=TS2, length=64, algorithm="sha512"),
+
+        vector("length-64-sha3-256-ring-buffer",
+               "A 64 character HMAC-SHA3-256 token: the 32 byte hash is read as a ring buffer, so the 32 character token repeats verbatim.",
+               unix_ms=TS2, length=64, algorithm="sha3-256"),
+
+        vector("length-48-sha3-384",
+               "Token length equal to the 48 byte SHA3-384 hash length.",
+               unix_ms=TS2, length=48, algorithm="sha3-384"),
+
+        vector("length-64-sha3-512",
+               "Token length equal to the 64 byte SHA3-512 hash length: no repetition.",
+               unix_ms=TS2, length=64, algorithm="sha3-512"),
 
         # -- Alphabets ------------------------------------------------------
 
@@ -462,6 +497,16 @@ def generation_vectors() -> list[dict]:
                unix_ms=TS2, algorithm="sha512", material_hex=TLS_MATERIAL_64,
                requires=["tlsChannelBinding"]),
 
+        vector("tls-binding-sha3-256",
+               "TLS v1.3 channel binding with HMAC-SHA3-256: both HMACs use the same hash algorithm.",
+               unix_ms=TS2, algorithm="sha3-256", material_hex=TLS_MATERIAL_32,
+               requires=["tlsChannelBinding"]),
+
+        vector("tls-binding-sha3-512",
+               "TLS v1.3 channel binding with HMAC-SHA3-512: both HMACs use the same hash algorithm.",
+               unix_ms=TS2, algorithm="sha3-512", material_hex=TLS_MATERIAL_64,
+               requires=["tlsChannelBinding"]),
+
         vector("tls-binding-short-material",
                "TLS channel binding with only 8 bytes of exporter material (HMAC accepts any key length).",
                unix_ms=TS2, material_hex=TLS_MATERIAL_8,
@@ -524,7 +569,7 @@ ERR_SECRET_SHORT      = "The length of the given shared secret must be at least 
 ERR_LENGTH            = "The expected length of the TOTP must be between 4 and 255 characters!"
 ERR_VALIDITY          = "The validity time must be a positive integer number of seconds!"
 ERR_TIMESTAMP         = "The timestamp must be a non-negative Unix timestamp in milliseconds!"
-ERR_HASH              = "The hash algorithm must be one of: sha256, sha384, sha512!"
+ERR_HASH              = "The hash algorithm must be one of: sha256, sha384, sha512, sha3-256, sha3-384, sha3-512!"
 ERR_ALPHABET_EMPTY    = "The given alphabet must not be null or empty!"
 ERR_ALPHABET_SIZE     = "The given alphabet must contain at least 4 characters!"
 ERR_ALPHABET_DUP      = "The given alphabet must not contain duplicate characters!"

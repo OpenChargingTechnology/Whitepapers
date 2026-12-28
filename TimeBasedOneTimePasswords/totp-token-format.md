@@ -97,7 +97,7 @@ Basic Multilingual Plane MUST NOT be used in alphabets (section 3).
 | `totpLength`       | integer         | `12`                    | 4 … 255 |
 | `alphabet`         | Unicode string  | Base62 (see below)      | after trimming: at least 4 characters, no duplicates, no whitespace, BMP only |
 | `timestamp`        | Unix time       | current time            | ≥ 0 (1970-01-01T00:00:00Z or later) |
-| `hashAlgorithm`    | enumeration     | `sha256`                | one of `sha256`, `sha384`, `sha512` |
+| `hashAlgorithm`    | enumeration     | `sha256`                | one of `sha256`, `sha384`, `sha512`, `sha3-256`, `sha3-384`, `sha3-512` |
 | `tlsExporterMaterial` | byte string  | absent                  | OPTIONAL extension, section 6 |
 
 The default alphabet is the 62-character Base62 set, in exactly this order:
@@ -143,9 +143,10 @@ U+0085 and U+001C … U+001F. The same goes for whatever reads a configuration
 before it is validated.
 
 The canonical names of the hash algorithms are the lowercase strings
-`sha256`, `sha384` and `sha512` (used in JSON configurations and in the test
-vectors). Parsers MAY additionally accept case variants and separator
-variants such as `SHA-256` or `HMAC_SHA512`.
+`sha256`, `sha384`, `sha512`, `sha3-256`, `sha3-384` and `sha3-512` (used in
+JSON configurations and in the test vectors). Parsers MAY additionally accept
+case variants and separator variants such as `SHA-256`, `HMAC_SHA512` or
+`SHA3_256`.
 
 The alphabet SHOULD consist of printable ASCII characters. An alphabet whose
 size divides 256 (e.g. 16, 32 or 64 characters) is RECOMMENDED where the
@@ -208,7 +209,8 @@ For a slot number `S`, the token is derived as follows:
    token[i]  =  alphabet[ D[ (offset + i) mod len(D) ]  mod  |alphabet| ]
    ```
 
-`len(D)` is 32, 48 or 64 bytes for `sha256`, `sha384` and `sha512`.
+`len(D)` is 32, 48 or 64 bytes for `sha256`/`sha3-256`, `sha384`/`sha3-384`
+and `sha512`/`sha3-512`.
 
 ### 4.3. Frozen properties of the mapping
 
@@ -261,7 +263,7 @@ parameter name):
 | token length outside 4 … 255, or not an integer | `The expected length of the TOTP must be between 4 and 255 characters!` |
 | validity time not a positive integer       | `The validity time must be a positive integer number of seconds!` |
 | timestamp before the Unix epoch            | `The timestamp must be a non-negative Unix timestamp in milliseconds!` |
-| unknown hash algorithm                     | `The hash algorithm must be one of: sha256, sha384, sha512!` |
+| unknown hash algorithm                     | `The hash algorithm must be one of: sha256, sha384, sha512, sha3-256, sha3-384, sha3-512!` |
 | alphabet empty                             | `The given alphabet must not be null or empty!` |
 | alphabet shorter than 4 characters         | `The given alphabet must contain at least 4 characters!` |
 | alphabet contains characters outside the BMP (any surrogate code unit) | `The given alphabet must not contain any characters outside the Basic Multilingual Plane!` |
