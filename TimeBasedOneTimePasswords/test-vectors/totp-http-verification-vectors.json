@@ -179,6 +179,63 @@
       }
     },
     {
+      "id": "accept-bound-current",
+      "description": "A TLS v1.3 channel-bound login with exporter material and its bound current token.",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDM=\", totp=\"U25sWTVyQndCcmZi\"",
+      "expected": {
+        "outcome": "accepted",
+        "login": "chargingstation-0003"
+      },
+      "tlsExporterMaterialHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "id": "accept-bound-previous",
+      "description": "A TLS v1.3 channel-bound login accepts the bound previous slot's token on the same session.",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDM=\", totp=\"THFRM3JPTnIzMjVo\"",
+      "expected": {
+        "outcome": "accepted",
+        "login": "chargingstation-0003"
+      },
+      "tlsExporterMaterialHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "id": "reject-bound-wrong-session",
+      "description": "A bound token derived for session A is rejected on session B (different TLS exporter material).",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDM=\", totp=\"U25sWTVyQndCcmZi\"",
+      "expected": {
+        "outcome": "rejected"
+      },
+      "tlsExporterMaterialHex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+    },
+    {
+      "id": "reject-bound-login-raw-token-on-tls-session",
+      "description": "A raw token for a channel-bound login is rejected even when the connection provides TLS exporter material.",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDM=\", totp=\"NkVsM01sWFVzMkRU\"",
+      "expected": {
+        "outcome": "rejected"
+      },
+      "tlsExporterMaterialHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "id": "accept-raw-login-on-tls-session",
+      "description": "A login configured without channel binding still verifies raw tokens even when the TLS connection exports material (section 5.3).",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDE=\", totp=\"Q042M3k1MDJtYVZo\"",
+      "expected": {
+        "outcome": "accepted",
+        "login": "chargingstation-0001"
+      },
+      "tlsExporterMaterialHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "id": "reject-raw-login-bound-token-on-tls-session",
+      "description": "A bound token presented for a login configured without channel binding is rejected: the login's configuration decides (section 5.3).",
+      "authorization": "TOTP login=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDE=\", totp=\"Z0F6eFBmWXRtUmdk\"",
+      "expected": {
+        "outcome": "rejected"
+      },
+      "tlsExporterMaterialHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
       "id": "accept-lenient-casing",
       "description": "Scheme and parameter names are matched case-insensitively.",
       "authorization": "totp LOGIN=\"Y2hhcmdpbmdzdGF0aW9uLTAwMDE=\", TOTP=\"Q042M3k1MDJtYVZo\"",

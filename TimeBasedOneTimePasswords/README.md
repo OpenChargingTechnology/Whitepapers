@@ -24,9 +24,10 @@ GraphDefined GmbH
 
 Four implementations derive byte-identical tokens:
 
- * **[Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod)** —
-   `TOTPGenerator`, C#/.NET (including the TLS channel binding and the HTTP
-   bindings)
+ * **[Vanaheimr TOTP.NET](https://github.com/Vanaheimr/TOTP.NET)** +
+   **[Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod)** —
+   `org.GraphDefined.Vanaheimr.TOTP` / `TOTPGenerator`, C#/.NET (including the
+   TLS channel binding and the HTTP bindings)
  * **[TOTP.ts](https://github.com/Vanaheimr/TOTP.TS)** —
    `@open-charging-cloud/totp`, TypeScript/Node (including the TLS channel
    binding and the `Authorization: TOTP` scheme)

@@ -6,7 +6,7 @@ This script is a THIRD, independent implementation of the token format
 specified in ../totp-token-format.md, written in pure Python stdlib and
 deliberately sharing no code with any implementation under test:
 
-    * Vanaheimr Hermod   (C#)          Hermod/TOTP/TOTP.cs
+    * Vanaheimr TOTP.NET / Hermod (C#)  TOTP/TOTPGenerator.cs & Hermod/TOTP/TOTP.cs
     * TOTP.ts            (TypeScript)  src/index.ts
     * TOTP.rs            (Rust)        src/generator.rs
     * TOTP.py            (Python)      src/open_charging_cloud_totp/generator.py
@@ -26,6 +26,7 @@ suites run against the very same vectors; the conformance repository
 refreshes those copies by naming them as mirrors:
 
     python libs/specification/TimeBasedOneTimePasswords/tools/generate-test-vectors.py \\
+        --mirror libs/TOTP.NET/TOTPTests/TestVectors \\
         --mirror libs/Hermod/HermodTests/TOTP/TestVectors \\
         --mirror libs/TOTP.TS/test/vectors \\
         --mirror libs/TOTP.RS/tests/vectors \\
@@ -252,6 +253,7 @@ def vector(id_:        str,
 def generation_vectors() -> list[dict]:
 
     TLS_MATERIAL_32 = bytes(range(0x00, 0x20)).hex()
+    TLS_MATERIAL_48 = bytes(range(0x00, 0x30)).hex()
     TLS_MATERIAL_64 = bytes(range(0x00, 0x40)).hex()
     TLS_MATERIAL_8  = "0011223344556677"
 
@@ -385,8 +387,16 @@ def generation_vectors() -> list[dict]:
         # -- Shared secrets -------------------------------------------------
 
         vector("secret-utf8",
-               "Non-ASCII shared secret: the secret is encoded as UTF-8 before keying the HMAC. No Unicode normalization is applied.",
-               secret="sécürè!Chärgîng!", unix_ms=TS2),
+               "Non-ASCII shared secret (NFC): the secret is encoded as UTF-8 before keying the HMAC. No Unicode normalization is applied.",
+               secret="s\u00e9c\u00fcr\u00e8!Ch\u00e4rg\u00eeng!", unix_ms=TS2),
+
+        vector("secret-nfd",
+               "Same visual secret as secret-utf8 in NFD decomposed form: no Unicode normalization is applied, so it yields distinct tokens.",
+               secret="se\u0301cu\u0308re\u0300!Cha\u0308rgi\u0302ng!", unix_ms=TS2),
+
+        vector("secret-non-bmp",
+               "Shared secret containing a non-BMP character (14 ASCII + 1 emoji = 16 UTF-16 code units, 15 Unicode scalar values): lengths count UTF-16 code units and keying uses raw UTF-8.",
+               secret="12345678901234\U0001f511", unix_ms=TS2),
 
         vector("secret-64-chars",
                "A long, 64 character shared secret.",
@@ -442,6 +452,11 @@ def generation_vectors() -> list[dict]:
                unix_ms=TS2, material_hex=TLS_MATERIAL_32,
                requires=["tlsChannelBinding"]),
 
+        vector("tls-binding-sha384",
+               "TLS v1.3 channel binding with HMAC-SHA384: both HMACs use the same hash algorithm.",
+               unix_ms=TS2, algorithm="sha384", material_hex=TLS_MATERIAL_48,
+               requires=["tlsChannelBinding"]),
+
         vector("tls-binding-sha512",
                "TLS v1.3 channel binding with HMAC-SHA512: both HMACs use the same hash algorithm.",
                unix_ms=TS2, algorithm="sha512", material_hex=TLS_MATERIAL_64,
@@ -450,6 +465,11 @@ def generation_vectors() -> list[dict]:
         vector("tls-binding-short-material",
                "TLS channel binding with only 8 bytes of exporter material (HMAC accepts any key length).",
                unix_ms=TS2, material_hex=TLS_MATERIAL_8,
+               requires=["tlsChannelBinding"]),
+
+        vector("tls-binding-empty-material",
+               "Explicit empty TLS exporter material equals no material (raw token, never an HMAC with an empty key).",
+               unix_ms=TS2, material_hex="",
                requires=["tlsChannelBinding"]),
 
     ]
@@ -1105,6 +1125,136 @@ def http_invalid_headers() -> list[dict]:
     ]
 
 
+def http_invalid_inputs() -> list[dict]:
+    """Sender-side invalid inputs for formatting Authorization: TOTP (section 5.1)."""
+
+    def bad_in(id_: str, description: str, login: str, totp: str) -> dict:
+        return {"id": id_, "description": description, "input": {"login": login, "totp": totp}}
+
+    return [
+        bad_in("empty-login",
+               "An empty login MUST be refused by senders.",
+               "", HTTP_RAW_TOTP),
+        bad_in("whitespace-only-login",
+               "A whitespace-only login trims to empty and MUST be refused by senders.",
+               "   \t  ", HTTP_RAW_TOTP),
+        bad_in("login-leading-byte-order-mark",
+               "A login containing U+FEFF MUST be refused by senders.",
+               BYTE_ORDER_MARK + HTTP_LOGIN, HTTP_RAW_TOTP),
+        bad_in("login-inner-next-line",
+               "A login containing U+0085 MUST be refused by senders.",
+               "station" + NEXT_LINE + "01", HTTP_RAW_TOTP),
+        bad_in("empty-totp",
+               "An empty token MUST be refused by senders (section 5.1).",
+               HTTP_LOGIN, ""),
+    ]
+
+
+# --------------------------------------------------------------------------
+# The standalone "TOTP" HTTP request header vectors
+# (../totp-http-authentication.md, section 6):
+#
+#     TOTP: <0|1> <token>
+# --------------------------------------------------------------------------
+
+def parse_totp_header_ref(header: str) -> dict:
+    text = header.strip(" \t")
+    if len(text) < 3:
+        raise Malformed("header too short")
+    if text[0] not in ("0", "1"):
+        raise Malformed("invalid type digit")
+    if text[1] != " ":
+        raise Malformed("missing single space after type digit")
+    value = text[2:]
+    if not value or any(not (0x21 <= ord(ch) <= 0x7E) for ch in value):
+        raise Malformed("value is not 1*VCHAR")
+    return {"type": int(text[0]), "value": value}
+
+
+def totp_header_vectors() -> list[dict]:
+    def vec(id_: str, description: str, type_: int, value: str) -> dict:
+        return {
+            "id":          id_,
+            "description": description,
+            "input":       {"type": type_, "value": value},
+            "expected":    {"header": f"{type_} {value}"},
+        }
+
+    return [
+        vec("raw-token",
+            "A raw token (type 0).",
+            0, HTTP_RAW_TOTP),
+        vec("tls-channel-bound",
+            "A TLS v1.3 channel-bound token (type 1).",
+            1, HTTP_BOUND_TOTP),
+        vec("short-token",
+            "A 6-character OCPP minimum-length token (type 0).",
+            0, "Ik0dNs"),
+        vec("vchar-punctuation",
+            "Visible ASCII punctuation (VCHAR 0x21..0x7E) is allowed in totp-value.",
+            0, "!#$%&'*+-.^_`|~"),
+    ]
+
+
+def totp_header_parse_vectors() -> list[dict]:
+    def parses(id_: str, description: str, header: str, type_: int, value: str) -> dict:
+        return {
+            "id":          id_,
+            "description": description,
+            "header":      header,
+            "expected":    {"type": type_, "value": value},
+        }
+
+    return [
+        parses("surrounding-ows",
+               "Leading and trailing HTTP OWS (SP and HTAB) is accepted.",
+               f" \t0 {HTTP_RAW_TOTP}\t ",
+               0, HTTP_RAW_TOTP),
+        parses("leading-spaces",
+               "Leading HTTP SP before the type digit is accepted.",
+               f"   1 {HTTP_BOUND_TOTP}",
+               1, HTTP_BOUND_TOTP),
+        parses("trailing-tab",
+               "Trailing HTTP HTAB after the value is accepted.",
+               f"0 {HTTP_RAW_TOTP}\t",
+               0, HTTP_RAW_TOTP),
+    ]
+
+
+def totp_header_invalid_headers() -> list[dict]:
+    def bad(id_: str, description: str, header: str) -> dict:
+        return {"id": id_, "description": description, "header": header}
+
+    return [
+        bad("empty", "Empty header value.", ""),
+        bad("ows-only", "OWS-only header value.", " \t "),
+        bad("type-only", "Type digit without token.", "0"),
+        bad("missing-value", "Type digit and space without token.", "0 "),
+        bad("unknown-type-2", "Unknown type digit 2.", f"2 {HTTP_RAW_TOTP}"),
+        bad("unknown-type-letter", "Non-digit type.", f"a {HTTP_RAW_TOTP}"),
+        bad("tab-separator", "HTAB instead of single SP between type and value.", f"0\t{HTTP_RAW_TOTP}"),
+        bad("double-space-separator", "Two spaces between type and value (value starts with SP).", f"0  {HTTP_RAW_TOTP}"),
+        bad("no-separator", "Missing space between type digit and token.", f"0{HTTP_RAW_TOTP}"),
+        bad("inner-space", "Internal space inside token (not VCHAR).", "0 CN63 y502"),
+        bad("non-ascii-value", "Non-ASCII character in token (section 6.1 requires VCHAR).", "0 CN63\u00e4502"),
+        bad("control-char-in-value", "DEL (0x7F) is outside VCHAR.", "0 CN63\x7f502"),
+        bad("leading-lf", "LF is not HTTP OWS.", f"\n0 {HTTP_RAW_TOTP}"),
+        bad("leading-unicode-space", "Unicode ideographic space is not HTTP OWS.", f"\u30000 {HTTP_RAW_TOTP}"),
+    ]
+
+
+def totp_header_invalid_inputs() -> list[dict]:
+    def bad_in(id_: str, description: str, type_: int, value: str) -> dict:
+        return {"id": id_, "description": description, "input": {"type": type_, "value": value}}
+
+    return [
+        bad_in("empty-value", "An empty token value MUST be refused by senders.", 0, ""),
+        bad_in("space-in-value", "A token containing whitespace MUST be refused by senders.", 0, "CN63 y502"),
+        bad_in("non-ascii-value", "A non-ASCII token MUST be refused for the TOTP request header (use Authorization: TOTP).", 1, "CN63\u00e4"),
+        bad_in("control-char-value", "A token containing a control character MUST be refused.", 0, "CN63\x00"),
+    ]
+
+
 # --------------------------------------------------------------------------
 # The HTTP server verification vectors (../totp-http-authentication.md,
 # sections 5.3, 6.2 and 8) - what a verifier answers, not what a header
@@ -1260,8 +1410,9 @@ def parse_totp_authorization(header: str) -> dict:
     return {"login": login, "totp": totp}
 
 
-def verify(authorization: str | None) -> dict:
-    """Section 5.3 for VERIFY_LOGINS at VERIFY_CLOCK, without exporter material."""
+def verify(authorization: str | None,
+           material:      bytes | None = None) -> dict:
+    """Section 5.3 for VERIFY_LOGINS at VERIFY_CLOCK, with optional exporter material."""
 
     if authorization is None:
         return {"outcome": "rejected"}
@@ -1273,19 +1424,28 @@ def verify(authorization: str | None) -> dict:
 
     config = VERIFY_LOGINS.get(credentials["login"])
 
-    # An unknown login is rejected exactly like a wrong token. A login whose
-    # configuration asks for channel binding takes bound tokens only, and
-    # without exporter material none can be verified: rejected, never
-    # verified as raw (sections 5.3 and 6.2).
-    if config is None or config.get("tlsChannelBinding", False):
+    # An unknown login is rejected exactly like a wrong token.
+    if config is None:
         return {"outcome": "rejected"}
+
+    requires_binding = config.get("tlsChannelBinding", False)
+
+    # A login whose configuration asks for channel binding takes bound tokens
+    # only, and without exporter material none can be verified: rejected, never
+    # verified as raw (sections 5.3 and 6.2). Conversely, a login configured
+    # for raw tokens is verified raw even on a TLS 1.3 connection.
+    if requires_binding and not material:
+        return {"outcome": "rejected"}
+
+    effective_material = material if requires_binding else None
 
     window = generate_totps(config["sharedSecret"],
                             VERIFY_CLOCK,
                             config.get("validityTimeSeconds"),
                             config.get("totpLength"),
                             config.get("alphabet"),
-                            config.get("hashAlgorithm"))
+                            config.get("hashAlgorithm"),
+                            effective_material)
 
     presented = credentials["totp"].encode("utf-8")
     if any(hmac.compare_digest(presented, window[slot].encode("utf-8"))
@@ -1313,6 +1473,21 @@ def check_http_parser() -> None:
             continue
         raise AssertionError(f"HTTP parser accepts invalid header {v['id']}")
 
+    for v in totp_header_vectors():
+        if parse_totp_header_ref(v["expected"]["header"]) != v["input"]:
+            raise AssertionError(f"TOTP header parser mismatch on vector {v['id']}")
+
+    for v in totp_header_parse_vectors():
+        if parse_totp_header_ref(v["header"]) != v["expected"]:
+            raise AssertionError(f"TOTP header parser mismatch on parse vector {v['id']}")
+
+    for v in totp_header_invalid_headers():
+        try:
+            parse_totp_header_ref(v["header"])
+        except Malformed:
+            continue
+        raise AssertionError(f"TOTP header parser accepts invalid header {v['id']}")
+
     for login, config in VERIFY_LOGINS.items():
         validity  = config.get("validityTimeSeconds", DEFAULT_VALIDITY)
         remaining = validity - (VERIFY_CLOCK // 1000) % validity
@@ -1329,7 +1504,8 @@ def login_token(login:     str,
                 *,
                 secret:    str | None = None,
                 length:    int | None = None,
-                algorithm: str | None = None) -> str:
+                algorithm: str | None = None,
+                material:  bytes | None = None) -> str:
     """The token a login's configuration yields `slots` slots from the verifier clock."""
 
     config   = VERIFY_LOGINS[login]
@@ -1340,26 +1516,36 @@ def login_token(login:     str,
                            (secret or config["sharedSecret"]).strip(WHITESPACE).encode("utf-8"),
                            length    or config.get("totpLength",    DEFAULT_LENGTH),
                            config.get("alphabet", DEFAULT_ALPHABET),
-                           algorithm or config.get("hashAlgorithm", DEFAULT_ALGORITHM))
+                           algorithm or config.get("hashAlgorithm", DEFAULT_ALGORITHM),
+                           material)
 
 
 def verification_vectors() -> list[dict]:
 
     def case(id_: str, description: str, authorization: str | None,
-             outcome: str, login: str | None = None) -> dict:
+             outcome: str, login: str | None = None,
+             *,
+             material_hex: str | None = None) -> dict:
         expected = {"outcome": outcome}
         if login is not None:
             expected["login"] = login
-        actual = verify(authorization)
+        material = bytes.fromhex(material_hex) if material_hex else None
+        actual = verify(authorization, material)
         if actual != expected:
             raise AssertionError(f"Verification vector {id_}: the reference verifier "
                                  f"says {actual}, the vector claims {expected}")
-        return {"id": id_, "description": description,
-                "authorization": authorization, "expected": expected}
+        entry: dict = {"id": id_, "description": description,
+                       "authorization": authorization, "expected": expected}
+        if material_hex is not None:
+            entry["tlsExporterMaterialHex"] = material_hex
+        return entry
 
     current = login_token(HTTP_LOGIN)
     flipped = current[0].swapcase() + current[1:]
     assert flipped != current
+
+    verify_material_a = bytes(range(0x00, 0x20))
+    verify_material_b = bytes(range(0x20, 0x40))
 
     def raw(login: str, totp: str) -> str:
         return http_header(login, totp)
@@ -1454,6 +1640,42 @@ def verification_vectors() -> list[dict]:
              "parameter, ignored - the login's configuration says raw.",
              raw(HTTP_LOGIN, current) + ", tlscb=true", "accepted", HTTP_LOGIN),
 
+        case("accept-bound-current",
+             "A TLS v1.3 channel-bound login with exporter material and its bound current token.",
+             raw(HTTP_LOGIN_BOUND, login_token(HTTP_LOGIN_BOUND, material=verify_material_a)),
+             "accepted", HTTP_LOGIN_BOUND,
+             material_hex=verify_material_a.hex()),
+
+        case("accept-bound-previous",
+             "A TLS v1.3 channel-bound login accepts the bound previous slot's token on the same session.",
+             raw(HTTP_LOGIN_BOUND, login_token(HTTP_LOGIN_BOUND, -1, material=verify_material_a)),
+             "accepted", HTTP_LOGIN_BOUND,
+             material_hex=verify_material_a.hex()),
+
+        case("reject-bound-wrong-session",
+             "A bound token derived for session A is rejected on session B (different TLS exporter material).",
+             raw(HTTP_LOGIN_BOUND, login_token(HTTP_LOGIN_BOUND, material=verify_material_a)),
+             "rejected",
+             material_hex=verify_material_b.hex()),
+
+        case("reject-bound-login-raw-token-on-tls-session",
+             "A raw token for a channel-bound login is rejected even when the connection provides TLS exporter material.",
+             raw(HTTP_LOGIN_BOUND, login_token(HTTP_LOGIN_BOUND)),
+             "rejected",
+             material_hex=verify_material_a.hex()),
+
+        case("accept-raw-login-on-tls-session",
+             "A login configured without channel binding still verifies raw tokens even when the TLS connection exports material (section 5.3).",
+             raw(HTTP_LOGIN, current),
+             "accepted", HTTP_LOGIN,
+             material_hex=verify_material_a.hex()),
+
+        case("reject-raw-login-bound-token-on-tls-session",
+             "A bound token presented for a login configured without channel binding is rejected: the login's configuration decides (section 5.3).",
+             raw(HTTP_LOGIN, login_token(HTTP_LOGIN, material=verify_material_a)),
+             "rejected",
+             material_hex=verify_material_a.hex()),
+
         # -- The wire form is the parser's, the outcome the verifier's ---
 
         case("accept-lenient-casing",
@@ -1516,7 +1738,8 @@ def verification_vectors() -> list[dict]:
 # suites run. Server verification is run by the conformance harnesses only.
 MIRRORED = {"totp-test-vectors.json",
             "totp-invalid-inputs.json",
-            "totp-http-auth-vectors.json"}
+            "totp-http-auth-vectors.json",
+            "totp-http-header-vectors.json"}
 
 
 def render(payload: dict) -> str:
@@ -1567,7 +1790,22 @@ def build_files(mirror_dirs: list[Path]) -> dict[Path, str]:
             "requires":       ["httpAuthentication"],
             "vectors":        http_auth_vectors(),
             "parseVectors":   http_parse_vectors(),
-            "invalidHeaders": http_invalid_headers()
+            "invalidHeaders": http_invalid_headers(),
+            "invalidInputs":  http_invalid_inputs()
+        }),
+        VECTORS_DIR / "totp-http-header-vectors.json": render({
+            "$comment":       header["$comment"],
+            "specification":  SPEC_NAME_HTTP,
+            "description":    "The standalone 'TOTP' HTTP request header (section 6.1): "
+                              "TOTP: <0|1> <token>. 'vectors' round-trip (build and parse), "
+                              "'parseVectors' pin surrounding OWS leniency, 'invalidHeaders' "
+                              "MUST be rejected by parsers, and 'invalidInputs' MUST be "
+                              "refused by senders.",
+            "requires":       ["httpTotpHeader"],
+            "vectors":        totp_header_vectors(),
+            "parseVectors":   totp_header_parse_vectors(),
+            "invalidHeaders": totp_header_invalid_headers(),
+            "invalidInputs":  totp_header_invalid_inputs()
         }),
         VECTORS_DIR / "totp-http-verification-vectors.json": render({
             "$comment":       header["$comment"],
