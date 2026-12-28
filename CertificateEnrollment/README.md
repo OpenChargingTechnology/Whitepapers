@@ -1,6 +1,6 @@
 # Certificate Enrollment over OCPP
 
-**Version 0.3**, 2026-12-27
+**Version 0.4**, 2026-12-28
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementations: [OpenChargingCloud/WWCP_OCPP](https://github.com/OpenChargingCloud/WWCP_OCPP) (messages, OCPP 1.6 and 2.x), [OpenChargingCloud/WWCP_Node](https://github.com/OpenChargingCloud/WWCP_Node) (keys, signing requests, identities), [OpenChargingCloud/ChargingStation](https://github.com/OpenChargingCloud/ChargingStation), [OpenChargingCloud/LocalController](https://github.com/OpenChargingCloud/LocalController)
 
 A CSMS that wants a charging station to have a new certificate cannot say so. It can only trigger
@@ -53,6 +53,11 @@ server its stations connect to (sections 6.2 and 7.2), in WWCP_OCPP
 `meters` (sections 4.2 and 7.2), in LocalController f030bcbc36aea78f3159b2a1931d49a5bd88e135.
 `DNSClientCertificate` at the station, for its name servers over TLS (section 6.4), in
 [WWCP_OCPP f436876f](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/f436876f), [WWCP_Node 3ded2df](https://github.com/OpenChargingCloud/WWCP_Node/commit/3ded2df) and [ChargingStation 3437c17](https://github.com/OpenChargingCloud/ChargingStation/commit/3437c17).
+`LocalControllerCertificate` and `DNSClientCertificate` at the Local Controller (sections 6.4 and
+6.5), renewed by it and enrolled by its CSMS, in code a station runs as well, in
+[WWCP_OCPP d1dbf5ebf](https://github.com/OpenChargingCloud/WWCP_OCPP/commit/d1dbf5ebf),
+[ChargingStation 935fe00](https://github.com/OpenChargingCloud/ChargingStation/commit/935fe00) and
+[LocalController e6608dd](https://github.com/OpenChargingCloud/LocalController/commit/e6608dd).
 *Not built yet*: the client certificates over `ftps://` (Hermod has no FTP client),
 `ClientCertificate`, `KeyAgreementCertificate`, the other certificate types at the Local Controller
 (section 7.2) and the mapping of the old trigger (section 7.3).
@@ -261,6 +266,7 @@ would be wrong rather than merely less specific.
 | Value | Since | Key used for | Where it goes on the node (chapter 6) |
 |---|---|---|---|
 | `ChargingStationCertificate` | OCPP 2.0.1 | TLS client to the CSMS | the connections that showed the certificate replaced, or the CSMS connections |
+| `LocalControllerCertificate` | new | TLS client of a Local Controller to the CSMS | as for `ChargingStationCertificate` (section 6.5) |
 | `V2GCertificate`, `V2G20Certificate` | OCPP 2.0.1, 2.1 | ISO 15118 SECC | the SECC |
 | `ModbusTLSClientCertificate` | new | TLS client to Modbus/TLS meters | `Identities`; the meters of the `modbus-tls` extension |
 | `ClientCertificate` | new | TLS client to another service | the connections of the `client` extension |
@@ -369,8 +375,9 @@ connection: the handshake fails, the connection ends right after it, or the serv
 
 A node may show its name servers over TLS a client certificate, by which a Local Controller tells
 its stations apart ([DNS Push for OCPP](../SecureDNS/DNS-Push.md), section 7.5). Where that is the
-certificate it shows its CSMS as well, it is a `ChargingStationCertificate`, and the name servers
-follow its renewal. `DNSClientCertificate` is for one that name servers alone are shown:
+certificate it shows its CSMS as well, it is a `ChargingStationCertificate` or a
+`LocalControllerCertificate`, and the name servers follow its renewal. `DNSClientCertificate` is for
+one that name servers alone are shown:
 
 - It is shown to the name servers the `name-server` extension names; without it, to those that are
   shown the certificate of `replaces`; without either, to those that are shown one, where that is
@@ -388,6 +395,27 @@ follow its renewal. `DNSClientCertificate` is for one that name servers alone ar
   so in its log; it does not ask for a `ChargingStationCertificate` instead, which a CSMS would sign
   by the CA of its own clients and take for a renewal of the station's.
 
+### 6.5 A Local Controller towards its CSMS
+
+The certificate a Local Controller shows its CSMS is a `LocalControllerCertificate`, not a
+`ChargingStationCertificate`: a Local Controller speaks for every station behind it, and the CSMS
+decides by which CA and for whom it signs that.
+
+- The Local Controller asks for the next one by itself, as section 6.4 says of a node: within thirty
+  days of the end of the one it shows, once a day at most, looked at when it connects and while its
+  connections stand.
+- It asks its CSMS, over OCPP 2.1, and never a node below it it connects to.
+- The connections that showed the certificate replaced show the new one from their next connect on;
+  one that is up stays up. Where the CSMS at the other end of one does not let the new certificate
+  in, that connection goes back to the one before.
+- A CSMS that does not know the type refuses it. The Local Controller then keeps the certificate it
+  has and says so in its log; it does not ask for a `ChargingStationCertificate` instead.
+- No `TriggerMessage` of OCPP asks for it: `SignChargingStationCertificate` is a station's. A CSMS
+  that wants a new one before its time sends `EnrollCertificate`.
+- The numbers a node gives its own `SignCertificateRequest`s and those a CSMS gives its
+  `EnrollCertificateRequest`s may be the same. A node takes a certificate of a type it asks for by
+  itself for the answer to its own request, unless the enrollment of that number is of the same type.
+
 ## 7. OCPP 1.6, Local Controllers, and the old trigger
 
 ### 7.1 OCPP 1.6
@@ -404,8 +432,10 @@ follow its renewal. `DNSClientCertificate` is for one that name servers alone ar
 ### 7.2 Local Controllers
 
 A Local Controller is a node of its own: `EnrollCertificate` addressed to it - not to a station
-behind it - is for its own certificates, such as the server certificate its stations see, and the
-client certificates of the meters it reads (`ModbusTLSClientCertificate`, the meters named by
+behind it - is for its own certificates: the one it shows its CSMS (`LocalControllerCertificate`,
+section 6.5), those its name servers are shown (`DNSClientCertificate`, section 6.4), the server
+certificate its stations see, and the client certificates of the meters it reads
+(`ModbusTLSClientCertificate`, the meters named by
 their ids in `meters` of `modbus-tls`; Secure Modbus, section 9.7). One
 addressed to a station behind it is forwarded like every other message, and so are the station's
 `SignCertificate` and the CSMS's `CertificateSigned`.
@@ -447,7 +477,8 @@ it comes from the CSMS anyway. It belongs to the same right as `CertificateSigne
 
 ### 8.2 What the node keeps to itself
 
-- The `commonName` of a `ChargingStationCertificate` is the station's identity, and
+- The `commonName` of a `ChargingStationCertificate` is the station's identity, that of a
+  `LocalControllerCertificate` the Local Controller's, and
   `organizationName` the `SecurityCtrlr.OrganizationName` (OCPP 2.1, use case A02). A request for any
   other is `Rejected` with `SubjectNotAllowed`: a CSMS cannot make a station ask for the identity of
   another station. The same holds for `LogUploadClientCertificate` and
@@ -491,3 +522,4 @@ Decided by Achim on 2026-12-06, questions 9 and 10 as proposed.
 | 11 | First use cases built | `ModbusTLSClientCertificate` (G4 of Secure Modbus), `ChargingStationCertificate`, `ServerCertificate` for the Local Controller's WebSocket server and the station's OCPP server door, `SSHKey`, and the four types of log and firmware servers (decision 12); `ClientCertificate` and `KeyAgreementCertificate` later. |
 | 12 | Log and firmware servers | Added by Achim on 2026-12-06: `LogUploadClientCertificate` and `FirmwareDownloadClientCertificate` for `https://` and `ftps://`, `LogUploadSSHKey` and `FirmwareDownloadSSHKey` for `sftp://`, with the extension `file-server` (sections 5.1, 5.2, 6.3). |
 | 13 | A certificate name servers alone are shown | Decided by Achim on 2026-12-27: a type of its own, `DNSClientCertificate`; asked for by the node before it runs out, and by the CSMS with `EnrollCertificate`; looked at while connections stand as well, for the `ChargingStationCertificate` too (section 6.4). |
+| 14 | The certificate a Local Controller shows its CSMS | Decided by Achim on 2026-12-28: a type of its own, `LocalControllerCertificate`, and no `ChargingStationCertificate` where a CSMS does not know it (section 6.5). |

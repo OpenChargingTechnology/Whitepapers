@@ -570,7 +570,7 @@ certificate it shows:
   when a station stopped is done when it connects, within thirty days of the end of the old
   certificate. The CSMS is told by `ReconfigurationOfSecurityParameters`.
 - An identity that name servers alone are shown is renewed as well: the station asks its CSMS for a
-  `DNSClientCertificate` within thirty days of its end, and a CSMS gives a name server its first one
+  `DNSClientCertificate` within thirty days of its end - as a Local Controller does for its own -, and a CSMS gives a name server its first one
   by `EnrollCertificate` ([Certificate Enrollment over OCPP](../CertificateEnrollment/README.md),
   section 6.4). They follow to it in the same way.
 
