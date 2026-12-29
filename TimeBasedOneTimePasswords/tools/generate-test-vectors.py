@@ -698,10 +698,10 @@ def invalid_vectors() -> list[dict]:
                 ERR_LENGTH),
 
         invalid("length-fractional",
-                "A non-integer token length is rejected. (Unrepresentable in the C# and Rust APIs: the parameter is an unsigned 32 bit integer.)",
+                "A non-integer token length is rejected. (Unrepresentable in the C#, Rust and Go APIs: the parameter is an integer.)",
                 {"sharedSecret": SECRET, "totpLength": 12.5},
                 ERR_LENGTH,
-                not_applicable=["hermod", "totp.rs"]),
+                not_applicable=["hermod", "totp.rs", "totp.go"]),
 
         # -- Validity time --------------------------------------------------
 
@@ -1803,7 +1803,10 @@ def verification_vectors() -> list[dict]:
 MIRRORED = {"totp-test-vectors.json",
             "totp-invalid-inputs.json",
             "totp-http-auth-vectors.json",
-            "totp-http-header-vectors.json"}
+            "totp-http-header-vectors.json",
+            "totp-config-vectors.json",
+            "totp-url-template-vectors.json",
+            "totp-ocpp-v1-vectors.json"}
 
 
 def render(payload: dict) -> str:
@@ -1883,12 +1886,10 @@ def build_files(mirror_dirs: list[Path]) -> dict[Path, str]:
                               "no header) and answers 'accepted' (the request is "
                               "authenticated as 'login'), 'rejected' (401; an unknown login "
                               "is indistinguishable from a wrong token) or 'malformed' (400, "
-                              "or 401: a server MAY treat malformed as failed). The verifier "
-                              "has no TLS exporter material, so it rejects every token of a "
-                              "login whose configuration asks for channel binding, never "
-                              "verifying one as raw; no "
-                              "presented token is bound, so a verifier with exporter material "
-                              f"reaches the same outcomes. The clock lies at least "
+                              "or 401: a server MAY treat malformed as failed). The optional "
+                              "tlsExporterMaterialHex supplies session material for bound "
+                              "verification. Without material a binding-required login "
+                              "is rejected. The clock lies at least "
                               f"{VERIFY_SLACK_S}s before the end of its slot for every login, "
                               "so a harness setting a live server's clock may lag that much. "
                               "The whole file requires the listed capabilities; harnesses "
@@ -1899,6 +1900,15 @@ def build_files(mirror_dirs: list[Path]) -> dict[Path, str]:
             "vectors":        verification_vectors()
         }),
     }
+
+    # Exchange fixtures are consumed by the conformance adapters.
+    import sys
+    sys.dont_write_bytecode = True
+    from exchange_vectors import profiles
+    for name, vectors in profiles(generate_totps).items():
+        canonical[VECTORS_DIR / f"totp-{name}-vectors.json"] = render({
+            **header, "profile": name, "version": 1, "vectors": vectors
+        })
 
     files = dict(canonical)
     for mirror_dir in mirror_dirs:

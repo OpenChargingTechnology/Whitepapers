@@ -457,3 +457,15 @@ the configuration's tokens are bound to the TLS session they travel on
 [totp-http-authentication.md](totp-http-authentication.md). (Earlier
 revisions of Hermod named it `useTLSExporterMaterial`.)
 `hashAlgorithm` uses the canonical lowercase names.
+
+### Appendix B.1 — Exchange profile v1
+
+Writers emit validityTime as a positive JSON integer in seconds. Readers of this
+profile also accept integral decimal representations such as 30.0 from older
+Hermod deployments. Fractional seconds, zero and negative intervals are invalid.
+Use length on output. The legacy totpLength spelling is accepted alone.
+The config, url-template and ocpp-v1 fixtures in test-vectors are additional
+interoperability profiles. They do not change token derivation. URL parameters
+are supplied pre-encoded. Unknown placeholders are preserved and missing
+optional values become empty strings. The OCPP examples use the SHA-256/Base62
+profile with an eight-character token.

@@ -7,7 +7,7 @@ Open Charging Technology TOTP token format, and of
 authentication binding.
 
 These files are the single source of truth: every implementation (TOTP.NET / Hermod,
-TOTP.ts, TOTP.rs, TOTP.py, and any future port) tests against the very same JSON, so a
+TOTP.ts, TOTP.rs, TOTP.py, TOTP.go and any future port) tests against the very same JSON, so a
 divergence fails in a test run instead of in the field. The annex is
 executed cross-implementation by the conformance suite at
 [Vanaheimr/TOTPConformanceTests](https://github.com/Vanaheimr/TOTPConformanceTests),
@@ -146,7 +146,7 @@ section 5. Harnesses assert that the thrown message **starts with**
  * `notApplicable` lists implementations whose typed API cannot represent the
    input at all (rejection by construction, not a deviation).
 
-Implementation names used in these two fields: `hermod`, `totp.ts`, `totp.rs`, `totp.py`.
+Implementation names used in these two fields: `hermod`, `totp.ts`, `totp.rs`, `totp.py`, `totp.go`.
 
 ## Consuming the vectors from the implementation repositories
 
@@ -159,6 +159,7 @@ self-contained (no submodule init required to run its tests):
  * TOTP.ts: `test/vectors/`, run by `test/vectors.test.ts`
  * TOTP.rs: `tests/vectors/`, run by `tests/vectors.rs`
  * TOTP.py: `tests/vectors/`, run by `tests/test_vectors.py`
+ * TOTP.go: `tests/vectors/`, run by `vectors_test.go`
 
 The copies cannot drift: the conformance repository refreshes them by
 running the generator with its implementation submodules as mirrors —
@@ -177,3 +178,13 @@ every CI run (pinned submodules) and every nightly run (upstream HEADs).
 `totp-http-verification-vectors.json` is not vendored: it takes a
 server, or the login lookup of one, and the conformance suite brings both.
 Vector ids are stable; new vectors only ever get new ids.
+
+## Exchange profiles
+
+The config, url-template and ocpp-v1 vector files extend the original five
+files with exchange profile v1. A config case supplies raw JSON text so that
+30.0 reaches the receiving parser unchanged. A null expected result means
+the parser must reject that case. The URL cases supply the producer's config,
+Unix milliseconds and pre-encoded parameters. Consumers compare the complete
+expanded string. The exchange adapters run these cases from the canonical
+annex. Seven files are mirrored. The server-only verification family stays in the annex.
