@@ -28,9 +28,10 @@ questions decide whether the result helps an operator or only adds a moving part
 *Status*: version 0.3, built. Its ten questions are decided (chapter 10). Built (chapter 8): the
 station's reactions of chapter 3 for WebSocket and SSH connections, with the continuity token; the
 DNSSEC of chapter 4, validated in the node for moves; and the inventory and the test from the CSMS
-of chapter 5. Not built: TLSA (section 4.5); the push server on DNS over TLS; the endpoint zone a
-CSMS serves and draining a node as one operation (section 2.3); moves to SRV and HTTPS targets; and
-of the tests, O19 in P2 and P3, the probe zone of the reference CSMS, and O22.
+of chapter 5. The push server on DNS over TLS of section 2.1 is built as well
+([DNS Push for OCPP](DNS-Push.md), section 7.5, `dns.tls`). Not built: TLSA (section 4.5); the
+endpoint zone a CSMS serves and draining a node as one operation (section 2.3); moves to SRV and
+HTTPS targets; and of the tests, O19 in P2 and P3, the probe zone of the reference CSMS, and O22.
 
 ## Contents
 
