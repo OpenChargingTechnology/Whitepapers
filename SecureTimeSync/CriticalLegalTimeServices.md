@@ -272,7 +272,7 @@ Yet, DNS stays primary source! *See also: Strict Transport Security (MTA-STS)*.
 
 `id` names this version of the policy. It MUST equal the `id` of the `_nts-policy` TXT record through which the policy was found (section 5.2.1), and of every status document that refers to it (section 5.3).
 
-`quorum.servers` is what the provider's own servers are held to among themselves, measured against its references: nanoseconds. A client cannot measure that across networks with asymmetric delays. What it can compare are the offsets several servers gave it in one round, in milliseconds. That is `quorum.clients`, which corresponds to *MinServers* and *MaxDeviation* of the NTP Client Group Controller in the [Secure Time Synchronization](README.md) white paper.
+`quorum.servers` is what the provider's own servers are held to among themselves, measured against its references: nanoseconds. A client cannot measure that across networks with asymmetric delays. What it can compare are the offsets several servers gave it in one round, in milliseconds. That is `quorum.clients`, which corresponds to *MinServers* and *MaxDeviation* of the NTP Client Group Controller in the [Secure Time Synchronization](README.md) white paper. A client is stricter than `maxPairwiseOffset_ms` where the servers are: whether they agree it decides by the error each of them admits (section 3.2.3 there), and a larger offset between them is recorded.
 
 NTS-KE always runs over TLS 1.3 or later ([RFC 8915](https://datatracker.ietf.org/doc/html/rfc8915) §3), so `hosts[].ntske.tlsMinVersion` cannot be lower than 1.3. `httpsTLSMinVersion` applies only to the HTTPS endpoints of the policy itself: status, reports, reporting and attestations. The ALPN of NTS-KE is `ntske/1`.
 

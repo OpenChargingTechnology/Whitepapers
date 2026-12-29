@@ -110,12 +110,12 @@ Durations and offsets are decimal seconds, as the variables of STS section 3.2.3
 |group|M|string[50]|String|The group asked.|
 |ok|M|boolean|Boolean|Whether the round produced a time.|
 |duration|M|decimal|Number|How long the round took.|
-|answered|M|integer|Number *(Integer)*|How many clients gave an answer that counts: of the deciding priority, or of the last one asked when none decided.|
+|answered|M|integer|Number *(Integer)*|How many clients gave an answer that counts, that is one with a root distance of less than 1 second (STS section 3.2.3): of the deciding priority, or of the last one asked when none decided.|
 |required|M|integer|Number *(Integer)*|The quorum `MinServers`.|
-|agreeing|O|integer|Number *(Integer)*|How many of these answers agree: the largest set of them within `MaxDeviation` of one another (STS section 3.2.3). Absent when it equals `answered`.|
-|offset|O|decimal|Number|The offset of the clock against the time of the round, as `LastOffset`: the median of the answers that agree. Absent when the round produced no time.|
+|agreeing|O|integer|Number *(Integer)*|How many of these answers agree: the largest set of them that can all be right at once (STS section 3.2.3). Absent when it equals `answered`.|
+|offset|O|decimal|Number|The offset of the clock against the time of the round, as `LastOffset`: the median of the answers that agree, within the interval they have in common. Absent when the round produced no time.|
 |spread|O|decimal|Number|How far apart the answers of the deciding priority were (STS section 2.2).|
-|deviationExceeded|O|boolean|Boolean|Whether the spread reached `MaxDeviation`. With `ok` false and `answered` not less than `required`, the servers disagree.|
+|deviationExceeded|O|boolean|Boolean|Whether the spread reached `MaxDeviation`. It does not say whether the servers agree: they disagree where `ok` is false and `answered` is not less than `required`, also at a small spread.|
 |legalTime|O|boolean|Boolean|Legal group only: `NTPController.LegalTime` after the round.|
 |legalTimeReason|O|string|String|Legal group only: `NTPController.LegalTimeReason` after the round, while the time is not legal time.|
 |error|O|string[512]|String|Why the round produced no time.|
