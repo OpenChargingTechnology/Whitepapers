@@ -1,6 +1,6 @@
 # Charging Tickets: Charging on an EMSP's Word, Without Saying Who
 
-**Version 0.4, Draft**, 2026-12-06
+**Version 0.5, Draft**, 2026-12-30
 [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [OpenChargingTechnology/Whitepapers](https://github.com/OpenChargingTechnology/Whitepapers) · reference implementation: [OpenChargingCloud/EMSP](https://github.com/OpenChargingCloud/EMSP) (issuer, starts and stops, the browser's side), CBOR of [Vanaheimr/MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET) and COSE of [Vanaheimr/COSE.NET](https://github.com/Vanaheimr/COSE.NET)
 
 A charging ticket says that whoever holds a key may charge - between two moments, within
@@ -17,8 +17,8 @@ in without a password, how a station decides on a ticket **by itself, offline** 
 EMSP's status list of the tickets taken back -, and what each side checks. It ends with test
 vectors that any implementation can check itself against byte for byte.
 
-State of the code described: EMSP 5536003 and WWCP_Core 8671a767 (pinned in EMSPCLI ff34eea),
-CSMS f128056 (pinned in CSMSCLI 7b183aa).
+State of the code described: EMSP 4fb5dee, WWCP_OCPI 0a0ba2c2 and WWCP_Core 64a76cb2 (pinned in
+EMSPCLI 5d87658), CSMS f128056 (pinned in CSMSCLI 7b183aa).
 
 ---
 
@@ -72,6 +72,9 @@ CSMS f128056 (pinned in CSMSCLI 7b183aa).
   believed for a day; whoever carries it to the station carries it unchanged. Without a list
   that is not over, a station starts nothing by itself. Offline, a ticket needs **limits**,
   and the start request a **challenge** of the station; both come over **NFC or BLE**.
+- Where the phone alone is offline, the CPO **asks the EMSP in real time**, over OCPI's
+  authorization of a token, with the ticket and the start request beside the location
+  (§10.12). The EMSP decides, by its own register.
 - For a station offline every app asks for **one kind of ticket**, the EMSP's **offline
   profile**: the same limits, the same days, beginning at the start of the day in UTC - so
   that neither its limits nor the second it was asked for single its holder out. A station
@@ -384,6 +387,9 @@ The token is good while the ticket is, at the EVSE of its start alone, for the C
 a real-time authorization of it anywhere else is NOT_ALLOWED. It is blocked once the session
 is over.
 
+A ticket shown at a station gets no such token: the CPO asks for the ticket's id itself, with
+what it was shown (§10.12).
+
 ---
 
 ## 7. What each side checks
@@ -403,6 +409,10 @@ is over.
 | a status list of the EMSP, not over; the ticket not on it | - | - (its own register) | ✓ (offline, §10.8) |
 | limits given | - | - | ✓ (offline) |
 | the station's challenge | - | - | ✓ (offline) |
+
+Where the CPO asks the EMSP for a ticket shown at its station (§10.12), the EMSP checks what it
+checks when starting, but for the nonce and the clock: the station's challenge, which the CPO
+checks, stands for both.
 
 ---
 
@@ -484,11 +494,12 @@ which goes further into the app's side.
 
 | | The phone | The station | Who decides on the ticket |
 |---|---|---|---|
-| **1** | offline | reaches its CSMS | the CSMS, asking the EMSP in real time (§13) |
+| **1** | offline | reaches its CSMS | the EMSP, asked by the CPO in real time (§10.12) |
 | **2** | online, or not | does not reach its CSMS | the station alone |
 | **3** | offline | does not reach its CSMS | the station alone |
 
-Cases 2 and 3 are this section. A phone that is offline cannot get a ticket at the station: it
+Cases 2 and 3 are §10.2 to §10.11, case 1 is §10.12 - with the challenge, the start request and
+NFC or BLE of the others (§10.5 to §10.7). A phone that is offline cannot get a ticket at the station: it
 keeps a few, fetched beforehand (§5), with their keys.
 
 ### 10.2 What the EMSP gives
@@ -862,6 +873,71 @@ same station that still runs on it does not count, for the ticket is shown again
 Both answers carry an `expiryDate` of now, so that the station does not keep the ticket in its
 cache like a card; a card of a roaming partner stays a card.
 
+### 10.12 The phone offline, the station online
+
+The station gives its challenge and is shown the ticket and a start request of version 2 as if
+it were offline (§10.5 to §10.7). It checks that the challenge is the one it just gave - nobody
+else can - and hands both on to its CSMS. The CPO then asks the EMSP, with OCPI's real-time
+authorization (2.2.1 or later), the ticket's id as the uid, and beside the location reference
+what it was shown, each COSE_Sign in Base64, as `START_SESSION` carries them (§6.1):
+
+```
+POST …/tokens/3f2a91c04b7d4e18a6c2d0f9b1e87a55/authorize?type=APP_USER
+
+{
+  "location_id":     "LOC1",
+  "evse_uids":       [ "E1" ],
+  "charging_ticket": "<the ticket>",
+  "start_request":   "<the start request, version 2>"
+}
+```
+
+The two fields are not OCPI's. An EMSP that does not know them does not know the token either,
+and answers as for every unknown token. Over a line of the reference implementation - WebSocket
+or SSH - the message `AuthorizeToken` carries the same object in its `location`.
+
+The id alone is not enough: every CPO the ticket was ever shown to knows it. The EMSP checks,
+in this order:
+
+1. The uid is the id of a ticket of its own, all 32 characters of it, and the type `APP_USER`;
+   anything else is an unknown token (status code 2004).
+2. It can tell which CPO asks, by its access token or its line.
+3. The ticket was not taken back (`BLOCKED`), and is not over (`EXPIRED`).
+4. The ticket sent is the one of that id, signed by its key and by the EMSP's ticket issuer.
+5. The start request is of version 2, its `ticket` the SHA-256 of that ticket, signed by the
+   ticket's key. Its `at` is told, not checked (§10.6).
+6. The driver's account is let in. Where it is not, the answer is `BLOCKED`, and says no more:
+   that is between the EMSP and its driver.
+7. The `evse` of the start request is one of the CPO asking, at the location it asks about, and
+   among the `evse_uids` where it names any.
+8. The ticket's conditions hold there (§4.4).
+9. **One ticket, one charge**: no charge was started on the ticket through the EMSP, at another
+   station, or - as a session or a CDR told - at a station offline.
+
+Whatever fails without a word of its own above is `NOT_ALLOWED`, and `info` says why. An
+`ALLOWED` carries an `authorization_reference`; its token has the ticket's id as `uid` and
+`contract_id`, the type `APP_USER` and the whitelist `NEVER`: it is good for this charge, and
+never from a cache. The CPO names both in the session and the CDR.
+
+The EMSP **writes the start down before it answers**, and allows nothing where it cannot. From
+then on the ticket is good for that charge alone, and is not started through the EMSP either.
+An answer can get lost, though, and a plug not hold: the same CPO that asks again for the same
+EVSE gets the same `authorization_reference` - for the same start request until the charge is
+over, for a new one of the holder as long as no session was reported. A charge that never
+began uses the ticket up; the app has others.
+
+The limits are the CPO's to enforce while charging, as after any start. Unlike a station
+offline (§10.8), the EMSP does not require any: it decides with its own register before it, as
+at a start of its own. Once the phone is online again, its app sees the session at the EMSP and
+may stop it there (§6.2), the `start` of its stop request the SHA-256 of the start request of
+version 2.
+
+Where the EMSP cannot be reached, or does not know the two fields, a CPO may decide as a station
+offline does (§10.8), with the same list, the same limits and the same risk (§10.10).
+
+A **hub** between the two has to hand the two fields on as they came. One that drops them gets
+`NOT_ALLOWED`, never a start.
+
 ---
 
 ## 11. Versions 1, 2 and 3
@@ -1012,9 +1088,10 @@ M', both halves, the key files and certificate requests - it checks against the 
   (§10.11) - and gives a station of 1.6 the issuers and the list with the same two messages as
   2.1. Decided (Achim, 2026-12-07 and 2026-12-11); a CSMS that validates 1.6 strictly refuses
   both.
-- **The phone offline, the station online** (§10.1, case 1): the CSMS might ask the EMSP over
-  OCPI `POST tokens/{uid}/authorize`, the uid the ticket's id, and the EMSP check the ticket
-  and a start request of version 2. Not decided.
+- **The phone offline, the station online** (§10.1, case 1): the CPO asks the EMSP over OCPI
+  `POST tokens/{uid}/authorize`, the uid the ticket's id (§10.12). Decided (Achim,
+  2026-12-30), and done in the reference implementation's EMSP; its CSMS does not ask yet. The
+  two fields beside the location reference belong in OCPI itself.
 - **OCPI for the status list.** A CPO asks the EMSP's API today; a module of OCPI - or the
   EMSP pushing a new list - would carry it over the peering that already authenticates both.
   Likewise the CDR: it has no field for the ticket and the start request.
