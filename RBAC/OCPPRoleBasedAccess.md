@@ -590,7 +590,7 @@ Every signed OCPP request or response that mutates configuration, trust material
 
 ## 10. License
 
-© 2026 GraphDefined GmbH
+© 2027 GraphDefined GmbH
 
 This document is published under the
 [Creative Commons Attribution Share Alike 4.0 International (CC-BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
