@@ -1566,7 +1566,7 @@ They are not part of this paper (chapter 9).
 | Paper | Implementation |
 |---|---|
 | JSON and CBOR on one connection, told apart by the frame, and `EVQI-Encodings` (section 3.2) | a connection has one encoding; CBOR has a subprotocol of its own, `ocpi2.3.0cbor` |
-| namespaces and versions in actions, the subprotocol `ocpi`, `AmbiguousAction` (section 5.3) | not there; a connection has one version, and a request of another one ends locally with `WrongVersion` |
+| several versions on one connection, the subprotocol `ocpi`, the actions of vendors (section 5.3) | not there; since 2026-12-31 a receiver reads the namespace and version of an action and answers `AmbiguousAction`, but a connection has one version: an action of another one, or of a vendor, is answered with `NotImplemented`. A sender writes the name alone, and its request of another version ends locally with `WrongVersion` |
 | `transaction_limit` in `StartSession` (section 7.2), `signatures` of a CDR (section 7.5) | not there |
 | at most 100 open requests (section 5.2) | no limit |
 | all other actions of chapters 6 and 7: Versions, Credentials, Charging Profiles, Payments, bookings, Invoice Reconciliation, `GetClientInfo` | over HTTP only, as far as they exist there |
@@ -1619,8 +1619,8 @@ are to come with its implementation, and with the EVQI conformance tests.
 | D16 | Signed messages | CDRs only, voluntary, one signature per role; over CBOR (COSE, recommended) or canonical JSON (JWS), section 7.5 | decided 2026-12-26, not built |
 | D17 | A code of its own for too many requests | no; the connection is slowed down, and closed if need be | decided 2026-12-26 |
 | D18 | IANA registration of the subprotocols and of the subsystem | when a second, independent implementation exists | decided 2026-12-26 |
-| D19 | What a subprotocol means | only the default namespace; every action can name its namespace and version (section 5.3) | decided 2026-12-26, not built |
-| D20 | An action without a version, where the receiver has several and no default applies | `AmbiguousAction`; nothing is guessed | decided 2026-12-26, not built |
+| D19 | What a subprotocol means | only the default namespace; every action can name its namespace and version (section 5.3) | decided 2026-12-26, built for the version of the connection (section 12.2) |
+| D20 | An action without a version, where the receiver has several and no default applies | `AmbiguousAction`; nothing is guessed | decided 2026-12-26, built |
 | D21 | How a side learns that the other one can read CBOR | `EVQI-Encodings`, or `encodings` over SSH; without it JSON | decided 2026-12-26, not built |
 | D22 | Older versions of OCPI | not part of this paper, and they do not count for the EVQI certification (chapter 9) | decided 2026-12-26 |
 
